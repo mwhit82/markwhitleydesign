@@ -729,7 +729,7 @@ export class RallyWorld {
         this.wheelOffset=Math.abs(visual.wheels[0].position.x);
       }
       visual.fitCoatings();model.position.copy(fallback.position);model.quaternion.copy(fallback.quaternion);this.root.remove(fallback);releaseVisual(fallback);this.vehicle=model;this.root.add(model);this.visual=visual;this.host.dataset.visualModel=String(index);this.brakeLamps=visual.rear;this.wheels=[];
-      const maps=clayMaps();textureClay(model,maps);if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});if(this.presentation?.finishCar(model))visual.wheels.length=0; // V2 owns the four suspension pivots.
+      if(!this.presentation)textureClay(model,clayMaps());if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});if(this.presentation?.finishCar(model))visual.wheels.length=0; // V2 owns the four suspension pivots.
       void this.prepareGhost();
     }catch{/* Keep the local car when the detailed model cannot be loaded. */}
     finally{
@@ -1238,12 +1238,16 @@ export class RallyWorld {
       target.y = 0.5;
       const {width,height}=this.viewport;
       const compact=this.presentation && width>height && height<=550;
-      this.camera.zoom = (compact?2.9:2.2)+orbit*.06;
+      // Let the garage fill the free area beside the setup panel.
+      const aspect=width/height;
+      this.camera.zoom = this.presentation
+        ? Math.min(compact?3.5:3.25,aspect*(aspect>1?3.05:5.6))+orbit*.045
+        : 2.2;
       if(width>height){
-        const offset=compact?Math.min(465,width*.55)*17/(height*this.camera.zoom):5;
+        const offset=this.presentation?Math.min(compact?465:510,width*.48)*17/(height*this.camera.zoom):5;
         target.add(new T.Vector3(18,0,-14).normalize().multiplyScalar(offset));
-      }else target.y-=this.presentation?2.65:4;
-      desired = target.clone().add(new T.Vector3(14+orbit*1.9, 13+orbit*1.4, 18-orbit*1.35));
+      }else target.y-=this.presentation?5.75/this.camera.zoom:4;
+      desired = target.clone().add(new T.Vector3(14+orbit*1.9, (this.presentation?9.3:13)+orbit*1.4, 18-orbit*1.35));
       // Enter the preview at its final framing, even after changing stage or orientation.
       if(this.presentation)this.camera.position.copy(desired);
     } else if(this.mode==="finished"&&this.replayEnabled&&this.resultReplay){

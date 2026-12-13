@@ -41,8 +41,8 @@ for sign in (-1,1):
   d=u(.05,4);a=sign*(.95+u(.1,.62)*d)
   bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=u(.009,.048),location=(a-.52,1.26+d,u(.03,.68)*math.sqrt(d)))
   o=bpy.context.object;o.scale=(.9,1.51,.62);o.data.materials.append(rock)
-cam=s.camera;cam.data.type='PERSP';cam.data.lens=40
-target=Vector((.03,.52,.89));cam.location=target+Vector((-6.05,-6.35,5.25));cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+cam=s.camera;cam.data.type='PERSP';cam.data.lens=44
+target=Vector((.03,.52,.89));cam.location=target+Vector((-6.15,-6.95,4.38));cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
 for l in s.objects:
  if l.type=='LIGHT':l.data.energy=5;l.rotation_euler=(.52,.58,-.6)
 s.render.resolution_x=int(sys.argv[-1]);s.render.resolution_y=s.render.resolution_x*5//8;s.render.resolution_percentage=100

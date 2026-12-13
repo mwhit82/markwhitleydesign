@@ -860,79 +860,146 @@ test("V2 deadlines follow the actual display phase without 8/25 ms judder", asyn
   }
 });
 
-test("The eight rally imports roll in vehicle space at 30, 60 and 120 Hz", async () => {
-  for (let i = 0; i < 8; i++) {
-    const { scene } = await parse(
-      await readFile("public/rally/v4/car-" + i + ".glb"),
-    );
-    scene.traverse(
-      (o) =>
-        (o.name = o.name.replace(
-          /^(wheel_(front|rear)_(left|right))[_.]?\d+$/,
-          "$1",
-        )),
-    );
-    scene.rotation.y = 0.82;
-    const v = new SeasonalPresentation(selection);
-    assert.ok(v.finishCar(scene));
-    const gear = v.gear;
-    const world = {
-      vehicle: scene,
-      angle: 0,
-      velocity: new T.Vector3(),
-      selection,
-      atmosphere: { reduced: false },
-      mode: "race",
-    };
-    const { wheels, body } = gear;
-    assert.equal(wheels.length, 4);
-    for (const hz of [30, 60, 120]) {
-      v.recover();
-      for (const w of wheels) w.spin.rotation.x = 0;
-      const circumference = wheels[0].radius * 2 * Math.PI;
-      world.velocity.set(0, 0, circumference);
-      const tick = (steer = 0, lock = false) =>
-        gear.update(world, 1 / hz, steer, lock, false, false);
-      for (let k = 0; k < hz; k++) {
-        tick();
+for (const edition of ["classic", "v2"])
+  test(`All eight ${edition} cars roll in vehicle space at 30, 60 and 120 Hz`, async () => {
+    for (let i = 0; i < 8; i++) {
+      const { scene } = await parse(
+        await readFile(
+          (edition === "classic"
+            ? "public/rally/v4/car-"
+            : "public/rally-v2/cars/") +
+            i +
+            ".glb",
+        ),
+      );
+      scene.traverse(
+        (o) =>
+          (o.name = o.name.replace(
+            /^(wheel_(front|rear)_(left|right))[_.]?\d+$/,
+            "$1",
+          )),
+      );
+      scene.rotation.y = 0.82;
+      const v = new SeasonalPresentation(selection);
+      assert.ok(v.finishCar(scene));
+      const gear = v.gear;
+      const world = {
+        vehicle: scene,
+        angle: 0,
+        velocity: new T.Vector3(),
+        selection,
+        atmosphere: { reduced: false },
+        mode: "race",
+      };
+      const { wheels, body } = gear;
+      assert.equal(wheels.length, 4);
+      if (edition === "v2") {
+        world.mode = "garage";
+        gear.update(world, 1 / 30, 0, false, false, false);
         for (const w of wheels) {
-          const expected = ((k + 1) * 2 * Math.PI) / hz;
-          const actual = w.sign * w.spin.rotation.x;
-          assert.ok(Math.abs(Math.cos(expected) - Math.cos(actual)) < 0.00001);
-          assert.ok(Math.abs(Math.sin(expected) - Math.sin(actual)) < 0.00001);
+          assert.equal(w.spin.getObjectByName("rolling-rim").visible, false);
+          assert.ok(
+            w.spin.children.some(
+              (c) => c.name.startsWith("wheel_insert") && c.visible,
+            ),
+          );
+          assert.equal(w.pivot.quaternion.equals(w.base), !w.front);
         }
+        world.mode = "race";
+        world.velocity.z = 5;
+        gear.update(world, 1 / 60, 1, false, false, false);
+        for (const w of wheels) {
+          const face = w.spin.getObjectByName("rolling-rim");
+          assert.ok(face.visible);
+          assert.ok(
+            !w.spin.children.some(
+              (c) => c.name.startsWith("wheel_insert") && c.visible,
+            ),
+          );
+          const sample = () =>
+            face
+              .localToWorld(new T.Vector3(0, 0.3, 0))
+              .applyMatrix4(w.pivot.matrixWorld.clone().invert());
+          const old = sample();
+          gear.update(world, 1 / 60, 1, false, false, false);
+          assert.ok(sample().distanceTo(old) > 0.05);
+        }
+        const [left, right] = wheels.filter((w) => w.front);
+        assert.notEqual(left.pivot.rotation.y, right.pivot.rotation.y);
+        world.ghostCar = scene.clone(true);
+        world.velocity.set(0, 0, 0);
+        gear.update(world, 1 / 60, 0, false, false, false);
+        const ghost = world.ghostCar.getObjectByName("rolling-assembly");
+        const start = ghost.rotation.x;
+        const player = wheels[0].spin.rotation.x;
+        world.ghostCar.position.z += 0.19;
+        gear.update(world, 1 / 60, 0, false, false, false);
+        assert.notEqual(ghost.rotation.x, start);
+        assert.equal(wheels[0].spin.rotation.x, player);
+        assert.equal(ghost.getObjectByName("rolling-rim").visible, false);
+        world.ghostCar = null;
+        world.mode = "finished";
+        world.replayEnabled = true;
+        world.resultReplay = {};
+        gear.update(world, 1 / 60, 0, false, false, false);
+        const phase = left.spin.rotation.x;
+        scene.position.z += 0.21;
+        gear.update(world, 1 / 60, 0, false, false, false);
+        assert.notEqual(phase, left.spin.rotation.x);
+        world.mode = "race";
+        gear.update(world, 1 / 60, 0, false, false, false);
       }
-      world.velocity.z = -circumference;
-      tick();
-      for (const w of wheels)
-        assert.ok(Math.sin(w.sign * w.spin.rotation.x) < 0);
-      const locked = wheels.filter((w) => !w.front);
-      const phase = locked.map((w) => w.spin.rotation.x);
-      world.velocity.z = 22;
-      tick(1, true);
-      assert.deepEqual(
-        locked.map((w) => w.spin.rotation.x),
-        phase,
-      );
-      assert.ok(
-        wheels.filter((w) => w.front).every((w) => w.blur.value > 0.95),
-      );
-      world.velocity.x = -2;
-      world.velocity.z = 16;
-      tick(1);
-      assert.ok(body.rotation.z < 0 && body.rotation.x > 0);
-      assert.ok(Math.abs(body.rotation.z) < 0.1);
-      const roll = body.rotation.z;
-      gear.update(world, 0, 0, false, false, false);
-      assert.equal(body.rotation.z, roll);
-      v.recover();
-      assert.equal(body.rotation.z, 0);
-      for (const w of wheels) assert.equal(w.pivot.position.y, w.rest);
-      assert.equal(scene.rotation.y, 0.82);
+      for (const hz of [30, 60, 120]) {
+        v.recover();
+        for (const w of wheels) w.spin.rotation.x = 0;
+        const circumference = wheels[0].radius * 2 * Math.PI;
+        world.velocity.set(0, 0, circumference);
+        const tick = (steer = 0, lock = false) =>
+          gear.update(world, 1 / hz, steer, lock, false, false);
+        for (let k = 0; k < hz; k++) {
+          tick();
+          for (const w of wheels) {
+            const expected = ((k + 1) * 2 * Math.PI) / hz;
+            const actual = w.sign * w.spin.rotation.x;
+            assert.ok(
+              Math.abs(Math.cos(expected) - Math.cos(actual)) < 0.00001,
+            );
+            assert.ok(
+              Math.abs(Math.sin(expected) - Math.sin(actual)) < 0.00001,
+            );
+          }
+        }
+        world.velocity.z = -circumference;
+        tick();
+        for (const w of wheels)
+          assert.ok(Math.sin(w.sign * w.spin.rotation.x) < 0);
+        const locked = wheels.filter((w) => !w.front);
+        const phase = locked.map((w) => w.spin.rotation.x);
+        world.velocity.z = 22;
+        tick(1, true);
+        assert.deepEqual(
+          locked.map((w) => w.spin.rotation.x),
+          phase,
+        );
+        assert.ok(
+          wheels.filter((w) => w.front).every((w) => w.blur.value > 0.95),
+        );
+        world.velocity.x = -2;
+        world.velocity.z = 16;
+        tick(1);
+        assert.ok(body.rotation.z < 0 && body.rotation.x > 0);
+        assert.ok(Math.abs(body.rotation.z) < 0.1);
+        const roll = body.rotation.z;
+        gear.update(world, 0, 0, false, false, false);
+        assert.equal(body.rotation.z, roll);
+        v.recover();
+        assert.equal(body.rotation.z, 0);
+        for (const w of wheels) assert.equal(w.pivot.position.y, w.rest);
+        assert.equal(scene.rotation.y, 0.82);
+      }
+      releaseVisual(scene);
     }
-    releaseVisual(scene);
-  }
-});
+  });
 
 test("Each rear tyre samples its own soil, standing water and asphalt edge", () => {
   const w = {

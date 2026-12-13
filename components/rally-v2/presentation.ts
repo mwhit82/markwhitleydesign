@@ -95,9 +95,13 @@ function finishMaterials(model: T.Object3D) {
       if (paint || /glaz|glass|visor|window/i.test(m.name)) {
         m.roughness = paint ? 0.26 : 0.13;
         m.metalness = paint ? 0.37 : 0.52;
-        m.envMapIntensity = 1.8;
+        m.envMapIntensity = paint ? 1.33 : 2.15;
         m.normalScale.setScalar(0.014);
-        if (!paint) m.color.set(0x233643);
+        if (!paint) {
+          m.color.set(0x233643);
+          m.depthWrite = false;
+          m.forceSinglePass = true;
+        }
       } else if (/alloy|chrome|gold|metal/i.test(m.name)) {
         m.roughness = 0.29;
         m.metalness = 0.72;
@@ -305,6 +309,15 @@ export class SeasonalPresentation {
     falloff.addColorStop(1, "#100c0700");
     ctx.fillStyle = falloff;
     ctx.fillRect(0, 0, 96, 96);
+    // Bake tyre contact and the occluded underside into the same shadow draw.
+    ctx.filter = "blur(4px)";
+    ctx.fillStyle = "rgba(12,10,12,0.82)";
+    ctx.fillRect(25, 16, 46, 64);
+    ctx.filter = "blur(1.4px)";
+    ctx.fillStyle = "rgba(7,6,5,0.96)";
+    for (const x of [24, 63])
+      for (const y of [23, 63]) ctx.fillRect(x, y, 9, 10);
+    ctx.filter = "none";
     this.contact = new T.Mesh(
       new T.PlaneGeometry(4.1, 6.35),
       new T.MeshBasicMaterial({
@@ -608,7 +621,9 @@ export class SeasonalPresentation {
           (w.roadHeightAt(p.x + 1, p.z) - w.roadHeightAt(p.x - 1, p.z)) * 0.5,
         );
       }
-      this.contact.scale.x = w.selected === 10 ? 0.46 : 1;
+      const wheels = this.gear?.wheels;
+      this.contact.scale.x = wheels?.length ? Math.abs(wheels[0].x) / 0.845 : 1;
+      this.contact.scale.y = wheels?.length ? Math.abs(wheels[0].z) / 1.33 : 1;
     }
     this.field?.update(p, low, reduced ? 0 : dt, camera);
     if (this.motes) {

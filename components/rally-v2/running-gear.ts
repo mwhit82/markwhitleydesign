@@ -33,8 +33,8 @@ type Wheel = ReturnType<typeof bindWheel>;
 
 // Use the existing disc draw for an alloy face. Blend the narrow spokes into
 // their angular average at speed, keeping a solid centre and polished lip.
-function face(w: Wheel, gold: boolean) {
-  const radius = gold ? 0.385 : 0.35;
+function face(w: Wheel, gold: boolean, spokes = 0) {
+  const radius = spokes ? 0.337 : gold ? 0.385 : 0.35;
   const mat = new T.MeshStandardMaterial({
     color: gold ? 0xffc34e : 0xd8e2ec,
     metalness: 0.46,
@@ -42,6 +42,8 @@ function face(w: Wheel, gold: boolean) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.spinBlur = w.blur;
+    shader.uniforms.spokeCount = { value: spokes || 7 };
+    shader.uniforms.tyreBand = { value: spokes ? 1 : 0 };
     shader.vertexShader =
       "varying vec2 rim;\n" +
       shader.vertexShader.replace(
@@ -49,33 +51,50 @@ function face(w: Wheel, gold: boolean) {
         "#include <begin_vertex>\n rim = uv*2.-1.;",
       );
     shader.fragmentShader =
-      "varying vec2 rim; uniform float spinBlur;\n" +
+      "varying vec2 rim; uniform float spinBlur,spokeCount,tyreBand;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
       #include <color_fragment>
       float r=length(rim);
       float a=atan(rim.y,rim.x+.00001);
-      float spokes=smoothstep(.16,.6,cos(7.*a+1.3*r));
-      float mark=smoothstep(.91,.97,cos(a))*smoothstep(.28,.62,r);
-      float metal=mix(.065+spokes*(.88+.22*cos(a)),.52,spinBlur);
-      metal=mix(metal,1.65,mark*(1.-spinBlur));
-      metal=mix(metal,1.,max(1.-smoothstep(.24,.3,r),smoothstep(.83,.91,r)));
-      diffuseColor.rgb*=metal;
+      float q=r*mix(1.,1.31,tyreBand);
+      float spoke=smoothstep(.28,.75,cos(spokeCount*a-.35*q));
+      // Average the tightly spaced spokes at speed. The broader highlights
+      // and asymmetric paint marks still travel with the wheel angle.
+      float metal=mix(.055+.92*spoke,.43,spinBlur);
+      metal=mix(metal,1.25,max(1.-smoothstep(.23,.3,q),smoothstep(.85,.97,q)));
+      float stripe=smoothstep(.79,.93,cos(a));
+      diffuseColor.rgb*=metal*(.73+.63*stripe+.24*cos(2.*a));
+      float stamp=smoothstep(.71,.89,cos(a))+.55*smoothstep(.92,.99,cos(a+2.96));
+      vec3 tyre=vec3(.012+.77*stamp*smoothstep(.81,.88,r)*(1.-smoothstep(.934,.986,r)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,tyre,tyreBand*smoothstep(.75,.79,r));
     `,
       );
   };
   const disc = new T.Mesh(new T.CircleGeometry(radius, 24), mat);
   const side = Math.sign(w.pivot.position.x);
   disc.rotation.y = (side * Math.PI) / 2;
-  disc.position.x = side * (gold ? 0.296 : 0.287);
+  disc.position.x = side * (spokes ? 0.126 : gold ? 0.296 : 0.287);
+  disc.name = "rolling-rim";
   w.spin.add(disc);
+  return disc;
 }
 
 export class RunningGear {
   readonly body = new T.Group();
   readonly wheels: Wheel[];
   private readonly fittings: T.Object3D[] = [];
+  private readonly raceFaces: T.Mesh[] = [];
+  private garageTime = 0;
+  private ghost?: T.Group | null;
+  private ghostSpins: T.Object3D[] = [];
+  private ghostPrevious = new T.Vector3();
+  private ghostMoving = false;
+  private replayVelocity = new T.Vector3();
+  private playback = false;
+  private previousX = 0;
+  private previousZ = 0;
   private vx = 0;
   private vz = 0;
   private angle = 0;
@@ -98,7 +117,32 @@ export class RunningGear {
     model.traverse((o) => {
       if (o.name.startsWith("garage_detail")) this.fittings.push(o);
     });
-    if (this.fittings.length) return;
+    if (this.fittings.length) {
+      const index = Number(
+        this.body.children
+          .find((o) => /^vehicle_[0-7]$/.test(o.name))
+          ?.name.slice(-1),
+      );
+      if (!Number.isInteger(index)) return;
+      for (const w of this.wheels) {
+        for (const part of w.spin.children) {
+          if (
+            part instanceof T.Mesh &&
+            part.name.startsWith("wheel") &&
+            part.material.name !== "tyre"
+          )
+            this.fittings.push(part);
+        }
+        const rim = face(
+          w,
+          index === 0 || index === 7,
+          [10, 10, 6, 16, 7, 8, 12, 8][index],
+        );
+        rim.visible = false;
+        this.raceFaces.push(rim);
+      }
+      return;
+    }
     const geo = new T.BoxGeometry(0.31, 0.037, 0.052);
     const mat = new T.MeshStandardMaterial({ color: 0x191c1d, roughness: 0.9 });
     const dummy = new T.Object3D();
@@ -129,6 +173,49 @@ export class RunningGear {
     }
   }
 
+  // A clone may have been captured at full garage steering lock. Its wheels
+  // travel with the recorded pose, independently of the player's throttle.
+  private updateGhost(ghost: T.Group | null) {
+    if (this.ghost !== ghost) {
+      this.ghost = ghost;
+      this.ghostSpins.length = 0;
+      this.ghostMoving = false;
+      if (ghost) {
+        ghost.traverse((o) => {
+          if (o.name.startsWith("garage_detail") || o.name === "rolling-rim")
+            o.visible = false;
+        });
+        for (const w of this.wheels) {
+          const pivot = ghost.getObjectByName(w.pivot.name);
+          const spin = pivot?.getObjectByName("rolling-assembly");
+          if (pivot && spin) {
+            pivot.quaternion.copy(w.base);
+            pivot.position.y = w.rest;
+            this.ghostSpins.push(spin);
+          }
+        }
+      }
+    }
+    if (!ghost?.visible) {
+      this.ghostMoving = false;
+      return;
+    }
+    const p = ghost.position;
+    if (this.ghostMoving && this.ghostSpins.length === this.wheels.length) {
+      const angle = ghost.rotation.y;
+      const travel =
+        (p.x - this.ghostPrevious.x) * Math.sin(angle) +
+        (p.z - this.ghostPrevious.z) * Math.cos(angle);
+      for (const [i, spin] of this.ghostSpins.entries()) {
+        const w = this.wheels[i];
+        spin.rotation.x =
+          (spin.rotation.x + (w.sign * travel) / w.radius) % (Math.PI * 2);
+      }
+    }
+    this.ghostPrevious.copy(p);
+    this.ghostMoving = true;
+  }
+
   update(
     world: RallyWorld,
     dt: number,
@@ -138,13 +225,47 @@ export class RunningGear {
     shoulder: boolean,
   ) {
     if (dt <= 0 || this.model !== world.vehicle) return;
+    this.updateGhost(world.ghostCar);
     for (const detail of this.fittings)
       detail.visible = world.mode === "garage";
-    if (world.mode !== "race") {
+    for (const rim of this.raceFaces) rim.visible = world.mode !== "garage";
+    const playback =
+      world.mode === "celebrating" ||
+      (world.mode === "finished" &&
+        world.replayEnabled &&
+        !!world.resultReplay);
+    if (world.mode !== "race" && !playback) {
       if (this.valid) this.reset();
+      this.garageTime += dt;
+      // Parked: show the steering lock while the turntable is moving.
+      const lock =
+        world.mode === "garage" && !world.atmosphere.reduced
+          ? 0.265 * Math.sin(this.garageTime * 0.92 + 0.45)
+          : 0;
+      for (const w of this.wheels)
+        if (w.front) {
+          w.pivot.quaternion.copy(w.base);
+          w.pivot.rotateY(lock);
+        }
       return;
     }
-    const { angle, velocity: v } = world;
+    const p = world.vehicle.position;
+    const angle = playback ? world.vehicle.rotation.y : world.angle;
+    if (this.playback !== playback) this.reset();
+    this.playback = playback;
+    if (playback) {
+      const dx = p.x - this.previousX,
+        dz = p.z - this.previousZ;
+      if (Math.hypot(dx, dz) > dt * 52) this.reset();
+      this.replayVelocity.set(
+        this.valid ? dx / dt : 0,
+        0,
+        this.valid ? dz / dt : 0,
+      );
+      this.previousX = p.x;
+      this.previousZ = p.z;
+    }
+    const v = playback ? this.replayVelocity : world.velocity;
     const s = Math.sin(angle),
       c = Math.cos(angle);
     const speed = v.x * s + v.z * c;
@@ -169,9 +290,16 @@ export class RunningGear {
     const damp = T.MathUtils.damp;
     this.roll = damp(this.roll, lateral, 10, dt);
     this.pitch = damp(this.pitch, pitch, 11, dt);
-    this.steer = damp(this.steer, -steer * 0.37, 19, dt);
+    const demand = playback
+      ? Math.atan2(yaw * 2.6, Math.max(4, Math.abs(speed)))
+      : -steer * 0.46;
+    this.steer = damp(
+      this.steer,
+      T.MathUtils.clamp(demand, -0.46, 0.46),
+      16,
+      dt,
+    );
     this.body.rotation.set(this.pitch, 0, this.roll);
-    const p = world.vehicle.position;
     const rough = enabled
       ? Math.min(1, Math.abs(speed) / 7) *
         (shoulder
@@ -180,9 +308,18 @@ export class RunningGear {
             ? 0.008
             : 0.036)
       : 0;
+    const steeringTangent = Math.tan(this.steer);
+    const compression =
+      enabled && !playback ? (world.crest?.compression ?? 0) : 0;
     let lift = 0;
     for (const w of this.wheels) {
-      const steering = w.front ? this.steer : 0;
+      // The inside front wheel turns more tightly than the outside one.
+      const steering = w.front
+        ? Math.atan2(
+            steeringTangent,
+            1 - (w.x * steeringTangent) / (2 * Math.abs(w.z)),
+          )
+        : 0;
       w.pivot.quaternion.copy(w.base);
       if (w.front) w.pivot.rotateY(steering);
       const forward = speed - yaw * w.x;
@@ -206,11 +343,10 @@ export class RunningGear {
       lift += bump;
       w.pivot.position.y =
         w.rest +
-        (bump + this.pitch * w.z - this.roll * w.x - this.heave) / w.scaleY;
+        (bump + this.pitch * w.z - this.roll * w.x - this.heave - compression) /
+          w.scaleY;
     }
     this.heave = damp(this.heave, lift * 0.25, 14, dt);
-    this.body.position.y =
-      this.heave +
-      (world.atmosphere.reduced ? 0 : (world.crest?.compression ?? 0));
+    this.body.position.y = this.heave + compression;
   }
 }
