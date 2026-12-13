@@ -1,3 +1,4 @@
+import {MobileBudget, mobileRatio} from '../rally-v2/mobile';
 import * as T from 'three';
 export type Graphics='auto'|'high'|'low';
 export function initialGraphics(saved:string|null,migrated:boolean):Graphics{return migrated&&(saved==='auto'||saved==='high'||saved==='low')?saved:saved==='low'?'low':'high';}
@@ -18,23 +19,147 @@ export class FrameBudget {
    return tier;
  }
 }
-export class MiniatureRenderer{
- private budget=new FrameBudget();
- graphics:Graphics='high';low=false;private tier=0;private slow=0;private frames=0;private total=0;private width=1;private height=1;
- constructor(private renderer:T.WebGLRenderer,private scene:T.Scene,private camera:T.Camera,private sun:T.DirectionalLight,private prefix=""){try{const g=localStorage.getItem(this.prefix+'rally-graphics'),migrated=localStorage.getItem(this.prefix+'rally-graphics-v43');this.graphics=this.prefix&&!g?"auto":initialGraphics(g,Boolean(migrated));localStorage.setItem(this.prefix+'rally-graphics',this.graphics);localStorage.setItem(this.prefix+'rally-graphics-v43','1');localStorage.removeItem(this.prefix+'rally-miniature-focus');}catch{}this.resetTier();this.apply();}
- private resetTier(){this.tier=this.graphics==='low'?2:this.graphics==='auto'&&matchMedia('(pointer:coarse)').matches?1:0;}
- private apply(){this.low=this.tier>0;const ratio=Math.min(devicePixelRatio,this.graphics==='high'?1.35:[1,.85,.7][this.tier]);this.renderer.setPixelRatio(ratio);this.renderer.setSize(this.width,this.height);const size=this.graphics==='high'?2048:this.tier===2?512:1024;if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.sun.shadow.mapSize.set(size,size);}this.scene.traverse(o=>{if(o.userData.miniatureDetail)o.visible=!this.low;if(o instanceof T.InstancedMesh&&o.geometry.getAttribute('particleAlpha')){o.userData.fullCount??=o.count;o.count=Math.ceil(o.userData.fullCount*[1,.6,.35][this.tier]);}});}
- set(graphics:Graphics){this.budget=new FrameBudget();this.graphics=graphics;this.resetTier();this.slow=0;this.frames=0;this.total=0;try{localStorage.setItem(this.prefix+'rally-graphics',graphics);}catch{}this.apply();}
- resize(w:number,h:number){this.width=w;this.height=h;}
- render(camera:T.Camera,dt:number,active:boolean){
-   if(this.prefix){
-     if(active&&this.graphics==='auto'){
-       const tier=this.budget.sample(dt,this.tier);
-       if(tier!==this.tier){this.tier=tier;this.apply();}
-     }
-   }else if(active&&dt<.25&&this.graphics==='auto'&&this.tier<2){this.frames++;this.total+=dt;if(this.total>=2){this.slow=this.frames/this.total<53?this.slow+this.total:0;this.frames=0;this.total=0;if(this.slow>=4){this.tier++;this.slow=0;this.apply();}}}this.renderer.render(this.scene,camera);}
- dispose(){}
-
+export class MiniatureRenderer {
+  private budget: FrameBudget | MobileBudget;
+  private bufferRatio = 0;
+  get lean() {
+    return this.mobile && this.tier === 2;
+  }
+  graphics: Graphics = 'high';
+  low = false;
+  private tier = 0;
+  private slow = 0;
+  private frames = 0;
+  private total = 0;
+  private width = 1;
+  private height = 1;
+  constructor(
+    private renderer: T.WebGLRenderer,
+    private scene: T.Scene,
+    private camera: T.Camera,
+    private sun: T.DirectionalLight,
+    private prefix = '',
+    readonly mobile = false,
+  ) {
+    this.budget = mobile ? new MobileBudget() : new FrameBudget();
+    if (mobile) this.graphics = 'auto';
+    try {
+      const g = localStorage.getItem(this.prefix + 'rally-graphics'),
+        migrated = localStorage.getItem(this.prefix + 'rally-graphics-v43');
+      this.graphics =
+        this.prefix && !g ? 'auto' : initialGraphics(g, Boolean(migrated));
+      localStorage.setItem(this.prefix + 'rally-graphics', this.graphics);
+      localStorage.setItem(this.prefix + 'rally-graphics-v43', '1');
+      localStorage.removeItem(this.prefix + 'rally-miniature-focus');
+    } catch {}
+    this.resetTier();
+    this.apply();
+  }
+  private resetTier() {
+    this.tier =
+      this.graphics === 'low'
+        ? 2
+        : this.mobile
+          ? 1
+          : this.graphics === 'auto' && matchMedia('(pointer:coarse)').matches
+            ? 1
+            : 0;
+  }
+  private resizeMobile() {
+    if (this.width < 2 || this.height < 2) return;
+    const ratio = mobileRatio(
+      this.width,
+      this.height,
+      this.graphics === 'high',
+      this.lean,
+    );
+    if (ratio === this.bufferRatio) return;
+    this.bufferRatio = ratio;
+    this.renderer.setDrawingBufferSize(this.width, this.height, ratio);
+  }
+  private apply() {
+    this.low = this.tier > 0;
+    if (this.mobile) this.resizeMobile();
+    else {
+      const ratio = Math.min(
+        devicePixelRatio,
+        this.graphics === 'high' ? 1.35 : [1, 0.85, 0.7][this.tier],
+      );
+      this.renderer.setPixelRatio(ratio);
+      this.renderer.setSize(this.width, this.height);
+      const size =
+        this.graphics === 'high' ? 2048 : this.tier === 2 ? 512 : 1024;
+      if (this.sun.shadow.mapSize.x !== size) {
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+        this.sun.shadow.mapSize.set(size, size);
+      }
+    }
+    this.scene.traverse((o) => {
+      if (o.userData.miniatureDetail) o.visible = !this.low;
+      if (
+        o instanceof T.InstancedMesh &&
+        o.geometry.getAttribute('particleAlpha')
+      ) {
+        o.userData.fullCount ??= o.count;
+        o.count = Math.ceil(o.userData.fullCount * [1, 0.6, 0.35][this.tier]);
+      }
+    });
+  }
+  set(graphics: Graphics) {
+    if (!this.mobile || graphics !== this.graphics) {
+      this.budget = this.mobile ? new MobileBudget() : new FrameBudget();
+      this.graphics = graphics;
+      this.resetTier();
+    }
+    this.slow = 0;
+    this.frames = 0;
+    this.total = 0;
+    try {
+      localStorage.setItem(this.prefix + 'rally-graphics', graphics);
+    } catch {}
+    this.apply();
+  }
+  resize(w: number, h: number) {
+    if (w === this.width && h === this.height) return;
+    this.width = w;
+    this.height = h;
+    if (this.mobile) {
+      this.bufferRatio = 0;
+      this.resizeMobile();
+    }
+  }
+  render(camera: T.Camera, dt: number, active: boolean) {
+    if (this.prefix) {
+      if (active && this.graphics === 'auto') {
+        const tier = this.budget.sample(dt, this.tier);
+        if (tier !== this.tier) {
+          this.tier = tier;
+          this.apply();
+        }
+      }
+    } else if (
+      active &&
+      dt < 0.25 &&
+      this.graphics === 'auto' &&
+      this.tier < 2
+    ) {
+      this.frames++;
+      this.total += dt;
+      if (this.total >= 2) {
+        this.slow = this.frames / this.total < 53 ? this.slow + this.total : 0;
+        this.frames = 0;
+        this.total = 0;
+        if (this.slow >= 4) {
+          this.tier++;
+          this.slow = 0;
+          this.apply();
+        }
+      }
+    }
+    this.renderer.render(this.scene, camera);
+  }
+  dispose() {}
 }
 /** Small deterministic textures are shared per world, avoiding multi-megabyte terrain downloads. */
 export function clayMaps(){const n=128,data=new Uint8Array(n*n*4),rough=new Uint8Array(n*n*4);let seed=32;for(let i=0;i<n*n;i++){seed=(seed*1664525+1013904223)>>>0;const grain=(seed%31)-15,x=i%n,y=Math.floor(i/n),ridge=Math.sin(Math.hypot(x-51,y-63)*1.7)*5;data.set([128+grain*.35+ridge,128+grain*.35,253,255],i*4);rough.set([205+grain,205+grain,205+grain,255],i*4);}const normal=new T.DataTexture(data,n,n),roughness=new T.DataTexture(rough,n,n);for(const t of [normal,roughness]){t.wrapS=t.wrapT=T.RepeatWrapping;t.needsUpdate=true;}return {normal,roughness};}

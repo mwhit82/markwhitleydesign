@@ -239,10 +239,16 @@ export class WheelWake {
       return;
     }
     const low = w.miniature.low,
-      limit = low ? economy : full;
+      limit = w.miniature.mobile
+        ? w.miniature.lean
+          ? 16
+          : 24
+        : low
+          ? economy
+          : full;
     const matrix = this.mesh.instanceMatrix;
     if (limit !== this.limit) {
-      matrix.array.fill(0, economy * 16);
+      matrix.array.fill(0, Math.min(limit, this.limit) * 16);
       matrix.needsUpdate = true;
       this.cursor %= limit;
       this.limit = limit;
@@ -298,7 +304,7 @@ export class WheelWake {
       w.selected !== 9;
     if (emitting) {
       const lateral = w.velocity.dot(axle);
-      const rate = (low ? 9 : 21) * (0.48 + 0.66 * load + 0.16 * slide);
+      const rate = (low ? limit / 4 : 21) * (0.48 + 0.66 * load + 0.16 * slide);
       this.delay -= dt;
       const due = this.delay <= 0;
       let changed = false;

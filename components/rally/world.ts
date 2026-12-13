@@ -2,6 +2,7 @@ import {specialVehicle,addHoverLights} from './special-vehicle';
 import {stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
+import {mobileRendering} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {MiniatureRenderer,groundGrain,clayMaps,textureClay,miniatureTrees,roadsideDetails,type Graphics} from './miniature';
@@ -236,12 +237,13 @@ export class RallyWorld {
     if(presentation)this.selection={...presentation.initial};
     else this.driverCamera=new DriverCamera();
     try{this.muted=localStorage.getItem(this.prefix+"rally-muted")==="true";}catch{}
+    const mobile = !!presentation && mobileRendering();
     this.renderer = new T.WebGLRenderer({
-      antialias: true,
+      antialias: !mobile,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
-    this.renderer.shadowMap.enabled = true;
+    if(!mobile)this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
+    this.renderer.shadowMap.enabled = !mobile;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.setClearColor("#c6c5a8");
     this.renderer.outputColorSpace = T.SRGBColorSpace;
@@ -250,7 +252,7 @@ export class RallyWorld {
     this.scene.add(this.hemisphere);
     const sun = this.sun;
     sun.position.set(-35, 75, 25);
-    sun.castShadow = true;
+    sun.castShadow = !mobile;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {
       left: -130,
@@ -261,9 +263,9 @@ export class RallyWorld {
     });
     sun.shadow.bias = -0.001;
     this.scene.add(sun);
-    const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.environmentMap=pmrem.fromScene(room,.05);this.scene.environment=this.environmentMap.texture;this.scene.environmentIntensity=.35;room.dispose();pmrem.dispose();
+    const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.environmentMap=pmrem.fromScene(room,.05,.1,100,mobile?{size:64}:undefined);this.scene.environment=this.environmentMap.texture;this.scene.environmentIntensity=.35;room.dispose();pmrem.dispose();
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.1;
-    this.miniature=new MiniatureRenderer(this.renderer,this.scene,this.camera,sun,this.prefix);
+    this.miniature=new MiniatureRenderer(this.renderer,this.scene,this.camera,sun,this.prefix,mobile);
     this.nearestCache.clear();this.points = stagePoints(this.selection);this.routeIndex=new RouteIndex(this.points);
     this.checkpoints = [...checkpointIndices];
     try {const stored=localStorage.getItem(this.prefix+"rally-ghost-source");if(stored==="off"||stored==="personal"||(stored==="leader"&&!this.presentation))this.ghostSource=stored;}catch{}
@@ -299,7 +301,7 @@ export class RallyWorld {
     parent: T.Object3D = this.root,
   ) {
     const mesh = new T.Mesh(
-      new RoundedBoxGeometry(w, h, d, 2, 0.12),
+      this.miniature.mobile ? new T.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, 0.12),
       this.material(color),
     );
     mesh.position.set(x, y, z);
@@ -333,7 +335,7 @@ export class RallyWorld {
       try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
     }
     this.ramps=selectRamps(this.points,this.selection);
-    this.atmosphere = new Atmosphere(this.points,this.selection);
+    this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile);
     const stage = stageDefinition(this.selection);
     const weather = this.selection.weather,preset=lighting(this.selection),sky=timeOfDay(this.selection)==='midday'?stage.sky:preset.sky;
     const fogColor=new T.Color(sky);if(weather==="fog"||weather==="haze")fogColor.lerp(new T.Color(timeOfDay(this.selection)==="night"?"#657487":"#c2c9c4"),.55);
@@ -347,10 +349,11 @@ export class RallyWorld {
     else {const ground=base=this.box(Math.max(170,Math.abs(service.x)*2+32), 3, Math.max(160,Math.abs(service.z)*2+32), "#ffffff", 0, -1.8, 0);(ground.material as T.MeshStandardMaterial).map=groundGrain(stage.ground);}
     // A single stamped surface cannot fold over itself at tight bends, unlike the old ribbon triangles.
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 2048;
+    const roadSize = this.miniature.mobile ? 1024 : 2048;
+    canvas.width = canvas.height = roadSize;
     const paint = canvas.getContext("2d");
     if (!paint) throw new Error("Track texture could not be created");
-    paint.scale(2048 / 170, 2048 / 160);
+    paint.scale(roadSize / 170, roadSize / 160);
     paint.translate(85, 80);
     if(!this.presentation?.paintSeasonal(paint,this.points,this.selection)){
       paint.lineJoin = "round";
@@ -390,7 +393,7 @@ export class RallyWorld {
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = Math.min(
-      4,
+      this.miniature.mobile ? 1 : 4,
       this.renderer.capabilities.getMaxAnisotropy(),
     );
     const relief=this.selection.stage==='kart'?null:roadRelief(this.points,this.ramps);
@@ -518,13 +521,13 @@ export class RallyWorld {
         );
     }
     this.root.add(this.atmosphere.group);
-    textureClay(this.root,clayMaps());
+    if(!this.miniature.mobile)textureClay(this.root,clayMaps());
     if(['forest','desert','alpine'].includes(this.selection.stage))this.root.add(roughShoulders(this.points,stage.edge,(x,z)=>this.atmosphere.reserved(x,z)));
 
     const jumpFlags=this.ramps.flatMap(r=>{const p=this.points[r.index],d=this.points[r.index+1].clone().sub(this.points[r.index-1]).normalize();return [-1,1].map(side=>p.clone().add(new T.Vector3(d.z*side*11,0,-d.x*side*11)));}).filter(p=>this.points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>7)&&!this.atmosphere.reserved(p.x,p.z));this.root.add(internationalFlags(jumpFlags));
     this.fountains=new JumpFountains(this.ramps,this.points);this.root.add(this.fountains.group);
     if (["rain","snow","wind","haze"].includes(weather)) {
-      this.precipitation=new WeatherParticles(weather,this.atmosphere.reduced);this.root.add(this.precipitation.object);
+      this.precipitation=new WeatherParticles(weather,this.atmosphere.reduced || this.miniature.mobile);this.root.add(this.precipitation.object);
     }
     this.presentation?.stage(this,road,base,fallbackScenery,this.surfaceEffects,this.sun,this.hemisphere);
     this.plume=undefined;
@@ -902,7 +905,8 @@ export class RallyWorld {
     const w = this.host.clientWidth,
       h = this.host.clientHeight;
     this.viewport={width:w,height:h};this.projectionKey="";
-    this.renderer.setSize(w, h);this.miniature?.resize(w,h);
+    if(!this.miniature.mobile)this.renderer.setSize(w, h);
+    this.miniature.resize(w,h);
     const span = this.mode === "garage" ? 17 : 31;
     this.camera.left = (-span * w) / h;
     this.camera.right = (span * w) / h;
@@ -1185,7 +1189,7 @@ export class RallyWorld {
     }
     if(this.live){if(this.ghostCar)this.ghostCar.visible=false;this.rivals.update(now,(x,z,speed)=>{const nearest=this.nearest(x,z),shoulder=T.MathUtils.clamp((8-nearest.distance)/2.4,0,1);return this.playbackHeight(x,z,elevationPose(this.routeProgress({x,z}),speed,true,this.ramps).y*shoulder+.08)+(this.selected===9?.85:0);});if(this.mode==='race'&&now-this.sentPose>=100){this.sentPose=now;this.onLivePose?.({...(this.selected>=9?{y:this.vehicle.position.y,pitch:this.vehicle.rotation.x,roll:this.vehicle.rotation.z}:{}),x:this.vehicle.position.x,z:this.vehicle.position.z,heading:this.angle,speed:this.velocity.length(),progress:((this.lap-1)+this.checkpoint/18)/lapCount(this.selection)},!this.cleanRun);}}
     this.visual?.update(this.mode==='paused'?0:dt,(this.velocity.x*Math.sin(this.angle)+this.velocity.z*Math.cos(this.angle)),steer,braking,timeOfDay(this.selection)!=='midday',this.atmosphere.reduced);
-    this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race');
+    this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race',this.miniature.mobile?(this.miniature.lean?'Mobile low':'Mobile'):'');
   };
   resizeCamera() {
     const span = this.mode === "garage" ? 17 : 31,

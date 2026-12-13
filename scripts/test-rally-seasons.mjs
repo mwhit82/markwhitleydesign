@@ -249,6 +249,13 @@ test("wet contacts and terrain select different mixes, with fixed particle budge
   world.miniature.low = true;
   wake.update(world, 1 / 60, 0, true);
   assert.equal(wake.mesh.count, 36);
+  world.miniature.mobile = true;
+  wake.update(world, 1 / 60, 0, true);
+  assert.equal(wake.mesh.count, 24);
+  world.miniature.lean = true;
+  wake.update(world, 1 / 60, 0, true);
+  assert.equal(wake.mesh.count, 16);
+  world.miniature.mobile = false;
   assert.equal(wake.mesh.geometry.drawRange.count, 18);
   world.miniature.low = false;
   wake.update(world, 1 / 60, 0, false);
@@ -418,6 +425,71 @@ test("Only high detail wet starts warm a reflection before racing", () => {
   assert.equal(passes, 1);
 });
 
+test("Touch detection survives rotation and a connected pointer without penalising desktop windows", async () => {
+  const { mobileDevice, mobileRatio } = await load("rally-v2/mobile");
+  assert.ok(mobileDevice(false, 5, "iPhone CriOS Mobile", 402));
+  assert.ok(mobileDevice(false, 5, "Macintosh Safari", 1024));
+  assert.ok(mobileDevice(true, 0, "", 720));
+  assert.ok(!mobileDevice(false, 0, "Macintosh Safari", 390));
+  assert.ok(!mobileDevice(false, 5, "Windows", 1080));
+  for (const [width, height] of [
+    [402, 874],
+    [874, 402],
+    [1366, 1024],
+  ]) {
+    for (const [high, lean, max] of [
+      [true, false, 450000],
+      [false, false, 300000],
+      [false, true, 170000],
+    ]) {
+      const ratio = mobileRatio(width, height, high, lean);
+      assert.ok(ratio <= 1 && ratio > 0);
+      assert.ok(Math.floor(width * ratio) * Math.floor(height * ratio) <= max);
+    }
+  }
+});
+
+test("Mobile Auto sheds load within a second and stays down across stage changes", async () => {
+  const { MobileBudget } = await load("rally-v2/mobile");
+  const { MiniatureRenderer } = await load("rally/miniature");
+  const budget = new MobileBudget();
+  for (const dt of [1.8, 0.3, ...Array(900).fill(1 / 60)])
+    assert.equal(budget.sample(dt, 1), 1);
+  const stalls = new MobileBudget();
+  assert.deepEqual(
+    [0.29, 0.25, 0.08].map((dt) => stalls.sample(dt, 1)),
+    [1, 1, 2],
+  );
+  const buffers = [];
+  const camera = new T.Camera();
+  const renderer = {
+    setDrawingBufferSize: (w, h, r) => buffers.push([w, h, r]),
+    render() {},
+  };
+  const mini = new MiniatureRenderer(
+    renderer,
+    new T.Scene(),
+    camera,
+    new T.DirectionalLight(),
+    "rally2:",
+    true,
+  );
+  mini.resize(874, 402);
+  mini.resize(874, 402);
+  const initial = buffers.length;
+  for (let i = 0; i < 30; i++) mini.render(camera, 1 / 40, true);
+  assert.ok(mini.lean);
+  mini.set("auto");
+  for (let i = 0; i < 1000; i++) mini.render(camera, 1 / 60, true);
+  assert.ok(mini.lean);
+  assert.equal(buffers.length, initial + 1);
+  mini.set("high");
+  assert.ok(mini.low && !mini.lean);
+  assert.equal(buffers.at(-1)[2], 1);
+  mini.set("low");
+  assert.ok(mini.lean);
+});
+
 test("Auto resists isolated stalls, steps down under load, then restores detail", async () => {
   const { FrameBudget } = await load("rally/miniature");
   const budget = new FrameBudget();
@@ -456,7 +528,12 @@ test("Tyre ribbons persist, break at recovery, follow surface heights and have b
   releaseVisual(tracks.mesh);
 });
 
-test("All four presets keep cars above the actual mesh and limit scenery work across 104 camera positions", async () => {
+test("All four presets limit scenery work across 104 desktop camera positions", () =>
+  checkScenery(false));
+test("All four presets limit scenery work across 104 mobile camera positions", () =>
+  checkScenery(true));
+
+async function checkScenery(mobile) {
   const { Atmosphere } = await load("rally/atmosphere");
   const { RouteIndex } = await load("rally/route-index");
   const original = T.TextureLoader.prototype.load;
@@ -487,7 +564,13 @@ test("All four presets keep cars above the actual mesh and limit scenery work ac
         random();
         if (stage === "mountain") random();
       }
-      const world = { points, atmosphere, selection: s, obstacles };
+      const world = {
+        points,
+        atmosphere,
+        selection: s,
+        obstacles,
+        miniature: { mobile },
+      };
       const base = new T.Mesh(
         new T.BoxGeometry(),
         new T.MeshStandardMaterial(),
@@ -534,7 +617,7 @@ test("All four presets keep cars above the actual mesh and limit scenery work ac
         const p = points[i];
         camera.position.copy(p).add(new T.Vector3(28, 36, 28));
         camera.lookAt(p);
-        field.update(p, false, 0.016, camera);
+        field.update(p, mobile, 0.016, camera);
         f.setFromProjectionMatrix(
           m.multiplyMatrices(
             camera.projectionMatrix,
@@ -563,15 +646,15 @@ test("All four presets keep cars above the actual mesh and limit scenery work ac
         Math.round(off / 26),
         "offscreen",
       );
-      assert.ok(total / 26 < 200000, stage);
-      assert.ok(off / 26 < 90000, stage);
+      assert.ok(total / 26 < (mobile ? 85000 : 200000), stage);
+      assert.ok(off / 26 < (mobile ? 30000 : 90000), stage);
       releaseVisual(field.group);
       releaseVisual(base);
     }
   } finally {
     T.TextureLoader.prototype.load = original;
   }
-});
+}
 
 test("Racing wear cuts the apex, widens on entry and exit, and fades into the ground", async () => {
   const { roadPixels, racingLine } = await load("rally-v2/road");

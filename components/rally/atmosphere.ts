@@ -47,7 +47,8 @@ export class Atmosphere {
  private burst=-1;
  private roofs:T.Mesh[]=[];
  reduced=typeof matchMedia!=='undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
- constructor(points:T.Vector3[],selection?:StageSelection) {
+ private pendingTime=0;
+ constructor(points:T.Vector3[],selection?:StageSelection,private mobile=false) {
   const kart=selection?.stage==='kart',city=selection?.stage==='nyc',neon=selection?.stage==='neon';
   this.layout=kart?kartFinishLayout(points,selection):finishLayout(points);
   this.reservedPath=this.layout.approach.getPoints(24);
@@ -77,10 +78,10 @@ export class Atmosphere {
   box(10.6,.6,.18,'#fff0d0',0,4.65,4.5,tent);
   }
   // Shared geometry/material and instancing keep crowd and confetti draw calls bounded.
-  this.people=new T.InstancedMesh(new T.SphereGeometry(.5,7,5),mat('#f2d3ad'),72*3);
-  this.arms=new T.InstancedMesh(new T.CapsuleGeometry(.11,.48,2,5),mat('#416b85'),144);
+  this.people=new T.InstancedMesh(new T.SphereGeometry(.5,mobile?5:7,mobile?3:5),mat('#f2d3ad'),72*3);
+  this.arms=new T.InstancedMesh(new T.CapsuleGeometry(.11,.48,mobile?1:2,mobile?4:5),mat('#416b85'),144);
   this.flashes=new T.InstancedMesh(new T.SphereGeometry(.2,5,3),new T.MeshBasicMaterial({color:'#fffbdc'}),24);
-  const camera=this.cameras=new T.InstancedMesh(new RoundedBoxGeometry(.48,.32,.28,1,.045),mat('#343d3b'),24);
+  const camera=this.cameras=new T.InstancedMesh(mobile?new T.BoxGeometry(.48,.32,.28):new RoundedBoxGeometry(.48,.32,.28,1,.045),mat('#343d3b'),24);
   const colors=['#dd593c','#3478a0','#e5b93f','#677f53','#a572a1','#eee9d8'];
   let count=0,photoCount=0;
   for(const [section,index] of [90,210,340,480,560,600,640,640,640,640,640,640].entries()) {
@@ -134,8 +135,14 @@ export class Atmosphere {
  }
 
  celebrate(){this.burst=0;this.confetti.visible=!this.reduced;for(const roof of this.roofs){const material=roof.material as T.MeshStandardMaterial;material.transparent=true;material.opacity=.28;material.depthWrite=false;material.needsUpdate=true;}}
- reset(){this.clock=0;for(const p of this.spectators)p.progress=p.finish&&!this.reduced?1:0;this.burst=-1;this.confetti.visible=false;for(const roof of this.roofs){const material=roof.material as T.MeshStandardMaterial;material.transparent=false;material.opacity=1;material.depthWrite=true;material.needsUpdate=true;}}
+ reset(){this.pendingTime=0;this.clock=0;for(const p of this.spectators)p.progress=p.finish&&!this.reduced?1:0;this.burst=-1;this.confetti.visible=false;for(const roof of this.roofs){const material=roof.material as T.MeshStandardMaterial;material.transparent=false;material.opacity=1;material.depthWrite=true;material.needsUpdate=true;}}
  update(dt:number,_elapsed:number,car?:T.Vector3,speed=0,racing=false) {
+  // Animate the crowd at most 30 times per second on phones.
+  if(this.mobile){
+   this.pendingTime+=dt;
+   if(this.clock>0&&this.pendingTime<1/30-.001)return;
+   dt=this.pendingTime;this.pendingTime=0;
+  }
   this.clock+=dt;const elapsed=this.clock;
   for(let i=0;i<this.spectators.length;i++) {
    const p=this.spectators[i];

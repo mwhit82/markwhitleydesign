@@ -204,21 +204,24 @@ type Cell = {
 class Scatter {
   private transforms: Float32Array;
   private colors: Float32Array;
-  constructor(private mesh: T.InstancedMesh) {
+  constructor(
+    private mesh: T.InstancedMesh,
+    private margin = 6,
+  ) {
     this.transforms = new Float32Array(mesh.instanceMatrix.array);
     this.colors = new Float32Array(mesh.instanceColor!.array);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   }
-  select(projection: T.Matrix4, low: boolean) {
+  select(projection: T.Matrix4, stride: number) {
     const m = projection.elements,
       src = this.transforms,
       dst = this.mesh.instanceMatrix;
     const rgb = this.mesh.instanceColor!,
-      marginX = 1 + 6 * Math.hypot(m[0], m[4], m[8]),
-      marginY = 1 + 6 * Math.hypot(m[1], m[5], m[9]);
+      marginX = 1 + this.margin * Math.hypot(m[0], m[4], m[8]),
+      marginY = 1 + this.margin * Math.hypot(m[1], m[5], m[9]);
     let count = 0;
-    for (let i = 0; i < src.length; i += low ? 48 : 16) {
+    for (let i = 0; i < src.length; i += stride * 16) {
       const x = src[i + 12],
         y = src[i + 13],
         z = src[i + 14];
@@ -265,6 +268,7 @@ export class Field {
   readonly foliage: Promise<void>[] = [];
   private speed = { value: 0 };
   private low = false;
+  private readonly mobile: boolean;
   constructor(
     world: RallyWorld,
     stage: Biome,
@@ -272,6 +276,7 @@ export class Field {
     height: (x: number, z: number) => number,
     base: T.Mesh,
   ) {
+    this.mobile = !!world.miniature?.mobile;
     const index = new RouteIndex(world.points),
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
@@ -311,9 +316,14 @@ export class Field {
           ),
         );
       }
-      const cell = groundCover.test(key)
-        ? key
-        : key + ":" + Math.floor(x / span) + ":" + Math.floor(z / span);
+      // On phones, combine each prop type into one batch and clip individual
+      // instances. Tree atlas tiles have a separate per-instance variation
+      // attribute, so keep those inexpensive quads in their original cells.
+      const cell =
+        groundCover.test(key) ||
+        (this.mobile && !/^(beech|fir|maple|frost)$/.test(key))
+          ? key
+          : key + ":" + Math.floor(x / span) + ":" + Math.floor(z / span);
       let bucket = buckets.get(cell);
       if (!bucket) {
         bucket = { key, items: [] };
@@ -827,15 +837,26 @@ export class Field {
       mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
       const centre = mesh.boundingSphere!.center;
+      const canopy = crown(key, items);
+      let scatter: Scatter | undefined;
+      if (detail) scatter = new Scatter(mesh);
+      else if (this.mobile && !canopy) {
+        const bounds = geometry.boundingSphere!;
+        const scale = items.reduce((max, item) => Math.max(max, item.size), 0);
+        scatter = new Scatter(
+          mesh,
+          6 + scale * (bounds.center.length() + bounds.radius),
+        );
+      }
       this.cells.push({
         mesh,
-        canopy: crown(key, items),
+        canopy,
         x: centre.x,
         z: centre.z,
         detail,
         count: items.length,
         shadow: !detail,
-        scatter: detail ? new Scatter(mesh) : undefined,
+        scatter,
       });
       this.group.add(mesh);
     }
@@ -882,7 +903,10 @@ export class Field {
     this.lastZ = car.z;
     for (const c of this.cells) {
       if (camera && c.scatter) {
-        c.scatter.select(this.projection, low);
+        c.scatter.select(
+          this.projection,
+          c.detail && low ? (this.mobile ? 5 : 3) : 1,
+        );
         c.mesh.visible = c.mesh.count > 0;
         continue;
       }

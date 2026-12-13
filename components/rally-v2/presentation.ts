@@ -117,8 +117,11 @@ function finishMaterials(model: T.Object3D) {
   for (const original of paintwork.keys()) original.dispose();
 }
 
-function roadFinish(road: T.Mesh, wet: boolean) {
+function roadFinish(road: T.Mesh, wet: boolean, mobile: boolean) {
   const mat = road.material as T.MeshStandardMaterial;
+  mat.roughness = wet ? 0.57 : 0.94;
+  mat.envMapIntensity = wet ? 0.52 : 0.13;
+  if (mobile) return;
   const pixels = new Uint8Array(256 * 256 * 4);
   let seed = 173;
   for (let i = 0; i < pixels.length; i += 4) {
@@ -139,8 +142,6 @@ function roadFinish(road: T.Mesh, wet: boolean) {
   mat.bumpMap = tex;
   mat.bumpScale = wet ? 0.035 : 0.055;
   mat.roughnessMap = tex;
-  mat.roughness = wet ? 0.57 : 0.94;
-  mat.envMapIntensity = wet ? 0.52 : 0.13;
 }
 
 export class SeasonalPresentation {
@@ -269,8 +270,8 @@ export class SeasonalPresentation {
     this.lastHeight = 0;
     this.nextWave = 0;
     this.waves.forEach((wave) => (wave.age = 5));
-    roadFinish(road, wet);
-    if (isScenic(stage)) {
+    roadFinish(road, wet, w.miniature.mobile);
+    if (isScenic(stage) && !w.miniature.mobile) {
       const layer = road.material as T.MeshStandardMaterial;
       layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course");
       layer.onBeforeCompile = (shader) => {
@@ -418,7 +419,7 @@ export class SeasonalPresentation {
     sky.renderOrder = -100;
     sky.frustumCulled = false;
     w.root.add(sky);
-    if (fx.puddles.length) {
+    if (fx.puddles.length && !w.miniature.mobile) {
       const water = (this.water = new TrialWater(
         fx.puddles.map((p) => ({ ...p, depth: 0.02, level: 0.078 })),
         true,
@@ -463,7 +464,7 @@ export class SeasonalPresentation {
         ...(this.wake ? [this.wake.mesh] : []),
       ];
     }
-    if (!w.atmosphere.reduced && stage !== "alpine") {
+    if (!w.atmosphere.reduced && !w.miniature.mobile && stage !== "alpine") {
       const pos = new T.BufferAttribute(new Float32Array(180 * 3), 3);
       for (let i = 0; i < pos.count; i++)
         pos.setXYZ(
@@ -499,7 +500,12 @@ export class SeasonalPresentation {
           return;
         }
         this.field = new Field(w, stage, lib, height, base);
-        for (const o of fallback) o.visible = false;
+        for (const o of fallback) {
+          if (w.miniature.mobile) {
+            o.removeFromParent();
+            w.release(o);
+          } else o.visible = false;
+        }
         w.root.add(this.field.group);
         // Tiny roadside debris is subpixel in the reflected camera.
         for (const cell of this.field.cells)
