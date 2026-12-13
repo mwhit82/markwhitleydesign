@@ -7,8 +7,8 @@
   "scope": "/playground/rally-v2",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#233c32",
-  "theme_color": "#233c32",
+  "background_color": "#090909",
+  "theme_color": "#090909",
   "icons": [
     {
       "src": "/rally/icon-192.png",

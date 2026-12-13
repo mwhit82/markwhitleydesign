@@ -1,0 +1,13 @@
+Johann Sebastian Bach · Goldberg Variations, BWV 988
+Variation 7 a 1 ovvero 2 Clav.
+Kimiko Ishizaka, piano · Open Goldberg Variations, 2012
+
+The recording was released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://opengoldbergvariations.org/
+
+Source recording
+https://commons.wikimedia.org/wiki/File%3AKimiko_Ishizaka_-_J.S._Bach-_-Open-_Goldberg_Variations%2C_BWV_988_%28Piano%29_-_08_Variatio_7_a_1_ovvero_2_Clav.mp3
+
+The game uses the complete performance, downmixed to mono at 32 kHz
+and encoded as AAC at 80 kbps for mobile playback.

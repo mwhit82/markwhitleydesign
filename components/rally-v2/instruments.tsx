@@ -101,11 +101,11 @@ export function Instruments({
           aria-valuemax={7400}
           aria-valuenow={stats.rpm}
         >
-          <path d={dial} pathLength="100" stroke="#fff7dd55" strokeWidth="4" />
+          <path d={dial} pathLength="100" stroke="#ffffff55" strokeWidth="4" />
           <path
             d={dial}
             pathLength="100"
-            stroke="#fff8dc"
+            stroke="#ffffff"
             strokeWidth="8"
             strokeDasharray=".48 4.52"
             transform="translate(6 6) scale(.92)"
@@ -113,14 +113,14 @@ export function Instruments({
           <path
             d={dial}
             pathLength="100"
-            stroke="#ff8054"
+            stroke="var(--accent)"
             strokeWidth="4"
             strokeDasharray="0 85 15 0"
           />
           <path
             d={dial}
             pathLength="100"
-            stroke={stats.rpm > 6400 ? "#ff704c" : "#ffcd6e"}
+            stroke={stats.rpm > 6400 ? "#ffffff" : "var(--accent)"}
             strokeWidth="5"
             strokeDasharray="100"
             strokeDashoffset={100 - (100 * stats.rpm) / 7400}

@@ -2,7 +2,8 @@ import {specialVehicle,addHoverLights} from './special-vehicle';
 import {stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
-import {pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
+import {DriveInput} from "../rally-v2/drive-input";
+import {brakeForce, pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {mobileRendering} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -49,6 +50,7 @@ type Callbacks = {
   pad: (s: string) => void;
   select: (i: number) => void;
   best: (n: number | null) => void;
+  vehicleLoading?: (busy:boolean) => void;
   audioError?: () => void;
   audioPlayback?: (active:boolean)=>void;
   start?: () => void;
@@ -66,6 +68,7 @@ export class RallyWorld {
   onLiveFinish:((time:number,trace:number[][],practice:boolean)=>void)|null=null;
   onLiveMenu:((open:boolean)=>void)|null=null;
   private sentPose=0;
+  private waitingForCarFrame=false;
   private modelPending:Promise<void>=Promise.resolve();
   private preparationId=0;
   private preparedKey="";
@@ -136,6 +139,7 @@ export class RallyWorld {
   private paceDistance(){const index=Math.max(0,Math.min(650,this.routeProgress(this.vehicle.position))),i=Math.floor(index);return (this.routeDistances[i]??0)+((this.routeDistances[Math.min(650,i+1)]??0)-(this.routeDistances[i]??0))*(index-i);}
   toggleCodriver(){this.codriverEnabled=!this.codriverEnabled;try{localStorage.setItem(this.prefix+"rally-codriver",String(this.codriverEnabled));}catch{}this.audio?.stopVoice();this.showSubtitle("");this.pace?.resync(this.paceDistance());}
   controls:ControlSettings={...defaultControls};
+  readonly driveInput=new DriveInput();
   touchSteer=0;touchHeld=false;touchActive=false;
   private haptics=new RallyHaptics();
   private ramps:Ramp[]=[];
@@ -675,6 +679,11 @@ export class RallyWorld {
     }catch{/* The procedural service area is the offline fallback. */}
   }
   private async installVehicle(index:number,generation:number,fallback:T.Group){
+    if(this.presentation){
+      this.waitingForCarFrame=false;
+      fallback.visible=false;
+      this.callbacks.vehicleLoading?.(true);
+    }
     try{const model=await loadVehicle(index);if(this.disposed||generation!==this.visualGeneration||this.vehicle!==fallback){releaseVisual(model);return;}
       // Never change visible models halfway through a timed attempt.
       if(this.mode!=='garage'){releaseVisual(model);return;}
@@ -685,7 +694,13 @@ export class RallyWorld {
       visual.fitCoatings();model.position.copy(fallback.position);model.quaternion.copy(fallback.quaternion);this.root.remove(fallback);releaseVisual(fallback);this.vehicle=model;this.root.add(model);this.visual=visual;this.host.dataset.visualModel=String(index);this.brakeLamps=visual.rear;this.wheels=[];
       const maps=clayMaps();textureClay(model,maps);if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});if(this.presentation?.finishCar(model))visual.wheels.length=0; // V2 owns the four suspension pivots.
       void this.prepareGhost();
-    }catch{/* Existing procedural model remains fully playable. */}
+    }catch{/* Keep the local car when the detailed model cannot be loaded. */}
+    finally{
+      if(this.presentation&&!this.disposed&&generation===this.visualGeneration){
+        this.vehicle.visible=true;
+        this.waitingForCarFrame=true;
+      }
+    }
   }
   clearGhost() {
     this.ghostGeneration++;this.ghostAbort?.abort();this.ghostAbort=null;
@@ -755,7 +770,7 @@ export class RallyWorld {
     this.velocity.set(0,0,0);this.atmosphere.celebrate();this.setMode("finished");
   }
   setMode(mode: Mode) {
-    if(!(this.mode==="countdown"&&mode==="race")){this.keys.clear();this.touchSteer=0;this.touchHeld=false;this.touchActive=false;}this.haptics.stop();
+    if(!(this.mode==="countdown"&&mode==="race")){this.keys.clear();this.driveInput?.reset();this.touchSteer=0;this.touchHeld=false;this.touchActive=false;}this.haptics.stop();
     if(mode!=="race")this.showSubtitle("");
     if(mode==="race"&&this.mode==="paused")this.pace?.resync(this.paceDistance());
     this.mode = mode;
@@ -907,6 +922,7 @@ export class RallyWorld {
   };
   blur = () => {
     this.keys.clear();
+    this.driveInput?.reset();
     if (this.mode === "race" || this.mode === "countdown") this.pause();
   };
   visibility = () => {
@@ -979,6 +995,11 @@ export class RallyWorld {
     if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) steer = 1;
     if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) throttle = 1;
     if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) brake = 1;
+    if(this.presentation){
+      if(this.driveInput.steer)steer=this.driveInput.steer;
+      if(this.driveInput.go)throttle=1;
+      if(this.driveInput.brake)brake=1;
+    }
     hand = hand || this.keys.has("Space");
     steer=T.MathUtils.clamp(steer*this.controls.sensitivity,-1,1);
     this.haptics.update(now,dt,this.controls.haptics,this.mode==="race",this.velocity.length(),steer,pad??undefined,this.touchActive);
@@ -1029,7 +1050,8 @@ export class RallyWorld {
         dt;
       const longitudinal = forward.clone().multiplyScalar(speed);
       this.velocity.lerp(longitudinal, 1 - Math.exp(-tuning.grip * dt));
-      const acceleration = (this.limited ? 0 : throttle * c.power * paceScale) - brake * (speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8);
+      const stopping = seasonal ? brakeForce(speed,throttle) : speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8;
+      const acceleration = (this.limited ? 0 : throttle * c.power * paceScale) - brake * stopping;
       this.velocity.addScaledVector(forward, acceleration * dt);
       if(this.selected!==9)this.velocity.multiplyScalar(this.surfaceEffects.drag.step(dt,this.vehicle.position,this.surfaceEffects.puddles));
       this.velocity.multiplyScalar(
@@ -1220,6 +1242,10 @@ export class RallyWorld {
     if(this.live){if(this.ghostCar)this.ghostCar.visible=false;this.rivals.update(now,(x,z,speed)=>{const nearest=this.nearest(x,z),shoulder=T.MathUtils.clamp((8-nearest.distance)/2.4,0,1);return this.playbackHeight(x,z,elevationPose(this.routeProgress({x,z}),speed,true,this.ramps).y*shoulder+.08)+(this.selected===9?.85:0);});if(this.mode==='race'&&now-this.sentPose>=100){this.sentPose=now;this.onLivePose?.({...(this.selected>=9?{y:this.vehicle.position.y,pitch:this.vehicle.rotation.x,roll:this.vehicle.rotation.z}:{}),x:this.vehicle.position.x,z:this.vehicle.position.z,heading:this.angle,speed:this.velocity.length(),progress:((this.lap-1)+this.checkpoint/18)/lapCount(this.selection)},!this.cleanRun);}}
     this.visual?.update(this.mode==='paused'?0:dt,(this.velocity.x*Math.sin(this.angle)+this.velocity.z*Math.cos(this.angle)),steer,braking,timeOfDay(this.selection)!=='midday',this.atmosphere.reduced);
     this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race',this.miniature.mobile?(this.miniature.lean?'Mobile low':'Mobile'):'');
+    if(this.waitingForCarFrame){
+      this.waitingForCarFrame=false;
+      this.callbacks.vehicleLoading?.(false);
+    }
   };
   resizeCamera() {
     const span = this.mode === "garage" ? 17 : 31,

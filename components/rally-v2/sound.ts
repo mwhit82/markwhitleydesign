@@ -87,11 +87,19 @@ export class SeasonalSound {
       return;
     this.musicLoading = true;
     try {
-      const response = await fetch("/rally-v2/service-park.m4a", { signal });
+      const response = await fetch("/rally-v2/bach-goldberg-07.m4a", {
+        signal,
+      });
       if (!response.ok) return;
       const data = await response.arrayBuffer();
       if (signal.aborted) return;
-      const buffer = await ctx.decodeAudioData(data);
+      // Keep the mono recording at its native rate instead of expanding
+      // two minutes of piano to the output device's sample rate.
+      const decoder =
+        typeof OfflineAudioContext === "undefined"
+          ? ctx
+          : new OfflineAudioContext(1, 1, 32000);
+      const buffer = await decoder.decodeAudioData(data);
       if (signal.aborted) return;
       const source = ctx.createBufferSource(),
         level = ctx.createGain();
@@ -187,7 +195,7 @@ export class SeasonalSound {
     if (this.musicLevel)
       target(
         this.musicLevel.gain,
-        this.musicEnabled ? (race ? 0.34 : 0.46) * (speaking ? 0.32 : 1) : 0,
+        this.musicEnabled ? (race ? 0.88 : 1.07) * (speaking ? 0.32 : 1) : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,
       );
     target(this.engine.gain, duck * 0.97, 0.047);

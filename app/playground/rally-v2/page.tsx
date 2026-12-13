@@ -13,7 +13,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#142622",
+  themeColor: "#090909",
 };
 export default function Page() {
   return <FourSeasons />;

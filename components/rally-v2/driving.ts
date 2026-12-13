@@ -46,3 +46,11 @@ export function edgeTurn(angle: number, nx: number, nz: number, dt: number) {
     direction * Math.min(dt * 2.2, Math.asin(Math.min(1, -inward)) + 0.035)
   );
 }
+
+// Hold Brake to stop and back out in one motion. Restore the usual reverse
+// pull above 32 km/h so the extra acceleration is confined to manoeuvring.
+export function brakeForce(speed: number, throttle: number) {
+  if (throttle > 0) return speed > 1 ? 25 : 8;
+  if (speed > 0) return 30;
+  return 8 + 10 * Math.max(0, 1 + speed / 8);
+}

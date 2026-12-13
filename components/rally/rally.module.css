@@ -467,3 +467,16 @@
 }
 
 .raceHudStack .checkpointStack:empty {display:none;}
+
+/* Pocket Rally 2 shares the menu structure with the original game. */
+.game[data-quality] :is(.carSelect .eyebrow,.pauseCard h2 span,.tag,.stageChoices button>svg,.controlRange strong,.selectionCard small) {color:var(--accent);}
+.game[data-quality] :is(.stageChoices small,.selectionCard p,.optionPanel p,.optionList button small,.result p) {color:#d5d5d7;}
+.game[data-quality] :is(.optionPanel,.selectionCard,.result,.lapCard,.arrival,.preparationBar) {background:var(--panel);color:var(--cream);}
+.game[data-quality] :is(.stageChoices button,.secondaryTiles button,.carSelect button,.optionList button,.pauseCard button:not(.start)) {background:var(--ink);color:var(--cream);border-color:var(--edge);}
+.game[data-quality] .stageChoices button[aria-pressed=true] strong {color:var(--accent);}
+.game[data-quality] .optionList button[aria-pressed=true] {background:#222;color:var(--accent);border-color:var(--accent);}
+.game[data-quality] .start, .game[data-quality] .start span {color:#080808;background:var(--accent);}
+.game[data-quality] .controlRange input {accent-color:var(--accent);}
+.game[data-quality] .cardImage {background:#101010;}
+.game[data-quality] .garageCopy p {color:var(--accent);background:#080808;}
+.game[data-quality] .preparationBar {border-color:var(--edge);}

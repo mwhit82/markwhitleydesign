@@ -1115,9 +1115,9 @@ test("Start preflight draws hidden buffers and restores the scissor, car effects
   assert.deepEqual(tracks.geometry.drawRange, { start: 6, count: 24 });
 });
 
-test("The original waltz loops, ducks for calls, mutes separately and releases on exit", async (t) => {
-  const bytes = await readFile("public/rally-v2/service-park.m4a");
-  assert.ok(bytes.length > 300000 && bytes.length < 520000);
+test("The Bach recording loops, ducks for calls, mutes separately and releases on exit", async (t) => {
+  const bytes = await readFile("public/rally-v2/bach-goldberg-07.m4a");
+  assert.ok(bytes.length > 1000000 && bytes.length < 1500000);
   assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
   const saved = globalThis.window;
   globalThis.window = {};
@@ -1126,7 +1126,7 @@ test("The original waltz loops, ducks for calls, mutes separately and releases o
     else globalThis.window = saved;
   });
   t.mock.method(globalThis, "fetch", async (path) => {
-    assert.equal(path, "/rally-v2/service-park.m4a");
+    assert.equal(path, "/rally-v2/bach-goldberg-07.m4a");
     return { ok: true, arrayBuffer: async () => bytes };
   });
   const sound = new SeasonalSound(selection);
@@ -1166,4 +1166,56 @@ test("The original waltz loops, ducks for calls, mutes separately and releases o
   assert.equal(level.gain.value, 0);
   sound.dispose();
   assert.ok(source.stopped);
+});
+
+test("each thumb owns its steering or pedal through launch, slides and releases", async () => {
+  const { DriveInput } = await load("rally-v2/drive-input");
+  const input = new DriveInput();
+  const world = Object.assign(Object.create(RallyWorld.prototype), {
+    keys: new Set(),
+    driveInput: input,
+    mode: "countdown",
+    haptics: { stop() {} },
+    callbacks: { mode() {} },
+    showSubtitle() {},
+  });
+  input.press(1, "go");
+  input.press(2, "right");
+  world.setMode("race");
+  assert.equal(input.steer, 1);
+  for (let i = 0; i < 12; i++) {
+    input.press(3, "left");
+    assert.equal(input.steer, -1);
+    input.press(4, "left");
+    input.release(3);
+    input.release(3);
+    assert.equal(input.steer, -1);
+    input.slide(4, "right");
+    assert.equal(input.steer, 1);
+    input.slide(4, "left");
+    input.press(5, "brake");
+    assert.ok(input.go && input.brake);
+    assert.equal(input.steer, -1);
+    input.release(5);
+    input.release(4);
+    assert.equal(input.steer, 1);
+    assert.ok(input.go && !input.brake);
+  }
+  world.setMode("paused");
+  input.slide(2, "left");
+  assert.equal(input.steer, 0);
+  assert.ok(!input.go && !input.brake);
+});
+
+test("brake alone starts reverse promptly without extra pull at speed or with Go", async () => {
+  const { brakeForce } = await load("rally-v2/driving");
+  assert.equal(brakeForce(-9, 0), 8);
+  assert.equal(brakeForce(0, 1), 8);
+  assert.equal(brakeForce(10, 1), 25);
+  for (const hz of [30, 60, 120]) {
+    let speed = 0;
+    for (let i = 0; i < hz * 0.4; i++)
+      speed = (speed - brakeForce(speed, 0) / hz) * Math.exp(-0.12 / hz);
+    assert.ok(speed < -5 && speed > -6);
+  }
 });

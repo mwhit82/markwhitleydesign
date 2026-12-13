@@ -1,4 +1,5 @@
 "use client";
+import { DrivePad } from "./drive-pad";
 import { Instruments, PauseGlass } from "./instruments";
 import { RallyGame } from "../rally/rally-game";
 import { SeasonalPresentation } from "./presentation";
@@ -57,7 +58,7 @@ function SeasonSelect({
             !selection.reverse
           }
           style={{
-            backgroundImage: `linear-gradient(transparent 15%, #04100fe8),url(/rally-v2/${label.toLowerCase()}.webp)`,
+            backgroundImage: `linear-gradient(transparent 15%, #040404eb),url(/rally-v2/${label.toLowerCase()}.webp)`,
           }}
           onClick={() => change({ ...preset })}
         >
@@ -68,9 +69,33 @@ function SeasonSelect({
   );
 }
 
+export function GarageLoader({
+  compact,
+  name,
+}: {
+  compact: boolean;
+  name: string;
+}) {
+  return (
+    <div className={styles.garageLoader} data-compact={compact} role="status">
+      <div>
+        {!compact && (
+          <strong>
+            POCKET RALLY <b>02</b>
+          </strong>
+        )}
+        <span>Loading {name}…</span>
+        <i aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
 const edition = {
+  GarageLoader,
   Presentation: SeasonalPresentation,
   SeasonSelect,
+  DrivePad,
   Instruments,
   PauseGlass,
   initial: presets.Spring,

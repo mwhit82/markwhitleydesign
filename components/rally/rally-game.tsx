@@ -20,6 +20,8 @@ import { HudIcon } from "./ui";
 import { reasonText, type CheckpointNotice, type RunReason } from "./checkpoints";
 import type { GhostSource } from "./replay";
 type Edition = {
+  GarageLoader: typeof import("../rally-v2/four-seasons").GarageLoader;
+  DrivePad: typeof import("../rally-v2/drive-pad").DrivePad;
   Instruments: typeof import("../rally-v2/instruments").Instruments;
   PauseGlass: typeof import("../rally-v2/instruments").PauseGlass;
   Presentation: typeof import("../rally-v2/presentation").SeasonalPresentation;
@@ -36,6 +38,8 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [nativeFullscreen,setNativeFullscreen]=useState(false);
   useModalViewport(game);useModalIsolation(game);
   const [inRoom,setInRoom]=useState(false);
+  const [loadingCar,setLoadingCar]=useState(!!edition);
+  const [garageShown,setGarageShown]=useState(false);
   const [preparing,setPreparing]=useState("");
   const [friendsOpen,setFriendsOpen]=useState(0);
   const [driverView,setDriverView]=useState(false);
@@ -114,6 +118,10 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         if (disposed || !host.current) return;
         api.current = new RallyWorld(host.current, {
           preparation:setPreparing,
+          vehicleLoading:busy=>{
+            setLoadingCar(busy);
+            if(!busy)setGarageShown(true);
+          },
           subtitle:setSubtitle,
           stats: hud.set,
           start: () => {
@@ -128,7 +136,10 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           menu:action=>menuAction.current(action),
           ghost: setGhostStatus,
           ghostVisibility: setGhostShown,
-          mode: setMode,
+          mode: next=>{
+            if(edition&&(next==="garage"||next==="countdown"))setNotice("");
+            setMode(next);
+          },
           pad: setNotice,
           select: setSelected,
           best: setBest,
@@ -306,7 +317,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     if(api.current)api.current.menuOpen=api.current.roomMenuOpen||Boolean(optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel);
     const menus=game.current?.querySelectorAll<HTMLElement>('[data-rally-menu]');const menu=menus?.[menus.length-1];
     (menu?.querySelector<HTMLElement>('[data-menu-default]')||menu?.querySelector<HTMLElement>('button'))?.focus();
-  },[mode,optionPanel,setupPanel,leaderboard,installHelp,ready,allBoards,settingsPanel]);
+  },[mode,optionPanel,setupPanel,leaderboard,installHelp,ready,garageShown,allBoards,settingsPanel]);
   const checkpointHud=<div className={styles.checkpointStack} data-paused={mode==='paused'} aria-live="polite" aria-atomic="false">
           {checkpointNotices.map(n=><div key={n.id} data-mobile-visible={n.id===mobileCheckpoint?.id} className={`${styles.checkpointToast} ${n.outcome==='missed'?styles.missedToast:''}`} style={{animationDuration:`${n.duration}s`}}>
             <span className={styles.checkpointSymbol}>{n.outcome==='missed'?'!':'✓'}</span>
@@ -359,7 +370,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         {screenWeather&&(['rain','snow','fog','haze'].includes(selection.weather)) && <div aria-hidden="true" className={`${styles.screenWeather} ${selection.weather==='rain'?styles.screenRain:selection.weather==='snow'?styles.screenSnow:styles.screenMist}`} data-paused={mode==='paused'}>
           {Array.from({length:selection.weather==='rain'?8:selection.weather==='snow'?12:3},(_,i)=><i key={i} style={{left:`${i%2===0?2+(i*7)%19:78+(i*7)%19}%`,animationDelay:`${-i*1.3}s`,animationDuration:`${selection.weather==='rain'?5+i%3:8+i%4}s`}}/>)}
         </div>}
-        <div className={styles.topbar} aria-label="Game controls">
+        <div className={styles.topbar} aria-label="Game controls" inert={!!edition&&!garageShown&&!error}>
           {(mode==='finished'||(!edition&&mode!=='garage'))&&<button aria-label={mode==='finished'?'Toggle background replay':'Toggle driver-seat camera'} title="Camera view" aria-pressed={mode==='finished'?replayEnabled:driverView} onClick={mode==='finished'?()=>{api.current?.toggleReplay();setReplayEnabled(Boolean(api.current?.replayEnabled));}:toggleCamera}><HudIcon name={mode==='finished'?'replay':'wheel'}/></button>}
           {(mode==='race'||mode==='countdown') && <><button data-mobile-control="true" aria-label="Control" title="Control" onClick={()=>{if(!api.current?.live)api.current?.pause();setSettingsPanel(true);}}><HudIcon name="wheel"/></button><button data-mobile-pause="true" aria-label="Pause" title="Pause" onClick={()=>api.current?.pause()}><HudIcon name="pause"/></button></>}
           {mode==='garage'&&<><button aria-label="Control" title="Control" onClick={()=>setSettingsPanel(true)}><HudIcon name="wheel"/></button>{!edition&&<button aria-label="Leaderboards" title="Leaderboards" onClick={()=>setAllBoards(true)}><HudIcon name="list"/></button>}</>}
@@ -415,14 +426,16 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           </div>
         )}
         <PreparationBar step={preparing} onCancel={()=>api.current?.cancelPreparation()}/>
-        {!ready && (
+        {edition&&!error&&mode==="garage"&&(!ready||loadingCar)&&
+          <edition.GarageLoader compact={garageShown} name={car.name}/>}
+        {!ready && (!edition||error) && (
           <div className={styles.overlay}>
             <h2>{error || "Sculpting the stage…"}</h2>
           </div>
         )}
-        {ready && mode === "garage" && (
+        {ready && (!edition||garageShown) && mode === "garage" && (
           <>
-            <div className={styles.garageCopy} data-edition={edition?"seasons":undefined}><img src="/rally/pocket-rally-logo.svg" alt={edition?"Pocket Rally 2":"Pocket Rally"}/>{edition&&<p>02 / FOUR SEASONS</p>}</div>
+            <div className={styles.garageCopy} data-edition={edition?"seasons":undefined}><img src={edition?"/rally-v2/wordmark.svg":"/rally/pocket-rally-logo.svg"} alt={edition?"Pocket Rally 2":"Pocket Rally"}/>{edition&&<p>02 / FOUR SEASONS</p>}</div>
             <div className={styles.garage} data-season-garage={edition?"true":undefined} data-rally-menu="true">
               <div className={styles.garageScroll}>
               <div className={styles.carSelect}>
@@ -452,9 +465,9 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
               <button
                 className={styles.start}
                 data-menu-default="true"
-                data-start-cue="true" disabled={inRoom||!!preparing} onClick={() => void api.current?.requestStart()}
+                data-start-cue="true" disabled={inRoom||!!preparing||loadingCar} onClick={() => void api.current?.requestStart()}
               >
-                {preparing?"PREPARING…":"START STAGE"} <span><HudIcon name="next"/></span>
+                {loadingCar?"LOADING…":preparing?"PREPARING…":"START STAGE"} <span><HudIcon name="next"/></span>
               </button>
               {SeasonSelect?<SeasonSelect selection={selection} change={changeStage}/>: <button className={styles.friendAction} onClick={()=>setFriendsOpen(n=>n+1)}><HudIcon name="people"/> Race friends</button>}
               </div>
@@ -502,7 +515,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
               <small>{stats.limited ? "LIMIT" : `${stats.rpm.toLocaleString()} RPM`}</small>
             </div>
             </>}</HudRead>}
-<div
+            {edition && api.current ? <edition.DrivePad world={api.current}/> : <div
               className={styles.touchControls}
               aria-label="Touch driving controls"
             >
@@ -514,13 +527,13 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                 {touchButton("KeyS", "Brake", "Brake")}
                 {touchButton("KeyW", "Go", "Accelerate")}
               </div>
-            </div>
+            </div>}
 
 
           </>
         )}
         {mode === "countdown" && (
-          <HudRead store={hud}>{stats=><div className={styles.count}>
+          <HudRead store={hud}>{stats=><div className={styles.count} data-countdown={edition?"true":undefined}>
             {stats.count > 3 ? <span style={{fontSize:28}}>{selection.stage==='nyc'?'TO THE GRID':'GET READY'}</span> : stats.count > 0 ? stats.count : "GO!"}
           </div>}</HudRead>
         )}
