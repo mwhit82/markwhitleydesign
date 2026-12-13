@@ -924,3 +924,132 @@
     display: none;
   }
 }
+.rankHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 9px;
+}
+.rankHeader progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  background: #ffffff20;
+  accent-color: var(--gold);
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.rankHeader progress::-webkit-progress-bar {
+  background: transparent;
+}
+.rankHeader progress::-webkit-progress-value {
+  background: var(--gold);
+}
+.rank {
+  color: var(--gold);
+}
+.looks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.looks button {
+  font-size: 13px;
+  padding: 8px 9px;
+  gap: 9px;
+  min-width: 0;
+}
+.looks button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.looks i {
+  flex: none;
+  width: 24px;
+  height: 22px;
+  border-radius: 55% 55% 36% 36% / 78% 78% 25% 25%;
+  box-shadow:
+    inset 0 -5px 6px #0004,
+    inset 2px 3px 3px #fff7;
+  position: relative;
+}
+.looks i:before {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: #141119;
+  top: 8px;
+  left: 6px;
+  box-shadow: 8px 0 #141119;
+}
+.safe,
+.danger {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #061c19e8;
+  color: #70ffdc;
+  padding: 7px 14px;
+  border-radius: 4px;
+  font-weight: 750;
+  font-size: 13px;
+  text-align: center;
+}
+.danger {
+  background: #300b11ed;
+  color: #fff0dd;
+  border-top: 3px solid #ff6944;
+}
+.danger b {
+  color: #ff967e;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.game:not([data-device='touch']) .stats {
+  top: auto;
+  bottom: 0;
+  padding: 2px 5px;
+  font-size: 9px;
+}
+@media (max-width: 700px), (max-height: 570px) {
+  .safe,
+  .danger {
+    font-size: 11px;
+    top: calc(max(12px, env(safe-area-inset-top)) + 61px);
+    max-width: 34vw;
+    padding: 6px 8px;
+  }
+  .looks button {
+    font-size: 12px;
+    gap: 6px;
+    padding: 6px;
+  }
+  .looks button small {
+    font-size: 10px;
+  }
+  .game:not([data-device='touch']) .belt {
+    bottom: 18px;
+  }
+}
+@media (max-width: 550px) {
+  .safe,
+  .danger {
+    top: calc(max(12px, env(safe-area-inset-top)) + 137px);
+    width: max-content;
+    max-width: 76vw;
+  }
+}
+
+.target[data-refuge='true'] {
+  color: #70ffdc;
+}
+.target[data-refuge='true'] i {
+  background: #70ffdc;
+}

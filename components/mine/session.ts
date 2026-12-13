@@ -1,5 +1,9 @@
 import {
   clamp,
+  discover,
+  looks,
+  limit,
+  pursuing,
   gear,
   market,
   sell,
@@ -123,8 +127,15 @@ export class Session {
       this.open(this.panel === 'lift' ? 'title' : this.previous);
   }
   launch(i: number) {
+    const first = !this.save.visited.includes(i);
+    if (!discover(this.save, i)) return;
+    this.persist();
     this.audio.open();
     this.g = start(i, this.save.sales);
+    if (first) {
+      this.g.ttl = 3.2;
+      this.g.msg = looks[i + 1].name + ' unlocked · Workshop tier ' + limit(this.save);
+    }
     this.ready = false;
     this.menu = false;
     this.death = 0;
@@ -392,7 +403,9 @@ export class Session {
         : this.panel === 'play' && (g.phase === 'dig' || g.phase === 'chase')
           ? inShop(g)
             ? 'lift'
-            : g.phase
+            : pursuing(g)
+              ? 'chase'
+              : g.phase
           : 'quiet',
       g.i,
     );

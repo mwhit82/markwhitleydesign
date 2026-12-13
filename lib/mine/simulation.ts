@@ -27,6 +27,24 @@ export const levels = [
     ores: ['Obsidian', 'Ruby', 'Voidstone'],
     colors: ['#b056ff', '#ff274a', '#ffade5'],
   },
+  {
+    name: 'Spore Gardens',
+    foe: 'The Skitter',
+    depth: 183,
+    need: 8,
+    tint: '#9cff72',
+    ores: ['Jade', 'Amber', 'Mooncap'],
+    colors: ['#5cf9a1', '#ff9c22', '#f982fa'],
+  },
+  {
+    name: 'Sunken Ruins',
+    foe: 'The Maw',
+    depth: 228,
+    need: 10,
+    tint: '#ffd375',
+    ores: ['Turquoise', 'Amethyst', 'Sunstone'],
+    colors: ['#12dfdc', '#bd70ff', '#ffcc43'],
+  },
 ];
 export const upgrades = ['Swift swing', 'Ore pack', 'Slime glide'];
 export const gear = ['Pickaxe', 'Drill', 'Frost wand', 'Echo bell'];
@@ -34,12 +52,36 @@ export const waters = [8, 38, 73, 120, 153];
 export const inShop = (g: Point) => g.z < -3;
 export const counter = (g: Point) => g.z <= -5.25;
 
+export const looks = [
+  { name: 'Lemon drop', color: '#ffdc16', mine: -1 },
+  { name: 'Blue raspberry', color: '#36caff', mine: 0 },
+  { name: 'Candy floss', color: '#ff80c2', mine: 1 },
+  { name: 'Dragon fruit', color: '#ff4832', mine: 2 },
+  { name: 'Glow moss', color: '#85ff5e', mine: 3 },
+  { name: 'Royal jelly', color: '#b980ff', mine: 4 },
+];
+export const rank = (s: Save) => 1 + Math.floor(s.xp / 100);
+export const access = [1, 1, 1, 2, 4];
+export const limit = (s: Save) => 3 + Math.max(0, s.visited.length - 1);
+export function discover(s: Save, i: number) {
+  if (!levels[i] || rank(s) < access[i]) return false;
+  if (!s.visited.includes(i)) s.visited.push(i);
+  return true;
+}
+export function wear(s: Save, i: number) {
+  if (!looks[i] || (i !== 0 && !s.visited.includes(looks[i].mine))) return false;
+  s.skin = i;
+  return true;
+}
 export type Quality = 'Auto' | 'High' | 'Performance';
 export type Save = {
   version: 1;
   unlocked: number;
   cash: number;
   sales: number;
+  xp: number;
+  visited: number[];
+  skin: number;
   mods: number[];
   book: string[];
   charted: string[];
@@ -60,12 +102,28 @@ export function readSave(value: string | null): Save {
   } catch {}
   const num = (n: unknown, limit: number, def = 0) =>
     typeof n === 'number' && Number.isFinite(n) ? clamp(Math.round(n), 0, limit) : def;
+  const sales = num(s.sales, 999999999);
+  const xp = num(s.xp, 1e12, sales * 50);
+  // Preserve earlier players' discoveries and the existing three workshop tiers.
+  const visited = levels.flatMap((l, i) =>
+    access[i] <= 1 + Math.floor(xp / 100) &&
+    (Array.isArray(s.visited)
+      ? s.visited.includes(i)
+      : s.best?.[i] || l.ores.some((o) => Array.isArray(s.book) && s.book.includes(o)))
+      ? [i]
+      : [],
+  );
+  const skin = num(s.skin, looks.length - 1);
   return {
     version: 1,
+    sales,
+    xp,
+    visited,
+    skin: visited.includes(looks[skin].mine) ? skin : 0,
     unlocked: num(s.unlocked, 2),
-    sales: num(s.sales, 999999999),
+
     cash: num(s.cash, 9999999),
-    mods: levels.map((_, i) => num(s.mods?.[i], 3)),
+    mods: upgrades.map((_, i) => num(s.mods?.[i], 3 + Math.max(0, visited.length - 1))),
     charted: sites
       .flat()
       .map((r) => r.name)
@@ -83,7 +141,7 @@ export function readSave(value: string | null): Save {
 export const cost = (tier: number) => 60 * (tier + 1);
 export function buy(s: Save, i: number) {
   const price = cost(s.mods[i]);
-  if (s.mods[i] < 3 && s.cash >= price) {
+  if (s.mods[i] < limit(s) && s.cash >= price) {
     s.mods[i]++;
     s.cash -= price;
     return true;
@@ -93,25 +151,27 @@ export function buy(s: Save, i: number) {
 export type Point = { x: number; z: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 export const centre = (i: number, z: number) =>
-  [4, 8, 10][i] * Math.sin(Math.max(0, z - 12) / [17, 19, 22][i]);
+  [4, 8, 10, 6, 9][i] * Math.sin(Math.max(0, z - 12) / [17, 19, 22, 14, 17][i]);
 export const floor = (i: number, z: number) =>
-  Math.max(0, z - 6) * (0.075 + 0.018 * i) + 1.5 * Math.sin(Math.max(0, z - 6) / 12);
+  Math.max(0, z - 6) * [0.075, 0.093, 0.111, 0.065, 0.084][i] + 1.5 * Math.sin(Math.max(0, z - 6) / 12);
 export const vault = (i: number) => levels[i].depth - 19;
-export const side = (i: number) => (i === 1 ? -1 : 1);
+export const side = (i: number) => (i % 2 ? -1 : 1);
 export const width = (i: number, z: number) => 7.5 + 1.75 * Math.cos(z / 7 + i) + (i === 1 ? 2 : 0);
 const depositZ = (l: (typeof levels)[number], j: number) =>
   Math.round(7 + ((l.depth - 17) * j) / (l.need + 2));
-export const coreQuota = (i: number) => (i === 2 ? 3 : 2);
+export const coreQuota = (i: number) => (i >= 2 ? 3 : 2);
 export const sites = levels.map((l, i) =>
   [
     ['Foundry', 'Pump house', 'Railhead'],
     ['Grotto', 'Ice shelf', 'Blue lake', 'Prism'],
     ['Caldera', 'Kiln', 'Fault', 'Crater', 'Ash pit'],
+    ['Firefly grove', 'Root cellar', 'Dewfall', 'Glowcap'],
+    ['East temple', 'Aqueduct', 'Oracle', 'Oasis', 'Star vault'],
   ][i].map((name, index) => {
     const z = depositZ(l, index * 2 + 1),
-      dir = index % 2 ? -1 : 1,
+      dir = (index + (i === 3 ? 1 : 0)) % 2 ? -1 : 1,
       origin = centre(i, z);
-    const rows = 3 + i + (index % 2);
+    const rows = 3 + Math.min(i, 2) + (index % 2);
     return {
       name,
       z,
@@ -149,7 +209,7 @@ export function layout(i: number) {
   nodes.push({ z: vault(i), x: centre(i, vault(i)) + side(i) * 14, kind: 2, hp: 5, full: 5 });
   for (let j = 1; j < l.need + 3; j++) {
     const z = Math.floor((nodes[j - 1].z + nodes[j].z) / 2);
-    if (j % 4 === 2) gaps.push({ z, size: 3 + i * 0.62, safe: (j + i) % 3 === 0 ? -1 : 1 });
+    if (j % 4 === 2) gaps.push({ z, size: 3 + Math.min(i, 2) * 0.62, safe: (j + i) % 3 === 0 ? -1 : 1 });
     else if (j % 4 === 3) gates.push(z);
     else
       rock.push({
@@ -210,13 +270,36 @@ export type Sound =
   | 'drill'
   | 'ice'
   | 'echo'
-  | 'splash';
+  | 'splash'
+  | 'stomp'
+  | 'spotted';
 export type Phase = 'dig' | 'chase' | 'caught' | 'clear';
 export const dt = 1 / 60;
 export function start(i: number, sales = 0) {
   return {
     i,
     ...layout(i),
+    refuges: sites[i]
+      .filter((_, j) => j % 2 === 0)
+      .map((r) => ({ z: r.z - 10, x: centre(i, r.z - 10) - 4.45 })),
+    walkers: sites[i]
+      .filter((_, j) => j % 2 === 0)
+      .map((r) => ({
+        x: r.origin - r.dir * 1.3,
+        z: r.z,
+        home: r.z,
+        side: -r.dir,
+        dir: -1,
+        yaw: Math.PI,
+        stride: 0,
+        hunting: false,
+        notice: 0,
+        lost: 0,
+        rest: 0,
+        lastX: 0,
+        lastZ: 0,
+        trail: [] as Point[],
+      })),
     x: 0,
     z: 0,
     y: 0,
@@ -247,6 +330,8 @@ export function start(i: number, sales = 0) {
     clock: 0,
     bag: [] as number[],
     banked: 0,
+    earned: 0,
+    levelUp: false,
     ground: true,
     slide: false,
     roll: 0,
@@ -414,6 +499,14 @@ function terrain(g: Run, x: number, z: number) {
 function bank(g: Run, s: Save) {
   const i = g.i,
     l = levels[i];
+  const before = rank(s);
+  g.earned =
+    40 +
+    10 * g.bag.length +
+    25 * g.cores +
+    (g.phase === 'clear' ? 50 : g.bag.includes(g.order) ? 20 : 0);
+  s.xp += g.earned;
+  g.levelUp = rank(s) > before;
   s.cash += g.banked;
   s.sales++;
   s.unlocked = Math.max(s.unlocked, Math.min(2, i + 1));
@@ -424,6 +517,10 @@ function bank(g: Run, s: Save) {
 export function market(g: Run) {
   if (g.phase !== 'dig') return;
   const leave = inShop(g);
+  for (const w of g.walkers) {
+    w.hunting = false;
+    w.lost = 0;
+  }
   Object.assign(g, {
     x: 0,
     z: leave ? 0 : -6.4,
@@ -453,6 +550,14 @@ export function market(g: Run) {
 }
 export function sell(g: Run, s: Save) {
   if (!counter(g) || g.phase !== 'dig' || !value(g)) return false;
+  // Restock away from the player. Return patrols to the open shaft before the walls grow back.
+  for (const w of g.walkers) {
+    w.x = centre(g.i, w.home) + w.side * 1.3;
+    w.z = w.home;
+    w.trail = [];
+    w.hunting = false;
+    w.lost = 0;
+  }
   g.banked = quote(g);
   const extra = g.banked - value(g);
   bank(g, s);
@@ -578,7 +683,10 @@ export function tick(g: Run, s: Save, input: Input) {
   );
   if (wasWet < 0.8 && g.water >= 0.8) g.sounds.push('splash');
   if (input.mine && g.tool >= 2 && !inShop(g)) magic(g);
-  if (!chase) stalk(g, s);
+  if (!chase) {
+    stalk(g, s);
+    patrol(g, s);
+  }
   g.ttl -= dt;
   g.alert -= dt;
   const tunnel = g.gates.some((d) => Math.abs(d - g.z) < 1.16 && Math.abs(g.x - centre(i, d)) < 4.32);
@@ -740,7 +848,9 @@ export function tick(g: Run, s: Save, input: Input) {
         } else {
           g.mined = j;
           g.chipped = k;
-          g.hit = g.swingPeriod = (g.tool === 1 ? (k >= 0 ? 0.18 : 0.49) : 0.39) - 0.035 * s.mods[0];
+          g.hit = g.swingPeriod =
+            (g.tool === 1 ? (k >= 0 ? 0.18 : 0.49) : 0.39) -
+            (0.035 * Math.min(s.mods[0], 3) + 0.006 * Math.max(0, s.mods[0] - 3));
           g.swing = g.hit;
           g.face = Math.atan2(n.x - g.x, n.z - g.z);
           n.hp--;
@@ -787,7 +897,7 @@ export function tick(g: Run, s: Save, input: Input) {
   // A noisy haul attracts the Knocker. Skitter alternates sprints and pauses.
   const noise = i === 0 ? Math.max(0, g.bag.length - l.need) * 0.55 : 0;
   g.enemyX += clamp(g.x - g.enemyX, -dt * (6 + i), dt * (6 + i));
-  const v = [8.8, 9.65, 10.75][i] + noise + (i === 1 ? Math.sin(g.chaseTime * 3) * 1.7 : 0);
+  const v = [8.8, 9.65, 10.75, 10.15, 10.9][i] + noise + (i === 1 ? Math.sin(g.chaseTime * 3) * 1.7 : 0);
   g.enemy = Math.min(
     g.z + 22,
     g.enemy -
@@ -804,5 +914,105 @@ export function tick(g: Run, s: Save, input: Input) {
   } else if (g.enemy - g.z < 1.65 && Math.abs(g.enemyX - g.x) < 3) {
     g.phase = 'caught';
     g.sounds.push('caught');
+  }
+}
+
+export type Walker = Run['walkers'][number];
+export const sheltered = (g: Run, p: Point = g) =>
+  p.z <= 2.5 || g.refuges.some((r) => dist(r, p) <= 2.55);
+export const pursuing = (g: Run) => g.walkers.find((w) => w.hunting);
+
+// Sample between the eyes, so bends, support rocks, low beams and undug walls
+// can all break sight. A pit is visible across but cannot be walked across.
+export function sees(g: Run, w: Walker) {
+  if (sheltered(g)) return false;
+  const d = dist(w, g);
+  if (d > (w.hunting ? 21 : 14)) return false;
+  if (!w.hunting && d > 2 && (g.x - w.x) * Math.sin(w.yaw) + (g.z - w.z) * Math.cos(w.yaw) < 0.45 * d)
+    return false;
+  const eye = floor(g.i, w.z) + 2.2;
+  for (let j = 0.36; j < d; j += 0.36) {
+    const t = j / d,
+      x = w.x + (g.x - w.x) * t,
+      z = w.z + (g.z - w.z) * t;
+    if (solid(g, x, z, eye + (g.y + 1.18 - eye) * t, false)) return false;
+  }
+  return true;
+}
+
+function patrol(g: Run, s: Save) {
+  const safe = sheltered(g);
+  for (const w of g.walkers) {
+    w.rest = Math.max(0, w.rest - dt);
+    const d = dist(g, w);
+    const visible = !safe && w.rest === 0 && sees(g, w);
+    if (visible) {
+      if (!w.hunting) {
+        g.sounds.push('spotted');
+        w.notice = s.gentle ? 1.7 : 1.08;
+        w.yaw = Math.atan2(g.x - w.x, g.z - w.z);
+        w.hunting = true;
+      }
+      w.lastX = g.x;
+      w.lastZ = g.z;
+      w.lost = 0;
+    } else if (w.hunting) {
+      w.lost += dt;
+      if (safe || d > 21 || w.lost > 0.95) {
+        w.hunting = false;
+        w.rest = 2.4;
+        message(g, safe ? 'Safe zone · Warden stopped' : 'Warden lost you', 1.7);
+      }
+    }
+    // A flash and a growl give a player time to react before the first stride.
+    if (w.hunting && w.notice > 0) {
+      w.notice -= dt;
+      continue;
+    }
+    if (w.hunting && visible && d < 1.55 && Math.abs(g.y - floor(g.i, w.z)) < 1.95) {
+      w.hunting = false;
+      w.rest = 6;
+      g.sounds.push('caught');
+      g.vy = 4;
+      g.ground = false;
+      message(g, 'Warden tagged you · Haul safe', 1.8);
+    }
+    const back = w.trail.at(-1);
+    const turn = w.z < w.home - 6 || w.z > w.home + 5;
+    if (!w.hunting && !back && turn) w.dir = w.z < w.home ? 1 : -1;
+    const tz = w.hunting ? w.lastZ : (back?.z ?? w.z + w.dir);
+    const tx = w.hunting ? w.lastX : (back?.x ?? centre(g.i, tz) + 1.3 * w.side);
+    const len = Math.hypot(tx - w.x, tz - w.z);
+    if (!w.hunting && back && len < 0.08) {
+      w.trail.pop();
+      continue;
+    }
+    if (len < 0.01) continue;
+    const speed = w.hunting ? (s.gentle ? 4.7 : 6.1 + g.i * 0.34) : back ? 3.4 : 1.6;
+    const step = Math.min(speed * dt, len);
+    const x = w.x + ((tx - w.x) * step) / len,
+      z = w.z + ((tz - w.z) * step) / len;
+    w.yaw = Math.atan2(tx - w.x, tz - w.z);
+    if (sheltered(g, { x, z }) || solid(g, x, z, floor(g.i, z), false) || terrain(g, x, z) < -5) {
+      // Never phase through a wall or into a refuge. Keep watching across
+      // ravines until the player disappears or leaves the pursuit radius.
+      if (!w.hunting) {
+        if (back) w.trail.pop();
+        else w.dir *= -1;
+      }
+      continue;
+    }
+    // Remember the route through a player-dug tunnel, then walk it back to the patrol.
+    if (w.hunting && (!back || dist(w, back) > 0.33)) {
+      // Remove loops when the player doubles back.
+      const loop = w.trail.findIndex((p) => dist(p, w) < 0.3);
+      if (loop >= 0) w.trail.length = loop;
+      w.trail.push({ x: w.x, z: w.z });
+    }
+    w.x = x;
+    w.z = z;
+    const foot = Math.floor(w.stride / Math.PI);
+    w.stride += step * 2.25;
+    if (d < 11 && Math.floor(w.stride / Math.PI) !== foot) g.sounds.push('stomp');
   }
 }

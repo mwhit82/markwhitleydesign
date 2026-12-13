@@ -4,7 +4,7 @@
 
 ![The yellow slime and its pickaxe](title.jpg)
 
-You’re the yellow slime. Pick any cave, explore in first person and stay as long as you like. You can play solo on a WebGL 2 browser with touch, a standard controller, or mouse and keyboard. Turn on **Gentle scares** in Settings for a quieter trip.
+You’re the yellow slime. Pick an open cave, explore in first person and stay as long as you like. You can play solo on a WebGL 2 browser with touch, a standard controller, or mouse and keyboard. Turn on **Gentle scares** in Settings for a quieter trip.
 
 ## Your first sale
 
@@ -30,7 +30,21 @@ You’re the yellow slime. Pick any cave, explore in first person and stay as lo
 | Pause or back | Esc | Start to pause, B to go back | Pause or Back |
 | Menus | Tab and Enter | D-pad and A | Tap |
 
-Use **1 Pickaxe** for exposed crystals and **2 Drill** to cut through rock. When a monster appears, cast **3 Frost wand**, then **4 Echo bell** while it's frozen to earn extra credits. You'll keep your ore if the monster catches you while exploring.
+Use **1 Pickaxe** for exposed crystals and **2 Drill** to cut through rock. When a floating monster appears, cast **3 Frost wand**, then **4 Echo bell** while it's frozen to earn extra credits. You'll keep your ore if the monster catches you while exploring.
+
+## Walking Wardens
+
+Watch for a single glowing eye and listen for heavy footsteps. If a Warden sees you, its eye turns red and the compass points towards safety. Glide out of range, put a boulder or tunnel wall between you and the Warden for a second, or enter a mint circle. The entrance and exchange are safe too. Wardens are immune to the wand and bell. If you get tagged, you keep your haul and the Warden walks back to its route.
+
+![Warden following the slime](warden.jpg)
+
+## Levels and slime skins
+
+Earn 40 XP per sale, 10 per ore and 25 per core. A filled shop order adds 20 XP. A completed rush awards 50 bonus XP instead. Every 100 XP earns a level. See your current level during play and check the XP bar in the lift or pause menu.
+
+Start in any of the three original mines. Spore Gardens opens at level 2 and Sunken Ruins at level 4. Each first visit earns a free skin. Open **Workshop → Cosmetics** to change your colour. You start with three upgrade tiers. Each different mine after the first increases the cap by one, up to seven. You can spend your credits in any workshop.
+
+[Depth selection](depths.jpg) · [Workshop](workshop.jpg) · [Spore Gardens](spore-gardens.jpg) · [Sunken Ruins](sunken-ruins.jpg)
 
 ## Optional rush
 
@@ -41,6 +55,8 @@ Find enough ore and cores in a single shift, ring the alarm at the far end and r
 | The Old Works | Copper, iron, gold | 5 ore and 2 cores |
 | Crystal Depths | Emerald, sapphire, diamond | 7 ore and 2 cores |
 | The Hollow | Obsidian, ruby, Voidstone | 9 ore and 3 cores |
+| Spore Gardens | Jade, amber, Mooncap | 8 ore and 3 cores |
+| Sunken Ruins | Turquoise, amethyst, Sunstone | 10 ore and 3 cores |
 
 The jazz starts after a tap, click or keypress if the browser requires it. Settings include master and music volume, reduced motion, graphics quality and a frame-time display.
 

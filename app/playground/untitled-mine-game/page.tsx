@@ -8,7 +8,7 @@ export const viewport: Viewport = {
 };
 export const metadata: Metadata = {
   title: 'Untitled Mine Game | Mark Whitley',
-  description: 'Explore three caves as a yellow slime, mine rare crystals and sell your haul to a soundtrack of swinging jazz.',
+  description: 'Explore five caves as a yellow slime, mine rare crystals and sell your haul to a soundtrack of swinging jazz.',
   alternates: { canonical: '/playground/untitled-mine-game' },
 };
 export default function MinePage() {

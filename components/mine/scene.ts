@@ -1,6 +1,7 @@
 import * as T from 'three';
+import { wardens } from './warden';
 import { streams } from './water';
-import { dist, floor, inShop, levels, type Run, type Save } from '@/lib/mine/simulation';
+import { dist, floor, inShop, levels, looks, type Run, type Save } from '@/lib/mine/simulation';
 import { cave, dispose, random, type Models } from './world';
 
 export function createScene(game: Run, models: Models, menu: boolean) {
@@ -71,7 +72,24 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   foreground.visible = !menu;
   const jelly = gum.clone(),
     metal = skin.clone();
-  const hands = [-0.5, 0.5].map(() => mesh(models.Paw, jelly, foreground));
+  const paw = models.Paw.clone();
+  const hands = [-0.5, 0.5].map(() => mesh(paw, jelly, foreground));
+  if (menu) slime.geometry = models.Slime.clone();
+  let equipped = -1;
+  const walkers = menu ? null : wardens(root, game);
+  function dye(target: T.BufferGeometry, base: T.BufferGeometry, id: number) {
+    const from = base.getAttribute('color'),
+      to = target.getAttribute('color');
+    const dye = new T.Color(looks[id].color);
+    for (let j = 0; j < from.count; j++) {
+      const r = from.getX(j),
+        b = from.getZ(j),
+        y = from.getY(j);
+      if (id && r > 0.4 && b < 0.16 && y > 0.42) to.setXYZ(j, dye.r * r, dye.g * r, dye.b * r);
+      else to.setXYZ(j, r, y, b);
+    }
+    to.needsUpdate = true;
+  }
   const tool = new T.Group();
   foreground.add(tool);
   const items = [mesh(models.Pick, metal, tool), new T.Group(), new T.Group(), new T.Group()];
@@ -154,7 +172,11 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, far: 30 });
   key.shadow.bias = -0.0008;
-  const rim = new T.PointLight(['#47dbff', '#18eaff', '#ff493b'][game.i], menu ? 63 : 31, 12);
+  const rim = new T.PointLight(
+    ['#47dbff', '#18eaff', '#ff493b', '#82ff83', '#8c80ff'][game.i],
+    menu ? 63 : 31,
+    12,
+  );
   const bounce = new T.PointLight(level.tint, 45, 14);
   const spot = new T.SpotLight('#fff2bd', 118, 20, 0.68, 0.82);
   root.add(fill, key, key.target, rim, bounce, spot, spot.target);
@@ -162,7 +184,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     name = level.foe.slice(4);
   root.add(monster);
   piece(name, monster);
-  const claws = Array.from({ length: game.i === 1 ? 8 : 2 }, (_, j) => {
+  const claws = Array.from({ length: name === 'Skitter' ? 8 : 2 }, (_, j) => {
     const p = piece(name + 'Claw', monster, j % 2 ? 0.44 : -0.44, 0, -Math.floor(j / 2) * 0.29);
     if (!(j % 2)) p.scale.x = -1;
     return p;
@@ -217,6 +239,12 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     const y = g.y,
       move = Math.min(1, Math.hypot(g.vx, g.vz) / 7);
     const hit = g.hit / g.swingPeriod;
+    if (s.skin !== equipped) {
+      equipped = s.skin;
+      if (menu) dye(slime.geometry, models.Slime, equipped);
+      else dye(paw, models.Paw, equipped);
+    }
+    walkers?.();
     survey(t);
     water?.(reduced ? t * 0.4 : t, low);
     const aspect = camera.aspect,
@@ -370,7 +398,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     monster.visible = !menu && (caught || warning || g.phase === 'chase');
     if (!caught) scare = 0;
     if (monster.visible) {
-      const size = [1.3, 1.11, 2.12][g.i];
+      const size = [1.3, 1.11, 2.12, 1.35, 1.95][g.i];
       const gentle = s.gentle || reduced;
       if (caught) {
         scare += d;
@@ -382,7 +410,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         monster.scale.setScalar(1.07);
         monster.lookAt(camera.position);
       } else {
-        const wall = g.i === 1;
+        const wall = name === 'Skitter';
         const z = warning ? g.hunterZ : g.enemy;
         monster.position.set(
           (warning ? g.hunterX : g.enemyX) +

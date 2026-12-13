@@ -143,7 +143,7 @@ export class MineAudio {
       this.next += beat;
       if (!this.bed || !this.loudness) continue;
       const chord = chords[bar],
-        shift = lift ? 0 : [0, 5, -2][this.depth];
+        shift = lift ? 0 : [0, 5, -2, 3, -5][this.depth];
       const note = (
         midi: number,
         amp: number,
@@ -269,9 +269,19 @@ export class MineAudio {
         grit(3800, 0.29, 0.31, 0.09);
         tone(330, 680, 0.11, 0.1, 0.16);
         break;
+      case 'stomp':
+        tone(82, 38, 0.38, 0.19);
+        grit(280, 0.35, 0.32);
+        grit(1250, 0.14, 0.09, 0.075);
+        break;
+      case 'spotted':
+        tone(133, 220, 0.58, gentle ? 0.06 : 0.2, 0, 0, 'triangle');
+        tone(148, 240, 0.65, gentle ? 0.04 : 0.13, 0.14, 0, 'triangle');
+        grit(320, 0.5, gentle ? 0.08 : 0.31);
+        break;
       case 'step':
         this.foot *= -1;
-        grit([440, 760, 320][depth], 0.17, 0.29, 0, this.foot * 0.32);
+        grit([440, 760, 320, 540, 670][depth], 0.17, 0.29, 0, this.foot * 0.32);
         grit(2850, 0.096, 0.071, 0.033, this.foot * 0.35);
         tone(91 * detune, 51, 0.13, 0.079);
         break;
@@ -333,7 +343,7 @@ export class MineAudio {
         if (type === 'wake')
           for (let j = 0; j < 2; j++) tone(392, 349, 0.32, 0.13 * amt, j * 0.36, 0, 'triangle');
         for (let j = 0; j < 5; j++) {
-          const root = [81, 143, 56][depth] * (1 + j * 0.066);
+          const root = [81, 143, 56, 113, 68][depth] * (1 + j * 0.066);
           tone(root * 1.36, root * 0.59, 0.95, 0.095 * amt, 0.036 * j, 0.42 - j * 0.18, 'triangle');
           grit(410 + j * 160, 0.83, 0.17 * amt, 0.055 * j, 0, 0.07);
         }

@@ -24,6 +24,8 @@ try {
       'ice',
       'echo',
       'splash',
+      'stomp',
+      'spotted',
       'stream',
       'roll',
       'gem',

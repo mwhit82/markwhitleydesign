@@ -61,7 +61,7 @@ const log = (...items) => {
     await click('Play');
     await click(/Old Works/);
     await sleep(1200);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < levels.length; i++) {
       const g = layout(i),
         l = levels[i];
       log('Starting', l.name);
@@ -291,7 +291,7 @@ const log = (...items) => {
       }
       await snap('finish' + i);
       log((await sense()).text.replaceAll('\n', ' '));
-      if (i !== 2) {
+      if (i !== levels.length - 1) {
         await click('Next depth');
         await sleep(750);
       }
@@ -308,7 +308,7 @@ const log = (...items) => {
     await snap('book');
     log('book', await p.locator('body').innerText());
     if (survey) assert.match(await p.locator('body').innerText(), /3\/5 galleries/i);
-    if (rare) assert.match(await p.locator('body').innerText(), /9 of 9/);
+    if (rare) assert.match(await p.locator('body').innerText(), /15 of 15/);
     await p.reload();
     await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
     if (survey) {
@@ -320,7 +320,7 @@ const log = (...items) => {
     await snap('reload');
     log('reload', await p.locator('body').innerText());
     assert(await p.getByRole('button', { name: /The Hollow/ }).isEnabled());
-    assert.equal(await p.getByText(/Best /i).count(), 3);
+    assert.equal(await p.getByText(/Best /i).count(), levels.length);
   } catch (e) {
     log(e.stack?.slice(0, 900));
     await snap('failed');

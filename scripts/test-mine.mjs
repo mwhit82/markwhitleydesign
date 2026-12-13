@@ -5,6 +5,14 @@ import { readFile } from 'node:fs/promises';
 import { moduleUrl } from './rally-test-loader.mjs';
 const {
   start,
+  rank,
+  access,
+  discover,
+  limit,
+  wear,
+  sees,
+  sheltered,
+  dist,
   quote,
   premium,
   market,
@@ -182,7 +190,7 @@ test('roll carries the player through a beam after the movement button is releas
   }
 });
 test('all side galleries block passage until mined, keep the hole open and give one core even with a full pack', () => {
-  for (const i of [0, 1, 2])
+  for (const i of levels.keys())
     for (const [index, r] of start(i).rooms.entries()) {
       const g = start(i),
         s = readSave(null);
@@ -200,7 +208,7 @@ test('all side galleries block passage until mined, keep the hole open and give 
     }
 });
 test('core gates block shortcuts from the far side, then open across ravines without a jump', () => {
-  for (const i of [0, 1, 2]) {
+  for (const i of levels.keys()) {
     const g = start(i),
       s = readSave(null);
     for (const r of g.rooms.filter((r) => r.exit)) {
@@ -323,7 +331,7 @@ test('one shop order bonus per sale, then a new request that survives re-entry',
   assert.equal(quote(g), 0);
 });
 test('drilling into the outside edges of every gallery clears the entrance jamb', () => {
-  for (const i of [0, 1, 2])
+  for (const i of levels.keys())
     for (const dir of [-1, 1])
       for (const room of start(i).rooms) {
         const g = start(i),
@@ -334,4 +342,130 @@ test('drilling into the outside edges of every gallery clears the entrance jamb'
         advance(g, s, 590, { mine: true, forward: 1 });
         assert((g.x - room.origin) * room.dir > 18, room.name + ' ' + dir);
       }
+});
+test('older saves keep equipment, records and unlocks. XP and first visits control progression', () => {
+  const old = readSave(
+    JSON.stringify({ version: 1, book: ['Copper', 'Emerald'], sales: 3, best: [1120], mods: [3, 2, 1] }),
+  );
+  assert.equal(rank(old), 2);
+  assert.deepEqual(old.visited, [0, 1]);
+  assert.equal(limit(old), 4);
+  assert.equal(old.best[0], 1120);
+  assert.deepEqual(old.mods, [3, 2, 1]);
+  const s = readSave(null);
+  assert(!discover(s, 3));
+  assert(!wear(s, 4));
+  assert.equal(s.skin, 0);
+  assert(discover(s, 0));
+  assert(discover(s, 0));
+  assert.equal(limit(s), 3);
+  const g = start(0);
+  for (let j = 0; j < 6; j++) {
+    g.bag = [0];
+    market(g);
+    assert(sell(g, s));
+    market(g);
+    if (j === 1) {
+      assert(rank(s) >= access[3]);
+      assert(discover(s, 3));
+      assert.equal(limit(s), 4);
+      assert(wear(s, 4));
+    }
+  }
+  assert(discover(s, 4));
+  assert(discover(s, 1));
+  assert(discover(s, 2));
+  assert.equal(limit(s), 7);
+  s.cash = 8000;
+  for (let t = 0; t < 7; t++) assert(buy(s, 0));
+  assert(!buy(s, 0));
+  assert(wear(s, 5));
+  const loaded = readSave(JSON.stringify(s));
+  assert.equal(loaded.skin, 5);
+  assert.equal(loaded.mods[0], 7);
+  assert.equal(loaded.xp, s.xp);
+  assert.equal(limit(loaded), 7);
+  assert(!wear(loaded, 12));
+});
+test('all patrols walk on solid floors and every safe circle can be entered', () => {
+  for (const i of levels.keys()) {
+    const g = start(i),
+      s = readSave(null);
+    for (const r of g.refuges) {
+      assert(sheltered(g, r));
+      assert(!solid(g, r.x, r.z, floor(i, r.z), false), levels[i].name);
+    }
+    advance(g, s, 480);
+    for (const w of g.walkers) {
+      assert(w.stride > 8, levels[i].name + ' ' + w.home);
+      assert(!w.hunting);
+      assert(!sheltered(g, w));
+    }
+  }
+});
+test('wardens see ahead, pursue through spells, disengage at safety and resume patrolling', () => {
+  const g = start(0),
+    s = readSave(null),
+    w = g.walkers[0];
+  place(g, { x: w.x, z: w.z + 4 });
+  assert(!sees(g, w));
+  place(g, { x: w.x, z: w.z - 5 });
+  assert(sees(g, w));
+  advance(g, s, 1);
+  assert(w.hunting);
+  assert(g.sounds.includes('spotted'));
+  g.tool = 2;
+  advance(g, s, 1, { mine: true });
+  g.tool = 3;
+  advance(g, s, 1, { mine: true });
+  const d = dist(w, g);
+  advance(g, s, 78);
+  assert(w.hunting);
+  assert(dist(w, g) < d);
+  assert.equal(g.bonus, 0);
+  place(g, g.refuges[0]);
+  advance(g, s, 1);
+  assert(!w.hunting);
+  const stride = w.stride;
+  advance(g, s, 260);
+  assert(!w.hunting);
+  assert(w.stride > stride);
+  assert.equal(g.walkers[0], w);
+});
+test('actual walls break sight, distance ends a chase and a caught slime keeps its ore', () => {
+  const g = start(0),
+    s = readSave(null),
+    w = g.walkers[0],
+    rock = g.rock[0];
+  Object.assign(w, { x: rock.x, z: rock.z + 4, yaw: Math.PI, hunting: true });
+  place(g, { x: rock.x, z: rock.z - 4 });
+  assert(!sees(g, w));
+  advance(g, s, 65);
+  assert(!w.hunting);
+  w.hunting = true;
+  place(g, { x: 0, z: w.z + 24 });
+  advance(g, s, 1);
+  assert(!w.hunting);
+  g.bag = [1];
+  w.rest = 0;
+  place(g, { x: w.x, z: w.z + 0.65 });
+  advance(g, s, 70);
+  assert(!w.hunting);
+  assert(g.sounds.includes('caught'));
+  assert.deepEqual(g.bag, [1]);
+});
+test('gliding out of range ends a pursuit in the open without using a sanctuary', () => {
+  const g = start(0),
+    s = readSave(null),
+    w = g.walkers[0];
+  Object.assign(w, { x: 0, z: 3.6, yaw: 0 });
+  place(g, { x: 0, z: 12 });
+  advance(g, s, 5, { forward: 1, slide: true });
+  assert(w.hunting);
+  advance(g, s, 97, { forward: 1, slide: true });
+  assert(!w.hunting);
+  assert(!sheltered(g));
+  assert(dist(w, g) > 21);
+  assert.equal(g.falls, 0);
+  assert.equal(g.msg, 'Warden lost you');
 });

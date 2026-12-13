@@ -27,6 +27,13 @@ import {
 } from '@hugeicons/core-free-icons';
 import {
   levels,
+  rank,
+  limit,
+  access,
+  wear,
+  looks,
+  pursuing,
+  sheltered,
   gear,
   inShop,
   counter,
@@ -111,7 +118,10 @@ function World({ s }: { s: Session }) {
   return (
     <>
       <color attach="background" args={['#10161c']} />
-      <fogExp2 attach="fog" args={[[0x293444, 0x113651, 0x521b25][g.i], menu ? 0.066 : 0.043]} />
+      <fogExp2
+        attach="fog"
+        args={[[0x293444, 0x113651, 0x521b25, 0x103531, 0x242143][g.i], menu ? 0.066 : 0.043]}
+      />
       <group ref={group} />
     </>
   );
@@ -121,7 +131,13 @@ function HUD({ s }: { s: Session }) {
     l = levels[g.i],
     chase = g.phase === 'chase',
     j = nearest(g),
-    target = objective(g);
+    w = !chase ? pursuing(g) : undefined,
+    target = w
+      ? {
+          ...g.refuges.reduce((a, b) => (dist(g, a) < dist(g, b) ? a : b), { x: 0, z: 0 }),
+          label: 'Safety',
+        }
+      : objective(g);
   const angle = Math.atan2(target.x - g.x, target.z - g.z) - g.yaw;
   const near = (z: number) => (z - g.z) * (chase ? -1 : 1);
   const gap = g.gaps.find((p) => near(p.z) > 0 && near(p.z) < 10);
@@ -150,6 +166,7 @@ function HUD({ s }: { s: Session }) {
           (touch ? 'Return' : k ? 'Y' : 'R') +
           ' / Mine'
       : 'Walk up to the counter';
+  else if (w && magic && !g.hunter) prompt = 'Wardens resist magic · Glide away';
   else if (g.hunter > 0)
     prompt = g.ice > 0 ? 'Use the echo bell for bonus credits' : l.foe + ' · Use frost or echo!';
   else if (!chase && magic && (tile || j >= 0)) prompt = 'Switch to pickaxe or drill';
@@ -181,19 +198,21 @@ function HUD({ s }: { s: Session }) {
     prompt = 'Rare signal   /   Check the ' + (side(g.i) === 1 ? 'right' : 'left') + ' wall';
   else if (!chase && g.bag.length > 0 && g.time < 22)
     prompt = shortcut + '  /  Sell your haul at any time';
-  else if (g.time < 7)
+  else if (!w && g.time < 7)
     prompt = touch
       ? 'Stick to move  /  Swipe to look'
       : k
         ? 'Left stick to move   /   Right stick to look'
         : 'WASD to move   /   Drag or L to look   /   Shift to glide';
   else if (g.alert > 0) prompt = 'Something heard you…';
+
+  const safe = !chase && sheltered(g);
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
   return (
     <div className={styles.hud}>
       <div className={styles.info}>
         <small>
-          {shop ? 'Ore exchange' : l.name} &nbsp; / &nbsp; {s.save.cash} cr
+          {shop ? 'Ore exchange' : l.name} · {s.save.cash} cr
         </small>
         <strong>
           {chase
@@ -201,6 +220,7 @@ function HUD({ s }: { s: Session }) {
             : `Pack ${g.bag.length}/${capacity(g, s.save)} · ${quote(g)} cr`}
         </strong>
         <span>
+          <b className={styles.rank}>Lv {rank(s.save)}</b> ·{' '}
           {shop
             ? 'Sales ' + s.save.sales
             : ready(g)
@@ -208,6 +228,17 @@ function HUD({ s }: { s: Session }) {
               : 'Cores ' + g.cores + '/' + coreQuota(g.i)}
         </span>
       </div>
+      {w && (
+        <div className={styles.danger} role="status">
+          <b>Warden · {Math.ceil(dist(g, w))} m</b>
+          {w.lost > 0
+            ? 'Stay hidden'
+            : w.notice > 0
+              ? 'Spotted! Glide away'
+              : 'Hide or follow the arrow'}
+        </div>
+      )}
+      {safe && <div className={styles.safe}>Safe zone</div>}
       {!chase && !room && (
         <div className={styles.order}>
           <small>{g.bag.includes(g.order) ? 'Order filled' : 'Shop order'}</small>
@@ -254,7 +285,7 @@ function HUD({ s }: { s: Session }) {
           </svg>
         </div>
       )}
-      <div className={styles.target}>
+      <div className={styles.target} data-refuge={!!w}>
         <i style={{ transform: 'rotate(' + angle + 'rad)' }} />
         {target.label} &nbsp; {Math.round(dist(g, target))}m
       </div>
@@ -331,6 +362,11 @@ function HUD({ s }: { s: Session }) {
           </strong>
         )}
         {g.ttl > 0 && <strong>{g.msg}</strong>}
+        {shop && g.receipt > 0 && (
+          <span>
+            +{g.earned} XP {g.levelUp ? ' · Level ' + rank(s.save) + ' reached!' : ''}
+          </span>
+        )}
         {prompt && <span>{prompt}</span>}
       </div>
     </div>
@@ -410,32 +446,40 @@ function Overlay({ s }: { s: Session }) {
           </div>
         </div>
         <div className={styles.tools}>{settings}</div>
-        <div className={styles.depth}>01 &nbsp; / &nbsp; THE OLD WORKS</div>
+        <div className={styles.depth}>
+          Level {rank(save)} &nbsp; / &nbsp; {save.xp % 100} of 100 XP
+        </div>
       </div>
     );
   return (
     <div className={styles.scrim}>
       <section className={styles.panel} data-mine-panel aria-label={labels[p]}>
-        <small>Untitled Mine Game &nbsp; / &nbsp; {save.cash} credits</small>
+        <div className={styles.rankHeader}>
+          <small>
+            Level {rank(save)} · {save.xp % 100}/100 XP
+          </small>
+          <small>{save.cash} credits</small>
+          <progress aria-label="XP to next level" max={100} value={save.xp % 100} />
+        </div>
         <h2>{labels[p]}</h2>
         {p === 'lift' && (
           <>
             {levels.map((l, i) => (
-              <button key={l.name} onClick={() => s.launch(i)}>
+              <button key={l.name} disabled={rank(save) < access[i]} onClick={() => s.launch(i)}>
                 <b style={{ color: l.tint }}>0{i + 1}</b>
                 <span>
                   {l.name}
                   <small>
-                    {l.ores.join(' · ')}
+                    {rank(save) < access[i] ? 'Unlock at level ' + access[i] : l.ores.join(' · ')}
                     {save.best[i] ? ' · Best ' + timeString(save.best[i] / 1000) : ''}
                   </small>
                 </span>
-                <Icon icon={ArrowRight01Icon} />
+                {rank(save) < access[i] ? <b>Lv {access[i]}</b> : <Icon icon={ArrowRight01Icon} />}
               </button>
             ))}
             <p>
-              You’re the slime. Explore at your own pace, drill into the side tunnels and sell your haul
-              at the shop. Each sale grows fresh seams.
+              Sell ore to earn XP. Every new mine unlocks a skin. From your second mine on, each
+              discovery adds an upgrade tier.
             </p>
             <p>
               Contains jump scares.{' '}
@@ -450,23 +494,53 @@ function Overlay({ s }: { s: Session }) {
             {upgrades.map((u, i) => (
               <button
                 key={u}
-                disabled={save.mods[i] >= 3 || save.cash < cost(save.mods[i])}
+                disabled={save.mods[i] >= limit(save) || save.cash < cost(save.mods[i])}
                 onClick={() => {
                   buy(save, i);
                   s.persist();
                 }}
               >
                 <span>
-                  {u} · {save.mods[i]}/3
+                  {u} · {save.mods[i]}/{limit(save)}
                   <small>{['Strike faster', 'Carry an extra deposit', 'Slide faster'][i]}</small>
                 </span>
-                <b>{save.mods[i] === 3 ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
+                <b>{save.mods[i] === limit(save) ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
               </button>
             ))}
             <p>
-              Sell the requested mineral at the exchange for one bonus per haul. Orders change after
-              every sale.
+              {save.visited.length} of {levels.length} mines visited · {limit(save)} upgrade tiers.{' '}
+              {save.visited.length < levels.length
+                ? 'Visit different mines to unlock more.'
+                : 'All tiers unlocked.'}
             </p>
+            <small>Cosmetics · {looks[save.skin].name}</small>
+            <div className={styles.looks}>
+              {looks.map((look, i) => {
+                const locked = i !== 0 && !save.visited.includes(look.mine);
+                return (
+                  <button
+                    key={look.name}
+                    disabled={locked}
+                    aria-pressed={save.skin === i}
+                    onClick={() => {
+                      if (wear(save, i)) s.persist();
+                    }}
+                  >
+                    <i style={{ backgroundColor: look.color }} />
+                    <span>
+                      {look.name}
+                      <small>
+                        {locked
+                          ? 'Visit ' + levels[look.mine].name
+                          : save.skin === i
+                            ? 'Equipped'
+                            : 'Equip'}
+                      </small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </>
         )}
         {p === 'book' && (
@@ -484,7 +558,10 @@ function Overlay({ s }: { s: Session }) {
                 ))}
               </div>
             ))}
-            <p>{save.book.length} of 9 recovered. Look for hidden chambers near the alarm.</p>
+            <p>
+              {save.book.length} of {levels.length * 3} recovered. Look for hidden chambers near the
+              alarm.
+            </p>
           </>
         )}
         {p === 'settings' && (
@@ -550,7 +627,8 @@ function Overlay({ s }: { s: Session }) {
             ))}
             <p>
               Swipe to look. Tap Glide to slide and Switch to cycle tools. Use the pickaxe on crystals
-              and the drill on walls. Freeze a monster, then ring the echo bell for extra credits. Tap
+              and the drill on walls. Freeze a floating monster and ring the echo bell for credits.
+              Walking Wardens resist both tools. Break sight, glide away or reach a mint safe zone. Tap
               Shop and Sell to bank your haul.
             </p>
           </>
@@ -620,13 +698,14 @@ function Overlay({ s }: { s: Session }) {
               {s.label} &nbsp; / &nbsp; {timeString(g.clock)} {g.record ? ' · Personal best' : ''}
             </p>
             <p>
-              {g.bag.length} ore · {g.cores} cores · +{g.banked} credits
+              {g.bag.length} ore · {g.cores} cores · +{g.banked} credits · +{g.earned} XP
               <br />
               {Array.from(new Set(g.bag.map((k) => levels[g.i].ores[k]))).join(' · ')}
             </p>
             {btn(
-              g.i === 2 ? 'Choose depth' : 'Next depth',
-              () => (g.i === 2 ? s.open('lift') : s.launch(g.i + 1)),
+              !levels[g.i + 1] || rank(save) < access[g.i + 1] ? 'Choose depth' : 'Next depth',
+              () =>
+                !levels[g.i + 1] || rank(save) < access[g.i + 1] ? s.open('lift') : s.launch(g.i + 1),
               true,
             )}
             {btn('Workshop', () => s.open('gear'))}
@@ -695,6 +774,9 @@ export default function Mine() {
           <output
             className={styles.stats}
             data-roll={s.g.roll}
+            data-patrol={s.g.walkers
+              .map((w) => [w.x, w.z, Number(w.hunting), w.lost].join(','))
+              .join('|')}
             data-position={[s.g.x, s.g.y, s.g.z, s.g.yaw, s.g.enemy].join(',')}
           >
             {a.fps} FPS · p95 {a.p95} ms · {a.calls} calls · {a.triangles} tris · {a.width}×{a.height}
