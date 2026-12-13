@@ -806,3 +806,121 @@
     font-size: 10px;
   }
 }
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 100%;
+  background: white;
+  box-shadow:
+    0 0 0 1px #0008,
+    0 0 10px #000;
+}
+.reticle[data-ready='true'] {
+  background: var(--gold);
+  outline: 1px solid white;
+  outline-offset: 5px;
+}
+.belt {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  background: #0d121be0;
+  border-radius: 7px;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 4px;
+  font-weight: 750;
+}
+.belt span,
+.belt b {
+  padding: 8px 12px;
+}
+.belt span[data-active='true'] {
+  background: var(--gold);
+  color: #151310;
+  border-radius: 4px;
+}
+.belt b {
+  color: #ffe67c;
+}
+.pad [data-control='tool'] {
+  right: calc(var(--edge) + var(--unit) * 1.35);
+  bottom: calc(var(--base) + var(--unit) * 1.35);
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+}
+.pad [data-control='market'] {
+  right: var(--edge);
+  top: calc(max(18px, env(safe-area-inset-top)) + 68px);
+  border-radius: 8px;
+  width: 88px;
+  height: 44px;
+  color: var(--gold);
+}
+@media (max-width: 680px), (max-height: 570px) {
+  .belt {
+    font-size: 11px;
+    bottom: 6px;
+  }
+  .belt span,
+  .belt b {
+    padding: 6px;
+  }
+  .belt span[data-active='false'] {
+    display: none;
+  }
+}
+.game:not([data-device='touch']) .stats {
+  top: 80px;
+  bottom: auto;
+}
+.game:not([data-device='touch']) .prompt {
+  bottom: max(10%, 76px);
+}
+@media (max-height: 580px) {
+  .game:not([data-device='touch']) .prompt {
+    bottom: 45px;
+  }
+}
+.order {
+  position: absolute;
+  left: 28px;
+  top: 136px;
+  display: grid;
+  gap: 3px;
+  background: #0d121bd9;
+  padding: 10px 16px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 750;
+}
+.order small {
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+@media (max-width: 950px), (max-height: 600px) {
+  .order {
+    top: calc(max(12px, env(safe-area-inset-top)) + 75px);
+    left: max(12px, env(safe-area-inset-left));
+    font-size: 11px;
+    padding: 6px 9px;
+  }
+  .order small {
+    font-size: 9px;
+  }
+}
+@media (max-height: 450px) {
+  .order {
+    display: none;
+  }
+}

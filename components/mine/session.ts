@@ -1,5 +1,10 @@
 import {
   clamp,
+  gear,
+  market,
+  sell,
+  inShop,
+  counter,
   dt,
   idle,
   levels,
@@ -97,6 +102,7 @@ export class Session {
     if (['gear', 'book', 'settings', 'help'].includes(panel)) this.previous = this.panel;
     this.reset();
     this.panel = panel;
+    if (panel !== 'play' && document.pointerLockElement === this.container) document.exitPointerLock();
     if (panel !== 'play')
       this.audio.score(this.menu || panel === 'title' || panel === 'lift' ? 'lift' : 'quiet', 0);
     this.acceptHeld = this.down.has(0);
@@ -117,9 +123,8 @@ export class Session {
       this.open(this.panel === 'lift' ? 'title' : this.previous);
   }
   launch(i: number) {
-    if (i > this.save.unlocked) return;
     this.audio.open();
-    this.g = start(i);
+    this.g = start(i, this.save.sales);
     this.ready = false;
     this.menu = false;
     this.death = 0;
@@ -131,9 +136,20 @@ export class Session {
     this.death = 0;
     this.open('play');
   }
+  equip(i = this.g.tool + 1) {
+    this.g.tool = i % gear.length;
+    this.g.swing = 0;
+    this.refresh();
+  }
+  travel() {
+    if (this.g.phase !== 'dig') return;
+    market(this.g);
+    this.reset();
+    this.refresh();
+  }
   look(x: number, y: number) {
     this.g.yaw += x;
-    this.g.pitch = clamp(this.g.pitch + y, -0.12, 0.84);
+    this.g.pitch = clamp(this.g.pitch + y, -1.26, 1.26);
   }
   attach(el: HTMLElement) {
     this.container = el;
@@ -157,6 +173,13 @@ export class Session {
       if (e.type === 'keydown') {
         if (!e.repeat && e.code === 'Space') this.jumpQueued = true;
         if (!e.repeat && e.code === 'KeyE') this.useQueued = true;
+        if (!e.repeat) {
+          if (/^Digit[1-4]$/.test(e.code)) this.equip(Number(e.code.slice(-1)) - 1);
+          if (e.code === 'KeyQ') this.equip();
+          if (e.code === 'KeyR') this.travel();
+          if (e.code === 'KeyL' && el.requestPointerLock && !document.pointerLockElement)
+            Promise.resolve(el.requestPointerLock()).catch(() => {});
+        }
         this.keys.add(e.code);
       } else this.keys.delete(e.code);
     };
@@ -173,6 +196,10 @@ export class Session {
       const touch = e.pointerType !== 'mouse';
       this.switchTo(touch ? 'touch' : 'keyboard');
       if (this.panel !== 'play' || !(e.target instanceof Element)) return;
+      if (document.pointerLockElement === el) {
+        this.attack = e.button === 0;
+        return;
+      }
       const control = e.target.closest<HTMLElement>('[data-control]');
       const kind = control?.dataset.control || (e.target instanceof HTMLCanvasElement ? 'look' : '');
       if (!kind || Array.from(this.contacts.values()).some((c) => c.kind === kind)) return;
@@ -203,6 +230,12 @@ export class Session {
         case 'mine':
           this.touch.mine = true;
           break;
+        case 'tool':
+          this.equip();
+          break;
+        case 'market':
+          this.travel();
+          break;
         case 'alarm':
           this.useQueued = true;
           break;
@@ -210,6 +243,10 @@ export class Session {
       if (control) this.refresh();
     };
     const move = (e: PointerEvent) => {
+      if (document.pointerLockElement === el && this.panel === 'play') {
+        this.look(e.movementX * 0.003, e.movementY * 0.003);
+        return;
+      }
       const p = this.contacts.get(e.pointerId);
       if (!p) return;
       if (p.kind === 'stick') updateStick(p, e);
@@ -229,6 +266,7 @@ export class Session {
       }
     };
     const up = (e: PointerEvent) => {
+      if (document.pointerLockElement === el) this.attack = false;
       const p = this.contacts.get(e.pointerId);
       if (!p) return;
       this.contacts.delete(e.pointerId);
@@ -254,6 +292,13 @@ export class Session {
     window.addEventListener('keydown', key, opt);
     window.addEventListener('keyup', key, opt);
     window.addEventListener('blur', blur, opt);
+    document.addEventListener(
+      'pointerlockchange',
+      () => {
+        if (!document.pointerLockElement && this.panel === 'play') this.back();
+      },
+      opt,
+    );
     document.addEventListener('visibilitychange', hide, opt);
     el.addEventListener('pointerdown', pointer, opt);
     el.addEventListener('contextmenu', context, opt);
@@ -333,6 +378,8 @@ export class Session {
     if (!next.has(0)) this.acceptHeld = false;
     if (playing && press(0) && !this.acceptHeld) this.jumpQueued = true;
     if (playing && press(2)) this.useQueued = true;
+    if (playing && press(5)) this.equip();
+    if (playing && press(3)) this.travel();
     this.down = next;
     return p;
   }
@@ -343,10 +390,13 @@ export class Session {
       this.menu
         ? 'lift'
         : this.panel === 'play' && (g.phase === 'dig' || g.phase === 'chase')
-          ? g.phase
+          ? inShop(g)
+            ? 'lift'
+            : g.phase
           : 'quiet',
       g.i,
     );
+    this.audio.stream(this.panel === 'play' ? g.water : 0);
     this.audio.schedule();
     if (this.panel !== 'play') return;
     if (g.phase === 'caught') {
@@ -360,7 +410,15 @@ export class Session {
     input.right += Number(held('KeyD')) - Number(held('KeyA'));
     input.slide ||= held('ShiftLeft') || held('ShiftRight') || !!pad?.buttons[4]?.pressed;
     input.jump = this.jumpQueued || (!this.acceptHeld && input.jump) || held('Space');
-    input.use ||= held('KeyE') || this.useQueued;
+    input.use = this.useQueued;
+    if (input.use && counter(g)) {
+      if (sell(g, this.save)) this.persist();
+      else {
+        this.open('gear');
+        return;
+      }
+      input.use = this.useQueued = false;
+    }
     input.mine ||= held('KeyF') || this.attack;
     this.look(
       (Number(held('ArrowRight')) - Number(held('ArrowLeft')) + deadzone(pad?.axes[2])) * d * 2.6,

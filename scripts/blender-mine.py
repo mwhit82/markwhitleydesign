@@ -45,74 +45,54 @@ def limb(a,b,width,col,n=12):
 def spike(a,b,w,col):
     v=Vector(b)-Vector(a)
     form(a,(w,v.length,w),col,v,6,3,[(-.16,0),(0,1),(.45,.74),(1,0)])
-dark='181828'; fur='393548'; light='514854';skin='827177';ink='100e18';gold='ffb116';strap='76402a';metal='464453';white='fff7e5'
-part('Torso')
-form((0,1.03,0),(.68,.77,.45),fur)
-form((0,1.32,.01),(.86,.5,.47),light)
-form((0,1.24,.33),(.55,.46,.21),'ab8b75')
-form((0,.68,0),(.57,.33,.4),dark)
+ink='170f20'
+lemon='ffda04'
+# Smooth superellipse profile with two low flared tips from the original drawing.
+part('Slime')
+profile=[(-.76,0),(-.79,.52),(-.8,.94),(-.754,1),(-.687,.96),(-.62,.84),(-.44,.73),(-.21,.65),(.08,.587),(.355,.512),(.61,.426),(.79,.337),(.92,.23),(.98,.118),(1,0)]
+form((0,0,0),(1,.68,.68),lemon,n=64,r=len(profile)-1,shape=profile)
 for s in (-1,1):
-    limb((s*.56,1.58,.22),(s*.36,.96,.48),.088,strap)
-    form((s*.4,1.06,.47),(.09,.086,.05),gold)
-    for i in range(9):spike((s*(.5+i*.021),1.42,.23),(s*(.46+i*.029),1.04+.03*i,.28),.1,fur)
-form((0,1.16,-.41),(.59,.6,.28),strap)
-form((0,1.15,-.48),(.55,.55,.28),'c66122')
-for s in (-1,1):
-    limb((s*.42,.86,-.58),(s*.42,1.55,-.59),.08,dark)
+    form((s*.225,.21,.347),(.054,.08,.047),ink,n=24,r=15)
+    form((s*.231-.012,.243,.383),(.015,.019,.012),'fffaf5')
+    form((s*.34,.052,.335),(.082,.031,.023),'ffa627')
+    form((s*1.035,-.453,.084),(.096,.127,.125),lemon,(s*.44,1,0),n=20,r=12)
+for j in range(-12,13):
+    x=j*.015
+    form((x,-.113-x*x,.463-.53*x*x),(.026,.026,.022),ink,n=9,r=6)
+# Two soft highlights and bubbles sitting inside the jelly.
+for x,y,z,w in [(-.197,.485,.222,.079),(-.28,.422,.212,.031),(.346,.31,.216,.022)]:
+    form((x,y,z),(w,w*.53,w*.59),'fff49c',(.46,1,0))
 finish()
-part('Head')
-form((0,.06,0),(.6,.57,.52),dark,n=24,r=16)
-for s in (-1,1):
-    form((s*.54,.035,0),(.17,.2,.105),light)
-    form((s*.56,.04,.055),(.11,.13,.07),skin)
-    for j in range(6):
-        spike((s*(.39+j*.018),.08,.19),(s*(.31+j*.054),-.44+j*.052,.29),.149,fur if j%2 else light)
-    form((s*.21,.05,.404),(.238,.202,.12),skin)
-    form((s*.21,.064,.455),(.175,.154,.12),ink)
-    form((s*.21,.066,.478),(.148,.138,.115),white)
-    form((s*.19,.064,.565),(.091,.104,.065),'994614')
-    form((s*.19,.066,.595),(.071,.083,.055),ink)
-    form((s*.164,.107,.642),(.024,.024,.016),white,n=8,r=5)
-    limb((s*.035,.178,.535),(s*.399,.247,.447),.071,fur)
-form((0,-.185,.462),(.4,.233,.204),'b08e7c',n=24)
-form((0,-.074,.59),(.185,.101,.094),light)
-for s in (-1,1): form((s*.07,-.076,.666),(.044,.03,.021),ink)
-limb((-.17,-.237,.66),(.164,-.22,.663),.016,ink)
-form((0,.324,-.016),(.625,.39,.56),gold,n=26,r=6,shape=[(-.2,0),(-.18,1),(.16,1),(.59,.85),(.85,.59),(.96,.4),(1,0)])
-form((0,.3,.089),(.68,.06,.636),'ffcc27',n=26)
-form((0,.437,0),(.617,.055,.565),metal,n=26)
-for z,w,c in [(.547,.18,dark),(.598,.153,metal),(.638,.124,white)]:
-    form((0,.465,z),(w,w,.08),c,n=18)
-for s in (-1,1):form((s*.606,.37,.01),(.045,.045,.045),white)
+part('Paw')
+form((0,0,0),(.14,.124,.15),lemon,n=32,r=18)
+form((-.081,.056,-.061),(.079,.068,.096),'ffdf0a',n=20,r=10)
+for j in range(3):
+    form((.021+j*.034,.093,.032),(.014,.023,.032),'fff491',n=9,r=6)
 finish()
-for s,name in ((1,'R'),(-1,'L')):
-    part('Arm'+name)
-    form((s*.08,-.09,0),(.359,.382,.365),fur)
-    limb((s*.08,0,0),(s*.31,-.74,.15),.291,fur)
-    for i in range(13):
-        a=i*2*pi/13
-        spike((s*.12+.26*cos(a),-.09,.26*sin(a)),(s*.2+.29*cos(a),-.47+.09*sin(3*a),.29*sin(a)),.11,light if i%3==0 else fur)
-    limb((s*.26,-.56,.125),(s*.24,-1.04,.49),.31,dark)
-    form((s*.24,-.94,.42),(.294,.1,.277),strap,(0,-1,.5))
-    form((s*.22,-1.133,.54),(.32,.225,.26),skin)
-    for j in range(4):
-        form((s*(j*.137+.017),-1.227,.67),(.092,.155,.137),'655763',n=10)
-    form((s*-.04,-1.09,.57),(.118,.156,.164),skin)
-    finish()
-    part('Leg'+name)
-    form((0,-.186,0),(.254,.345,.251),dark)
-    form((0,-.52,.084),(.232,.148,.341),skin)
-    for i in range(3): form((s*(i-1)*.129,-.55,.324),(.077,.087,.113),light,n=9)
-    finish()
-part('Buddy')
-lemon='ffea00'
-form((0,0,0),(.465,.36,.275),lemon,n=30,r=8,shape=[(-.7,0),(-.76,.86),(-.8,1),(-.6,.94),(-.18,.76),(.36,.64),(.76,.46),(.94,.27),(1,0)])
+# Curved, bevelled ore pick with a bright cutting edge and copper ferrules.
+part('Pick')
+def band(y,w,h,c):
+    form((0,y,0),(w,h,w),c,n=16,r=5,shape=[(-1,0),(-1,.88),(-.73,1),(.73,1),(1,.88),(1,0)])
+band(.12,.041,.444,'9a4c29')
+for j in range(10):band(-.236+.031*j,.051,.017,'342036' if j%2 else '4e3540')
+for y in [-.29,.074,.398,.454,.61]:band(y,.056,.025,'ffa939')
+band(.525,.083,.071,'49344b')
 for s in (-1,1):
-    form((s*.124,.079,.185),(.033,.046,.032),ink)
-    form((s*.495,-.229,.042),(.048,.073,.06),lemon,(s*.36,1,0))
-for i in range(-6,7):
-    form((i*.016,-.057-.00069*i*i,.213),(.015,.015,.014),ink,n=7,r=5)
-finish()
+    for j in range(14):
+        u=j/13
+        w=(1-u**2)*.055+.003
+        for k in range(8):
+            b=2*pi*k/8
+            v=Vector((s*(.037+.356*u),.53-.159*u*u+w*cos(b),w*sin(b)))
+            vertex(v,('95fdff' if j>10 else '7483a1' if k in [1,2,7] else '39405d' if k in [3,5,6] else 'dce8fb'),1)
+            if j:
+                t=len(verts)-1
+                q=t+1 if k<7 else t-7
+                f=(t-8,q-8,q,t)
+                faces.append(f if s==1 else f[::-1])
+    form((0,.525,s*.086),(.041,.041,.015),'ffb329')
+    form((0,.525,s*.096),(.021,.021,.008),'7ffefa')
+finish(False)
 for k,name in enumerate(['Knocker','Skitter','Maw']):
     part(name)
     hue=['513634','382461','412331'][k]
@@ -129,6 +109,15 @@ for k,name in enumerate(['Knocker','Skitter','Maw']):
             form((s*(.198+i*.159),.535-i*.102,.589),(.129,.138,.111),ink)
             form((s*(.198+i*.159),.535-i*.102,.661),(.085,.092,.077),'ff6338')
         spike((s*.42,.47,0),(s*(.54+.29*k),1.47,-.25),.27,'d5b899')
+        # Mineral armour, luminous irises and distinct swept crests.
+        for j in range(5+k):
+            a=j*.42
+            x=s*(.35+.26*sin(a))
+            spike((x,.76-.18*a,-.13*a),(x*(1.08+k*.18),1.1-.19*a,-.44-.2*a),.16,['866348','6a67bb','9e3631'][k])
+        for j in range([1,3,2][k]):
+            x=s*(.198+j*.159)
+            form((x,.535-j*.102,.732),(.043,.052,.019),'fff89d')
+        limb((s*.04,.738,.39),(s*.43,.617,.53),.09,'241a29')
     finish()
     part(name+'Claw')
     limb((0,0,0),(.78,.32,.12),.125 if k==1 else .237,hue)
@@ -142,4 +131,4 @@ for i in range(4):
 part('Gem')
 form((0,0,0),(1,1,1),'ffffff',n=6,r=4,shape=[(-1,0),(-.76,.94),(.46,1),(.54,1),(1,0)],jitter=.079)
 finish(False)
-bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/mine/crew.glb'),export_format='GLB',export_vertex_color='ACTIVE',export_materials='EXPORT',export_yup=True)
+bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/mine/slime.glb'),export_format='GLB',export_vertex_color='ACTIVE',export_materials='EXPORT',export_yup=True)

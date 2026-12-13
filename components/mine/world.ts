@@ -321,7 +321,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     }
     halo(x, y + size * 0.46, z - 0.35, col, size * 3);
   };
-  for (let z = -10; z < end; z += 2) {
+  for (let z = menu ? -10 : 0; z < end; z += 2) {
     const c = centre(i, z),
       y = floor(i, z),
       [a, b] = bounds(i, z);
@@ -401,37 +401,6 @@ export function cave(g: Run, models: Models, menu: boolean) {
     }
     rubble(c, y + height + 3, z, 9, 4, 5, base);
     if (z % 6 === 0) rubble(c + rand() * 9 - 4, y + height, z, 1.1, rand() * 3.4, 1.17, base);
-    if (i === 1 && z % 18 === 0) {
-      // Shallow, luminous shoreline with broken-up reflections.
-      for (let j = 0; j < 7; j++) {
-        const zz = z + j * 0.7;
-        const xx = centre(i, zz) + (z % 36 === 0 ? 1 : -1) * 5.9;
-        put(
-          block,
-          gemMat,
-          '#157ca4',
-          xx,
-          floor(i, zz) + 0.014,
-          zz,
-          2.6 + rand() * 2,
-          0.036,
-          0.86,
-          0,
-          Math.atan(floor(i, zz + 0.5) - floor(i, zz - 0.5)),
-        );
-        put(
-          block,
-          lit,
-          '#77eafa',
-          xx + rand() - 0.5,
-          floor(i, zz) + 0.076,
-          zz,
-          rand() * 1.5,
-          0.02,
-          0.035,
-        );
-      }
-    }
     if (i === 2 && z % 10 === 0)
       for (let j = 0; j < 6; j++)
         put(block, steel, '#756469', c - 5, y + 2.6, z, 0.36, 4, 0.35, (j * Math.PI) / 6, 0, 0);
@@ -573,7 +542,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
       core.position.set(r.x, y + 1.68 + 0.19 * Math.sin(t * 3), -r.z);
     }
     const target = targetTile(g);
-    const section = Math.round(g.z / 8) + '/' + Math.round(g.x / 8);
+    const section = g.cycle + '/' + Math.round(g.z / 8) + '/' + Math.round(g.x / 8);
     const hits = chips.reduce((sum, n) => sum + n.hp, 0);
     if (section === lastSection && target === lastTarget && hits === lastHits) return;
     lastSection = section;
@@ -726,7 +695,72 @@ export function cave(g: Run, models: Models, menu: boolean) {
     cluster(3.69, 0, 2.9, 0.64, '#50edff');
     for (let k = 0; k < 32; k++) rubble(rand() * 6, 0, 2 + rand() * 5, 0.17, 0.13, 0.22, '#9c8674');
   }
-  for (const z of menu ? [11] : [-8]) {
+  // The exchange is tucked behind the tram arch, at negative depth.
+  if (!menu) {
+    const brass = '#dd9147',
+      mint = '#7efde5',
+      walnut = '#86462f',
+      jade = '#214947';
+    put(block, steel, jade, 0, 2.55, -13, 12, 6, 0.52);
+    put(block, steel, '#341a30', 0, 5.25, -8, 12, 0.4, 10);
+    for (let k = -12; k <= 12; k++) {
+      put(block, steel, k % 2 ? '#8b5036' : '#724332', k * 0.46, 0.04, -8, 0.44, 0.1, 10);
+      put(block, steel, brass, k * 0.46, 2.6, -12.7, 0.05, 5.1, 0.12);
+    }
+    for (const side of [-1, 1]) {
+      put(block, steel, '#44273a', side * 5.6, 2.52, -8, 0.45, 5.5, 10);
+      put(block, steel, jade, side * 4.5, 2.5, -3, 2.9, 5, 0.27);
+      put(block, lit, mint, side * 3.15, 2, -3, 0.08, 4, 0.25);
+      for (let j = 0; j < 4; j++) {
+        const y = 0.65 + j * 0.9;
+        put(block, steel, walnut, side * 3.68, y, -12, 3.5, 0.16, 1.2);
+        for (let k = 0; k < 6; k++) {
+          put(
+            models.Gem,
+            gemMat,
+            new T.Color(l.colors[(k + j) % 3]).multiplyScalar(2.8),
+            side * (2.4 + k * 0.48),
+            y + 0.34,
+            -11.8,
+            0.17,
+            0.2 + rand() * 0.24,
+            0.2,
+            (rand() - 0.5) * 0.8,
+          );
+        }
+        put(block, lit, '#ffba54', side * 3.67, y, -11.39, 3.52, 0.04, 0.04);
+      }
+      for (const z of [-6, -10]) {
+        put(tube, steel, brass, side * 3, 4.48, z, 0.041, 1.4, 0.041);
+        put(tube, steel, brass, side * 3, 3.76, z, 0.45, 0.18, 0.45);
+        put(tube, lit, '#ffda81', side * 3, 3.61, z, 0.23, 0.23, 0.23);
+        halo(side * 3, 3.54, z, '#ff9332', 3.4);
+      }
+    }
+    put(block, steel, jade, 0, 0.57, -10.45, 10, 1.14, 1.05);
+    put(block, steel, walnut, 0, 1.11, -10.45, 10.2, 0.16, 1.4);
+    for (const y of [0.18, 0.88]) put(block, lit, '#ffba54', 0, y, -9.9, 10, 0.036, 0.04);
+    for (let j = -12; j <= 12; j++) put(block, steel, brass, j * 0.39, 0.54, -9.9, 0.036, 0.65, 0.06);
+    put(block, steel, '#292633', -1.93, 1.44, -10.3, 0.79, 0.5, 0.62);
+    sign('SELL', -1.93, 1.53, -9.97, 0.72, mint, true);
+    sign('ORE EXCHANGE', 0, 3.08, -12.16, 4.65, mint, true);
+    for (let j = 0; j < 7; j++) {
+      const h = 0.09 + rand() * 0.25;
+      put(
+        tube,
+        steel,
+        '#ffc54a',
+        1.36 + j * 0.25,
+        1.19 + h * 0.5,
+        -10.2 + rand() * 0.3,
+        0.113,
+        h,
+        0.113,
+      );
+    }
+    sign('SELL ROOM', 0, 3.18, -3, 4.34, mint, true);
+  }
+  for (const z of menu ? [11] : [-2]) {
     const y = floor(i, z);
     for (let j = -10; j <= 10; j++) {
       const a = (j * Math.PI) / 20;
@@ -743,10 +777,6 @@ export function cave(g: Run, models: Models, menu: boolean) {
         -a,
       );
       put(block, lit, '#ffc666', Math.sin(a) * 3.87, y + Math.cos(a) * 3.87, z, 0.45, 0.07, 1, -a);
-    }
-    if (!menu) {
-      sign('LIFT  0' + (i + 1), 0, 3.5, z, 4, '#9effce', true);
-      put(block, steel, '#475a60', 0, 2.36, z - 1, 9, 5, 0.48);
     }
   }
   for (const { geo, mat, parent, transforms, colors } of batches.values()) {

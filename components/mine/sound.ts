@@ -2,27 +2,37 @@ import type { Sound } from '@/lib/mine/simulation';
 
 type Cue = 'quiet' | 'lift' | 'dig' | 'chase';
 const pitch = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-// Eight bars in D minor. The lift and chase share a motif, with different
-// voicings, rests and percussion so the change of pace is audible.
+// Swing eighths over a turnaround in F. Rootless piano voicings,
+// with the bass walking chromatically into the next bar.
 const chords = [
-  [38, 53, 57, 64],
-  [34, 53, 57, 62],
-  [41, 53, 60, 64],
-  [36, 55, 58, 62],
-  [38, 53, 57, 65],
-  [31, 53, 58, 62],
-  [34, 53, 60, 65],
-  [33, 52, 55, 61],
+  [53, 57, 60, 64],
+  [53, 57, 60, 64],
+  [53, 57, 59, 64],
+  [52, 55, 59, 62],
+  [51, 55, 57, 62],
+  [50, 53, 57, 60],
+  [52, 55, 58, 62],
+  [54, 58, 60, 63],
+];
+const walk = [
+  [38, 41, 45, 44],
+  [43, 46, 50, 49],
+  [48, 43, 40, 37],
+  [36, 40, 43, 40],
+  [41, 45, 48, 47],
+  [46, 41, 38, 35],
+  [36, 40, 43, 44],
+  [45, 40, 37, 39],
 ];
 const tune = [
-  [74, 0, 81, 0, 77, 0, 76, 0],
-  [0, 0, 74, 0, 69, 0, 0, 0],
-  [72, 0, 77, 79, 81, 0, 0, 0],
-  [79, 0, 76, 0, 0, 0, 72, 0],
-  [74, 0, 81, 0, 84, 0, 81, 0],
-  [82, 0, 0, 0, 79, 0, 77, 0],
-  [0, 74, 77, 0, 81, 0, 77, 0],
-  [76, 0, 0, 73, 0, 0, 69, 0],
+  [0, 69, 72, 74, 76, 0, 0, 72],
+  [69, 0, 0, 65, 67, 69, 70, 0],
+  [71, 0, 69, 0, 0, 67, 64, 0],
+  [0, 0, 0, 64, 67, 0, 69, 0],
+  [72, 0, 69, 0, 0, 67, 63, 62],
+  [65, 0, 0, 69, 72, 0, 74, 0],
+  [76, 0, 74, 70, 67, 0, 0, 64],
+  [66, 0, 0, 63, 60, 0, 0, 0],
 ];
 
 export class MineAudio {
@@ -39,6 +49,19 @@ export class MineAudio {
   private foot = 1;
   private loudness = 0;
   private bed = 0;
+  private current?: GainNode;
+  private flow = 0;
+  stream(amount: number) {
+    if (
+      !this.ctx ||
+      !this.current ||
+      (amount !== 0 && Math.abs(this.flow - amount) < 0.02) ||
+      this.flow === amount
+    )
+      return;
+    this.flow = amount;
+    this.current.gain.setTargetAtTime(amount * amount * 0.17, this.ctx.currentTime, 0.2);
+  }
   open() {
     if (!window.AudioContext) return;
     if (!this.ctx) this.init(new AudioContext());
@@ -74,6 +97,15 @@ export class MineAudio {
     this.noise = a.createBuffer(1, a.sampleRate, a.sampleRate);
     const wave = this.noise.getChannelData(0);
     for (let j = 0; j < wave.length; j++) wave[j] = Math.random() * 2 - 1;
+    const river = a.createBufferSource(),
+      low = a.createBiquadFilter();
+    this.current = a.createGain();
+    this.current.gain.value = 0;
+    river.buffer = this.noise;
+    river.loop = true;
+    low.frequency.value = 1650;
+    river.connect(low).connect(this.current).connect(effects);
+    river.start();
     this.mix(this.loudness, this.bed);
   }
   mix(volume: number, music: number) {
@@ -101,13 +133,13 @@ export class MineAudio {
     if (!a || this.cue === 'quiet' || a.state === 'closed') return;
     const rush = this.cue === 'chase',
       lift = this.cue === 'lift';
-    const beat = 30 / (rush ? 146 + this.depth * 6 : lift ? 92 : 86 + this.depth * 4);
+    const beat = 30 / (rush ? 146 + this.depth * 6 : lift ? 116 : 102 + this.depth * 4);
     if (this.next < a.currentTime - 0.18) this.next = a.currentTime + 0.02;
     while (this.next < (until ?? a.currentTime + 0.15)) {
       const n = this.step++,
         bar = Math.floor(n / 8) % 8,
         k = n % 8;
-      const time = this.next + (k % 2 === 1 && !rush ? 0.024 : 0);
+      const time = this.next + (k % 2 ? beat * (rush ? 0.19 : 0.32) : 0);
       this.next += beat;
       if (!this.bed || !this.loudness) continue;
       const chord = chords[bar],
@@ -124,46 +156,37 @@ export class MineAudio {
         const hz = pitch(midi + shift) + detune;
         this.voice(this.music!, time, hz, hz, duration, amp, pan, wave, attack);
       };
-      if (k === 0) {
-        for (const [j, tone] of chord.slice(1).entries()) {
-          note(tone, 0.048, beat * 10, (j - 1) * 0.52, 'triangle', beat * 1.65);
-          note(tone, 0.04, beat * 11, (1 - j) * 0.52, 'sine', beat * 2, 0.46);
-        }
+      if (k % 2 === 0) {
+        const bass = walk[bar][k / 2];
+        note(bass, 0.27, beat * 3.8, -0.1, 'triangle', 0.012);
+        note(bass + 12, 0.084, beat * 1.5);
       }
-      if (rush || k === 0 || k === 4 || k === 7) {
-        const bass = chord[0] + (k === 7 ? 7 : k === 4 ? 12 : 0);
-        note(bass, k % 2 ? 0.081 : 0.185, beat * (rush ? 1.9 : 4.6), 0, 'triangle', 0.027);
-        note(bass - 12, 0.085, beat * 3);
+      if ((bar % 2 ? [1, 4, 7] : [0, 3, 6]).includes(k)) {
+        const length = beat * (k % 2 ? 2.8 : 5);
+        chord.forEach((tone, j) => {
+          note(tone, 0.088, length, (j - 2) * 0.21);
+          note(tone + 12, 0.019, length * 0.35, 0.28, 'sine', 0.004, 0.65);
+        });
       }
       const lead = tune[bar][k];
-      if (lead && (lift || rush || bar % 2 === 0 || k >= 4)) {
-        const bell = lead + (this.depth === 2 ? -12 : 0);
-        note(bell, 0.115, beat * 4.5, -0.18);
-        note(bell + 12, 0.042, beat * 0.86, 0.24, 'sine', 0.004, 1.7);
-        note(bell + 19, 0.021, beat * 1.9, 0.35);
+      if (lead && (lift || rush || Math.floor(n / 64) % 2 === 0 || bar % 2 === 1)) {
+        note(lead + 12, 0.11, beat * 4.3, -0.23);
+        note(lead + 24, 0.026, beat * 1.4, -0.32, 'sine', 0.004, 1.4);
       }
-      if (rush || (this.depth === 1 && k % 2 === 1)) {
-        note(chord[1 + ((n * 2) % 3)] + 12, 0.059, beat * 1.2, k % 2 ? 0.43 : -0.43, 'triangle');
-      }
-      if (k === 0 || k === 4 || (rush && (k === 3 || k === 6))) {
-        this.voice(this.music!, time, 128, 42, 0.285, rush ? 0.37 : 0.17, 0);
-        this.voice(this.music!, time, 870, 0, 0.11, 0.09, -0.19, 'noise');
-      }
-      if (k === 2 || k === 6) {
-        this.voice(this.music!, time, 231, 136, 0.17, rush ? 0.15 : 0.076, 0.21);
-        this.voice(this.music!, time, 2300, 0, 0.19, rush ? 0.15 : 0.058, 0.29, 'noise');
-      }
-      if (rush || k === 5 || k === 7)
+      if (k % 2 === 0 || k === 3 || k === 7)
         this.voice(
           this.music!,
           time,
-          7200,
+          8500,
           0,
-          0.076,
-          k % 2 ? 0.043 : 0.025,
-          k % 2 ? -0.44 : 0.44,
+          k % 2 ? 0.12 : 0.35,
+          k % 2 ? 0.046 : 0.069,
+          0.48,
           'noise',
         );
+      if (k === 2 || k === 6) this.voice(this.music!, time, 3100, 0, 0.31, 0.095, -0.37, 'noise', 0.052);
+      if (k === 0 || k === 4 || (rush && k % 2 === 0))
+        this.voice(this.music!, time, 122, 40, 0.29, rush ? 0.34 : 0.145, 0);
     }
   }
   private voice(
@@ -225,6 +248,27 @@ export class MineAudio {
     const grit = (hz: number, len: number, amp: number, delay = 0, pan = 0, attack = 0.004) =>
       this.voice(out, time + delay, hz * detune, 0, len, amp, pan, 'noise', attack);
     switch (type) {
+      case 'sale':
+        [65, 69, 72, 76, 81].forEach((m, j) => tone(pitch(m), pitch(m), 0.8, 0.16, 0.065 * j));
+        break;
+      case 'drill':
+        grit(1200, 0.19, 0.41);
+        tone(147, 54, 0.195, 0.17, 0, 0.16, 'triangle');
+        grit(3520, 0.09, 0.25, 0.07);
+        break;
+      case 'ice':
+        grit(3900, 0.61, 0.19);
+        tone(540, 2500, 0.33, 0.12);
+        tone(880, 1760, 0.56, 0.08, 0.09);
+        break;
+      case 'echo':
+        [440, 881, 1325].forEach((f, j) => tone(f, f * 0.96, 1, 0.19 / (j + 1), 0.012 * j));
+        break;
+      case 'splash':
+        grit(780, 0.54, 0.43);
+        grit(3800, 0.29, 0.31, 0.09);
+        tone(330, 680, 0.11, 0.1, 0.16);
+        break;
       case 'step':
         this.foot *= -1;
         grit([440, 760, 320][depth], 0.17, 0.29, 0, this.foot * 0.32);

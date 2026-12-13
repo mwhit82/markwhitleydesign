@@ -138,6 +138,22 @@ try {
       await up(1);
       await up(2);
       await snap('core-touch');
+      await tap(/Switch/);
+      await sleep(230);
+      assert.match((await read())[2], /Drill/i);
+      await tap('Shop');
+      await sleep(230);
+      await snap('counter-touch');
+      await tap('Sell');
+      await sleep(240);
+      assert.match((await read())[2], /Sold for/i);
+      await tap('Gear');
+      await sleep(180);
+      assert.match((await read())[2], /Swift swing/i);
+      await tap('Back');
+      await tap('Return');
+      await sleep(230);
+      assert.match((await read())[2], /Pack 0/);
       await p.close();
     } else {
       await p.evaluate(() => {
@@ -169,6 +185,14 @@ try {
       await press(7, 1180);
       console.log('pad mine', await read());
       assert.match((await read())[2], /Pack 1/);
+      await press(5);
+      assert.match(await p.locator('[data-active="true"]').innerText(), /Drill/i);
+      await press(3);
+      assert.match((await read())[2], /Sell for/i);
+      await press(2);
+      assert.match((await read())[2], /Sold for/i);
+      await press(3);
+      assert.match((await read())[2], /Pack 0/);
       await press(9);
       await press(13);
       await press(13);

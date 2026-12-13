@@ -28,12 +28,18 @@ export const levels = [
     colors: ['#b056ff', '#ff274a', '#ffade5'],
   },
 ];
-export const upgrades = ['Power gloves', 'Ore pack', 'Slide wax'];
+export const upgrades = ['Swift swing', 'Ore pack', 'Slime glide'];
+export const gear = ['Pickaxe', 'Drill', 'Frost wand', 'Echo bell'];
+export const waters = [8, 38, 73, 120, 153];
+export const inShop = (g: Point) => g.z < -3;
+export const counter = (g: Point) => g.z <= -5.25;
+
 export type Quality = 'Auto' | 'High' | 'Performance';
 export type Save = {
   version: 1;
   unlocked: number;
   cash: number;
+  sales: number;
   mods: number[];
   book: string[];
   charted: string[];
@@ -57,6 +63,7 @@ export function readSave(value: string | null): Save {
   return {
     version: 1,
     unlocked: num(s.unlocked, 2),
+    sales: num(s.sales, 999999999),
     cash: num(s.cash, 9999999),
     mods: levels.map((_, i) => num(s.mods?.[i], 3)),
     charted: sites
@@ -198,10 +205,15 @@ export type Sound =
   | 'roll'
   | 'land'
   | 'wind'
-  | 'spring';
+  | 'spring'
+  | 'sale'
+  | 'drill'
+  | 'ice'
+  | 'echo'
+  | 'splash';
 export type Phase = 'dig' | 'chase' | 'caught' | 'clear';
 export const dt = 1 / 60;
-export function start(i: number) {
+export function start(i: number, sales = 0) {
   return {
     i,
     ...layout(i),
@@ -212,7 +224,23 @@ export function start(i: number) {
     vy: 0,
     vz: 0,
     yaw: 0,
-    pitch: 0.38,
+    pitch: 0.14,
+    tool: 0,
+    swing: 0,
+    cast: 0,
+    cool: 0,
+    ice: 0,
+    echo: 0,
+    swingPeriod: 0.39,
+    order: (sales + 1) % 3,
+    receipt: 0,
+    water: 0,
+    hunter: 0,
+    hunterX: 0,
+    hunterZ: 0,
+    rampage: 0,
+    cycle: 0,
+
     face: 0,
     phase: 'dig' as Phase,
     time: 0,
@@ -253,6 +281,9 @@ export type Run = ReturnType<typeof start>;
 export const capacity = (g: Run, s: Save) => levels[g.i].need + 1 + s.mods[1];
 export const value = (g: Run) =>
   g.bonus + g.bag.reduce((sum, k) => sum + [12, 23, 80][k] * (g.i + 1), 0);
+// The exchange offers one premium per haul. A rush banks the base price instead.
+export const premium = (g: Run) => [18, 30, 75][g.order] * (g.i + 1);
+export const quote = (g: Run) => value(g) + (g.bag.includes(g.order) ? premium(g) : 0);
 export const nearest = (g: Run) => g.nodes.findIndex((n) => n.hp > 0 && dist(n, g) < 2.9);
 export const timeString = (t: number) =>
   Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -280,6 +311,7 @@ export function targetTile(g: Run) {
 }
 export function objective(g: Run) {
   if (g.phase === 'chase') return { x: 0, z: 0, label: 'Lift' };
+  if (inShop(g)) return { x: 0, z: -10, label: 'Counter' };
   const route = g.rooms.find(
     (r) => r.exit && r.found && g.z >= r.z - 4 && g.z < r.exit + 3.5 && Math.abs(g.x - r.x) < 3.7,
   );
@@ -316,8 +348,9 @@ function message(g: Run, msg: string, t = 2) {
 }
 function alarm(g: Run) {
   g.phase = 'chase';
+  g.hunter = g.ice = g.echo = 0;
   g.yaw = Math.PI;
-  g.pitch = 0.36;
+  g.pitch = 0.12;
   g.face = Math.PI;
   g.roll = g.rollDirection = 0;
   g.enemyX = g.bell.x;
@@ -345,6 +378,7 @@ function passageAt(g: Run, x: number, z: number) {
   return g.rooms.find((r) => r.exit && z >= r.z + 3.5 && z <= r.exit && Math.abs(r.x - x) < 2.66);
 }
 export function solid(g: Run, x: number, z: number, y: number, slide: boolean) {
+  if (z < -1) return Math.abs(x) > (z > -3.5 ? 3.45 : 5.03) || z < -9.45;
   const passage = passageAt(g, x, z);
   if (passage) return !passage.found && z < passage.z + 5.15;
   const [a, b] = bounds(g.i, z);
@@ -355,7 +389,6 @@ export function solid(g: Run, x: number, z: number, y: number, slide: boolean) {
       (r) => Math.abs(z - r.z) > 3.75 && Math.abs(z - r.z) <= 5 && (x - r.origin) * r.dir > 9.4,
     ) ||
     g.tiles.some((n) => n.hp > 0 && Math.abs(x - n.x) < 1.78 && Math.abs(z - n.z) < 1.78) ||
-    z < -2 ||
     z > g.bell.z + 3 ||
     g.rock.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.41 && y < floor(g.i, p.z) + p.h - 0.12) ||
     g.gates.some(
@@ -377,6 +410,153 @@ function terrain(g: Run, x: number, z: number) {
   for (const p of g.rock) if (Math.hypot(p.x - x, p.z - z) < p.r + 0.41) return floor(g.i, p.z) + p.h;
   return floor(g.i, z);
 }
+
+function bank(g: Run, s: Save) {
+  const i = g.i,
+    l = levels[i];
+  s.cash += g.banked;
+  s.sales++;
+  s.unlocked = Math.max(s.unlocked, Math.min(2, i + 1));
+  s.charted = Array.from(new Set([...s.charted, ...g.rooms.filter((r) => r.found).map((r) => r.name)]));
+  s.book = Array.from(new Set([...s.book, ...g.bag.map((k) => l.ores[k])]));
+}
+// The market is a real room behind the tracks. A recall also works from a dead end.
+export function market(g: Run) {
+  if (g.phase !== 'dig') return;
+  const leave = inShop(g);
+  Object.assign(g, {
+    x: 0,
+    z: leave ? 0 : -6.4,
+    y: 0,
+    yaw: leave ? 0 : Math.PI,
+    pitch: leave ? 0.14 : 0.02,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    hit: 0,
+    swing: 0,
+    cast: 0,
+    ice: 0,
+    cool: 0,
+    rampage: 0,
+    receipt: 0,
+    roll: 0,
+    rollDirection: 0,
+    ground: true,
+    alert: 0,
+    hunter: 0,
+    boost: 0,
+    water: 0,
+    ttl: 0,
+    last: { x: 0, z: 0 },
+  });
+}
+export function sell(g: Run, s: Save) {
+  if (!counter(g) || g.phase !== 'dig' || !value(g)) return false;
+  g.banked = quote(g);
+  const extra = g.banked - value(g);
+  bank(g, s);
+  g.order = (s.sales + 1) % 3;
+  g.receipt = 1.4;
+  g.bag = [];
+  g.bonus = g.cores = g.clock = g.hunter = g.alert = 0;
+  g.cycle++;
+  // The shift changes at the counter, away from the player. Vary the buried
+  // seams and surface minerals while preserving the gallery entrances.
+  const fresh = layout(g.i);
+  for (const [j, n] of g.nodes.entries()) {
+    if (n.kind !== 2) n.kind = (j + g.cycle) % 3 === 1 ? 1 : 0;
+    n.hp = n.full = 3 + n.kind;
+  }
+  for (const r of g.rooms) r.found = false;
+  for (const [j, n] of g.tiles.entries()) {
+    const r = g.rooms[n.index];
+    const base = j - (j % 3);
+    const source = fresh.tiles[base + ((j + g.cycle + n.index) % 3)];
+    n.hp = n.full = source.full;
+    n.kind = source.kind;
+    if (r.rows > 3 && g.cycle % 2 === 1)
+      n.x = 2 * (r.origin + r.dir * (12 + 1.4 * (r.rows - 1))) - fresh.tiles[j].x;
+    else n.x = fresh.tiles[j].x;
+  }
+  g.waypoint = '';
+  g.sounds.push('sale');
+  message(
+    g,
+    'Sold for ' +
+      g.banked +
+      ' credits  ·  ' +
+      (extra ? 'Includes ' + extra + ' bonus' : 'Fresh seams ready'),
+    3,
+  );
+  return true;
+}
+export const hunterRange = (g: Run) => Math.hypot(g.x - g.hunterX, g.z - g.hunterZ);
+function magic(g: Run) {
+  if (g.cool > 0 && !(g.hunter > 0 && g.tool === 3 && g.ice > 0)) return;
+  const cold = g.tool === 2;
+  g.cast = 0.5;
+  g.cool = cold ? 3 : 2;
+  g.sounds.push(cold ? 'ice' : 'echo');
+  if (cold) g.ice = 2.65;
+  else g.echo = 0.55;
+  if (g.phase === 'chase') {
+    if (!cold) g.enemy += 7;
+    message(g, cold ? 'Frozen!' : 'Pushed back!', 1);
+  } else if (g.hunter > 0) {
+    if (cold) message(g, 'Frozen!', 1);
+    else {
+      const prize = (g.ice > 0 ? 30 : 10) * (g.i + 1);
+      g.bonus += prize;
+      g.hunter = 0;
+      g.ice = 0;
+      message(g, 'Monster banished  +' + prize, 1.6);
+    }
+  } else message(g, cold ? 'Frost shield' : 'Echo pulse', 0.65);
+}
+// Stop short of walls, including an unbroken seam in front of the player.
+function summon(g: Run) {
+  for (const offset of [0, 0.52, -0.52, 1, -1, Math.PI]) {
+    const dx = Math.sin(g.yaw + offset),
+      dz = Math.cos(g.yaw + offset);
+    let distance = 0;
+    for (let d = 0.5; d <= 8; d += 0.5) {
+      const z = g.z + dz * d;
+      if (solid(g, g.x + dx * d, z, floor(g.i, z), true)) break;
+      distance = d;
+    }
+    if (distance < 4) continue;
+    g.hunter = 12;
+    g.hunterX = g.x + dx * (distance - 0.75);
+    g.hunterZ = g.z + dz * (distance - 0.75);
+    return;
+  }
+}
+function stalk(g: Run, s: Save) {
+  if (g.hunter <= 0 || g.ice > 0) return;
+  g.hunter -= dt;
+  const d = hunterRange(g);
+  if (d > 22 || g.z < 2) {
+    g.hunter = 0;
+    return;
+  }
+  if (g.hunter < 10 && d > 1.5) {
+    const v = (dt * (1.15 + 0.29 * g.i)) / d;
+    const x = g.hunterX + (g.x - g.hunterX) * v,
+      z = g.hunterZ + (g.z - g.hunterZ) * v;
+    if (!solid(g, x, z, floor(g.i, z), true)) {
+      g.hunterX = x;
+      g.hunterZ = z;
+    }
+  } else if (d <= 1.5) {
+    g.hunter = 0;
+    g.sounds.push('caught');
+    g.rampage = s.gentle || s.reduced ? 0 : 0.48;
+    g.vy = 5.2;
+    g.ground = false;
+    message(g, 'Boo! You kept your haul.', 1.7);
+  }
+}
 export function tick(g: Run, s: Save, input: Input) {
   if (g.phase === 'clear' || g.phase === 'caught') return;
   const i = g.i,
@@ -387,6 +567,18 @@ export function tick(g: Run, s: Save, input: Input) {
   g.time += dt;
   g.clock += dt;
   g.hit = Math.max(0, g.hit - dt);
+  for (const key of ['ice', 'echo', 'cool', 'cast', 'swing', 'rampage', 'receipt'] as const)
+    g[key] = Math.max(0, g[key] - dt);
+  const wasWet = g.water;
+  g.water = Math.max(
+    0,
+    ...waters
+      .filter((z) => z < l.depth)
+      .map((z) => 1 - Math.hypot(g.x - centre(i, z) + 4.6, g.z - z) / 10),
+  );
+  if (wasWet < 0.8 && g.water >= 0.8) g.sounds.push('splash');
+  if (input.mine && g.tool >= 2 && !inShop(g)) magic(g);
+  if (!chase) stalk(g, s);
   g.ttl -= dt;
   g.alert -= dt;
   const tunnel = g.gates.some((d) => Math.abs(d - g.z) < 1.16 && Math.abs(g.x - centre(i, d)) < 4.32);
@@ -395,9 +587,21 @@ export function tick(g: Run, s: Save, input: Input) {
   g.slide = slide;
   const norm = Math.max(1, Math.hypot(input.forward, input.right));
   const dx = (input.forward * Math.sin(g.yaw) + input.right * Math.cos(g.yaw)) / norm;
-  const dz = (input.forward * Math.cos(g.yaw) - input.right * Math.sin(g.yaw)) / norm;
-  // Start the tuck just before the beam. Tie rotation to travel, so both
-  // walking and fast board approaches put the shoulders under its centre.
+  let dz = (input.forward * Math.cos(g.yaw) - input.right * Math.sin(g.yaw)) / norm;
+  // Guide a straight mining approach off the timber jamb and into the outer lane.
+  // Deliberate sideways steering always wins.
+  if (input.mine && g.tool < 2 && Math.abs(dx) > 0.65 && Math.abs(dz) < 0.13) {
+    const entry = g.rooms.find(
+      (r) =>
+        dx * r.dir > 0 &&
+        Math.abs(g.z - r.z) < 5 &&
+        (g.x - r.origin) * r.dir > 4 &&
+        (g.x - r.origin) * r.dir < 10.3,
+    );
+    if (entry && Math.abs(g.z - entry.z) > 3) dz = -Math.sign(g.z - entry.z) * 0.42;
+  }
+  // Start the tuck just before the beam. Tie rotation to travel, so
+  // walking and gliding both compress the slime under its centre.
   const dir = Math.sign(dz);
   if (!g.rollDirection && dir && g.ground && !input.jump) {
     const gate = g.gates.find(
@@ -411,6 +615,7 @@ export function tick(g: Run, s: Save, input: Input) {
   }
   if (g.rollDirection) g.face = g.rollDirection === 1 ? 0 : Math.PI;
   else if (dx || dz) g.face = Math.atan2(dx, dz);
+  else g.face = g.yaw;
   const downhill = clamp((floor(i, g.z) - floor(i, g.z + dz)) * 14, -1, 3);
   const speed = slide ? 11.6 + downhill + s.mods[2] * 0.88 + g.boost * 3.9 : 7.3;
   const accel = g.ground ? (slide ? 0.105 : 0.24) : 0.054;
@@ -522,7 +727,8 @@ export function tick(g: Run, s: Save, input: Input) {
         2.5,
       );
     }
-    if (input.mine && g.hit <= 0 && !g.rollDirection) {
+    if (input.mine && g.tool < 2 && g.hit <= 0 && !g.rollDirection && !inShop(g)) {
+      if (g.swing <= 0) g.swing = 0.36;
       const j = nearest(g),
         k = j < 0 ? targetTile(g) : -1;
       const n = j >= 0 ? g.nodes[j] : g.tiles[k];
@@ -530,14 +736,15 @@ export function tick(g: Run, s: Save, input: Input) {
         const full = g.bag.length >= capacity(g, s),
           replace = full && n.kind > Math.min(...g.bag);
         if (j >= 0 && full && !replace) {
-          message(g, ready(g) ? 'Pack full. Find the alarm.' : 'Pack full. Dig for cores.', 0.5);
+          message(g, 'Pack full · Visit the sell room', 0.5);
         } else {
           g.mined = j;
           g.chipped = k;
-          g.hit = 0.39 - 0.06 * s.mods[0];
+          g.hit = g.swingPeriod = (g.tool === 1 ? (k >= 0 ? 0.18 : 0.49) : 0.39) - 0.035 * s.mods[0];
+          g.swing = g.hit;
           g.face = Math.atan2(n.x - g.x, n.z - g.z);
           n.hp--;
-          g.sounds.push('hit');
+          g.sounds.push(g.tool === 1 ? 'drill' : 'hit');
           if (n.hp === 0) {
             if (k >= 0) g.sounds.push('crumble');
             if (n.kind >= 0) {
@@ -555,6 +762,7 @@ export function tick(g: Run, s: Save, input: Input) {
               );
               if (!full && (g.bag.length === 2 || g.bag.length === l.need - 1)) {
                 g.alert = 2.6;
+                if (!room && g.z >= 3) summon(g);
                 g.sounds.push('knock');
               }
             }
@@ -582,17 +790,13 @@ export function tick(g: Run, s: Save, input: Input) {
   const v = [8.8, 9.65, 10.75][i] + noise + (i === 1 ? Math.sin(g.chaseTime * 3) * 1.7 : 0);
   g.enemy = Math.min(
     g.z + 22,
-    g.enemy - v * dt * clamp(g.chaseTime / 2, 0.1, 1) * (1 - Math.min(0.3, 0.09 * g.tries)),
+    g.enemy -
+      (g.ice > 0 ? 0 : v) * dt * clamp(g.chaseTime / 2, 0.1, 1) * (1 - Math.min(0.3, 0.09 * g.tries)),
   );
   if (g.z < 2.7 && Math.abs(g.x) < 4.4) {
     g.phase = 'clear';
     g.banked = value(g);
-    s.cash += g.banked;
-    s.unlocked = Math.max(s.unlocked, Math.min(2, i + 1));
-    s.charted = Array.from(
-      new Set([...s.charted, ...g.rooms.filter((r) => r.found).map((r) => r.name)]),
-    );
-    s.book = Array.from(new Set([...s.book, ...g.bag.map((k) => l.ores[k])]));
+    bank(g, s);
     const ms = Math.round(g.clock * 1000);
     g.record = !s.best[i] || ms < s.best[i];
     if (g.record) s.best[i] = ms;

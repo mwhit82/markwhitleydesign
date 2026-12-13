@@ -19,6 +19,12 @@ try {
       'chase',
       'hit',
       'crumble',
+      'drill',
+      'sale',
+      'ice',
+      'echo',
+      'splash',
+      'stream',
       'roll',
       'gem',
       'caught',
@@ -36,6 +42,7 @@ try {
         1,
       );
       sound.schedule(1.9);
+      if (cue === 'stream') sound.stream(0.9);
       if (!['lift', 'dig', 'chase', 'musicOff'].includes(cue))
         sound.play(
           cue === 'gentle' || cue === 'silent' ? 'caught' : cue === 'effectsOnly' ? 'hit' : cue,

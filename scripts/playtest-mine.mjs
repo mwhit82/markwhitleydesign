@@ -176,9 +176,13 @@ const log = (...items) => {
         await sleep(180);
         for (let j = 0; j < 48; j++) {
           const dz = z - (await sense()).z;
-          if (Math.abs(dz) < 0.53) break;
+          if (Math.abs(dz) < 0.38) break;
           await keys(dz > 0 ? 'w' : 's');
-          await sleep(58);
+          await sleep(48);
+          if (Math.abs(dz) < 1.3) {
+            await keys();
+            await sleep(160);
+          }
         }
         await keys();
         await sleep(270);
@@ -196,6 +200,7 @@ const log = (...items) => {
           await sleep(380);
           await snap('face' + i + r.name);
         }
+        if (survey) await p.keyboard.press('2');
         await keys(yaw ? 'w' : across, 'f');
         let shot = false;
         const stop = Date.now() + 18000;
@@ -209,6 +214,7 @@ const log = (...items) => {
           await sleep(69);
         }
         await keys();
+        if (survey) await p.keyboard.press('1');
         if (yaw) {
           await p.mouse.wheel(-yaw, 0);
           await sleep(280);
@@ -292,8 +298,8 @@ const log = (...items) => {
     }
     log('CAMPAIGN COMPLETE');
     await click('Workshop');
-    await click('Power gloves');
-    await click('Slide wax');
+    await click('Swift swing');
+    await click('Slime glide');
     await click('Ore pack');
     await snap('shop');
     await click('Back');

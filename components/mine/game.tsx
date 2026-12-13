@@ -24,10 +24,12 @@ import {
   GemIcon,
   AlarmClockIcon,
   SkiIcon,
-  LockKeyIcon,
 } from '@hugeicons/core-free-icons';
 import {
   levels,
+  gear,
+  inShop,
+  counter,
   sites,
   objective,
   targetTile,
@@ -38,6 +40,8 @@ import {
   nearest,
   capacity,
   value,
+  premium,
+  quote,
   timeString,
   upgrades,
   cost,
@@ -51,7 +55,7 @@ import { Session, type Panel } from './session';
 import styles from './mine.module.css';
 
 function World({ s }: { s: Session }) {
-  const { scene } = useLoader(GLTFLoader, '/mine/crew.glb');
+  const { scene } = useLoader(GLTFLoader, '/mine/slime.glb');
   const group = useRef<T.Group>(null),
     world = useRef<ReturnType<typeof createScene> | null>(null);
   const g = s.g,
@@ -133,7 +137,23 @@ function HUD({ s }: { s: Session }) {
   const mine = touch ? 'Hold Mine' : k ? 'Hold RT' : 'Hold click or F';
   let prompt = '';
   if (g.phase === 'caught') return null;
-  if (!chase && tile && j < 0)
+  const shop = inShop(g),
+    trade = counter(g),
+    magic = g.tool > 1,
+    shortcut = touch ? 'Tap Shop' : k ? 'Y' : 'R';
+  if (shop)
+    prompt = trade
+      ? value(g)
+        ? (touch ? 'Tap Sell' : k ? 'X' : 'E') + '  /  Sell for ' + quote(g) + ' credits'
+        : (touch ? 'Tap Gear' : k ? 'X' : 'E') +
+          ' / Workshop   ·   ' +
+          (touch ? 'Return' : k ? 'Y' : 'R') +
+          ' / Mine'
+      : 'Walk up to the counter';
+  else if (g.hunter > 0)
+    prompt = g.ice > 0 ? 'Use the echo bell for bonus credits' : l.foe + ' · Use frost or echo!';
+  else if (!chase && magic && (tile || j >= 0)) prompt = 'Switch to pickaxe or drill';
+  else if (!chase && tile && j < 0)
     prompt =
       mine + ' / ' + (l.ores[tile.kind] || 'Shale') + '  ' + (tile.full - tile.hp) + ' / ' + tile.full;
   else if (!chase && j >= 0)
@@ -150,7 +170,7 @@ function HUD({ s }: { s: Session }) {
       ? room.exit
         ? 'Teal arrows lead to the bypass'
         : 'Follow your tunnel back'
-      : 'Move and ' + mine.toLowerCase() + ' to dig';
+      : 'Move forward while mining';
   else if (!chase && fork) prompt = fork.name + '  /  Follow the yellow arrows';
   else if (alarm) prompt = (touch ? 'Tap Alarm' : k ? 'X' : 'E') + '   /   Wake ' + l.foe + ' and run';
   else if (gap && Math.abs(g.x - centre(g.i, g.z)) < 4)
@@ -159,37 +179,41 @@ function HUD({ s }: { s: Session }) {
     prompt = 'Keep moving to roll under';
   else if (!chase && Math.abs(vault(g.i) - g.z) < 7 && g.nodes.at(-1)?.hp && !g.bag.includes(2))
     prompt = 'Rare signal   /   Check the ' + (side(g.i) === 1 ? 'right' : 'left') + ' wall';
-  else if (!chase && g.bag.length === 1 && g.time < 16)
-    prompt = touch
-      ? 'Ride, then jump on a ramp'
-      : k
-        ? 'Hold LB, then A on a ramp for a boost'
-        : 'Hold Shift, then jump on a ramp for a boost';
+  else if (!chase && g.bag.length > 0 && g.time < 22)
+    prompt = shortcut + '  /  Sell your haul at any time';
   else if (g.time < 7)
     prompt = touch
       ? 'Stick to move  /  Swipe to look'
       : k
         ? 'Left stick to move   /   Right stick to look'
-        : 'WASD to move   /   Drag to look   /   Shift to slide';
+        : 'WASD to move   /   Drag or L to look   /   Shift to glide';
   else if (g.alert > 0) prompt = 'Something heard you…';
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
   return (
     <div className={styles.hud}>
       <div className={styles.info}>
         <small>
-          0{g.i + 1} &nbsp; / &nbsp; {l.name}
+          {shop ? 'Ore exchange' : l.name} &nbsp; / &nbsp; {s.save.cash} cr
         </small>
         <strong>
           {chase
             ? 'Escape ' + timeString(g.clock)
-            : ready(g)
-              ? 'Find the alarm'
-              : `Ore ${Math.min(g.bag.length, l.need)}/${l.need} · Cores ${g.cores}/${coreQuota(g.i)}`}
+            : `Pack ${g.bag.length}/${capacity(g, s.save)} · ${quote(g)} cr`}
         </strong>
         <span>
-          Pack {g.bag.length}/{capacity(g, s.save)} &nbsp; · &nbsp; {value(g)} credits
+          {shop
+            ? 'Sales ' + s.save.sales
+            : ready(g)
+              ? 'Optional rush ready'
+              : 'Cores ' + g.cores + '/' + coreQuota(g.i)}
         </span>
       </div>
+      {!chase && !room && (
+        <div className={styles.order}>
+          <small>{g.bag.includes(g.order) ? 'Order filled' : 'Shop order'}</small>
+          {l.ores[g.order]} · +{premium(g)} cr
+        </div>
+      )}
       {room && !chase && (
         <div className={styles.survey}>
           <small>{room.name}</small>
@@ -243,6 +267,26 @@ function HUD({ s }: { s: Session }) {
           <div style={{ width: heat * 100 + '%' }} />
         </div>
       )}
+      <i className={styles.reticle} data-ready={j >= 0 || !!tile || trade} />
+      {!touch && (
+        <div className={styles.belt}>
+          {gear.map((item, i) => (
+            <span key={item} data-active={i === g.tool}>
+              {k ? '' : i + 1 + ' '}
+              {item}
+              {i === g.tool && magic && g.cool > 0 && !(g.ice && g.hunter && i === 3)
+                ? ' ' + g.cool.toFixed(1)
+                : ''}
+            </span>
+          ))}
+          <b>{k ? 'RB' : 'Q'} · Switch</b>
+          {!chase && (
+            <b>
+              {k ? 'Y' : 'R'} · {shop ? 'Mine' : 'Shop'}
+            </b>
+          )}
+        </div>
+      )}
       {touch && (
         <div className={styles.pad}>
           <div className={styles.stick} data-control="stick" role="group" aria-label="Movement stick">
@@ -254,21 +298,38 @@ function HUD({ s }: { s: Session }) {
           </div>
           <button data-control="ride" aria-pressed={s.touch.slide}>
             <Icon icon={SkiIcon} />
-            Ride
+            Glide
           </button>
           <button data-control="jump">
             <Icon icon={ArrowUpDoubleIcon} size={24} />
             Jump
           </button>
-          {!chase && (
-            <button data-control={alarm ? 'alarm' : 'mine'} data-ready={alarm || j >= 0 || !!tile}>
+          {!chase && <button data-control="market">{shop ? 'Return' : 'Shop'}</button>}
+          <button data-control="tool">
+            {gear[g.tool]}
+            <small>Switch</small>
+          </button>
+          {(!chase || magic) && (
+            <button
+              data-control={alarm || trade ? 'alarm' : 'mine'}
+              data-ready={trade || alarm || j >= 0 || !!tile}
+            >
               <Icon icon={alarm ? AlarmClockIcon : GemIcon} />
-              {alarm ? 'Alarm' : 'Mine'}
+              {trade ? (value(g) ? 'Sell' : 'Gear') : alarm ? 'Alarm' : magic ? 'Cast' : 'Mine'}
             </button>
           )}
         </div>
       )}
       <div className={styles.prompt}>
+        {shop && g.bag.length > 0 && (
+          <strong>
+            {l.ores
+              .map((name, i) => [name, g.bag.filter((n) => n === i).length])
+              .filter(([, n]) => n)
+              .map(([name, n]) => name + ' × ' + n)
+              .join(' · ')}
+          </strong>
+        )}
         {g.ttl > 0 && <strong>{g.msg}</strong>}
         {prompt && <span>{prompt}</span>}
       </div>
@@ -356,25 +417,25 @@ function Overlay({ s }: { s: Session }) {
     <div className={styles.scrim}>
       <section className={styles.panel} data-mine-panel aria-label={labels[p]}>
         <small>Untitled Mine Game &nbsp; / &nbsp; {save.cash} credits</small>
-        <h2>{p === 'clear' && g.i === 2 ? 'All depths clear' : labels[p]}</h2>
+        <h2>{labels[p]}</h2>
         {p === 'lift' && (
           <>
             {levels.map((l, i) => (
-              <button key={l.name} disabled={i > save.unlocked} onClick={() => s.launch(i)}>
+              <button key={l.name} onClick={() => s.launch(i)}>
                 <b style={{ color: l.tint }}>0{i + 1}</b>
                 <span>
                   {l.name}
                   <small>
-                    {l.need} ore · {coreQuota(i)} cores · {l.foe}
+                    {l.ores.join(' · ')}
                     {save.best[i] ? ' · Best ' + timeString(save.best[i] / 1000) : ''}
                   </small>
                 </span>
-                <Icon icon={i > save.unlocked ? LockKeyIcon : ArrowRight01Icon} />
+                <Icon icon={ArrowRight01Icon} />
               </button>
             ))}
             <p>
-              Follow the yellow signs into side tunnels. Dig through rock to reach the glowing cores.
-              Collect ore, ring the alarm and race back to the lift.
+              You’re the slime. Explore at your own pace, drill into the side tunnels and sell your haul
+              at the shop. Each sale grows fresh seams.
             </p>
             <p>
               Contains jump scares.{' '}
@@ -402,7 +463,10 @@ function Overlay({ s }: { s: Session }) {
                 <b>{save.mods[i] === 3 ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
               </button>
             ))}
-            <p>Spend the credits you bring back to the lift.</p>
+            <p>
+              Sell the requested mineral at the exchange for one bonus per haul. Orders change after
+              every sale.
+            </p>
           </>
         )}
         {p === 'book' && (
@@ -469,11 +533,13 @@ function Overlay({ s }: { s: Session }) {
           <>
             {[
               ['Move', 'WASD', 'Left stick'],
-              ['Look', 'Drag or arrows', 'Right stick'],
-              ['Ride', 'Hold Shift', 'LB / B'],
+              ['Look', 'Drag / arrows / L', 'Right stick'],
+              ['Glide', 'Hold Shift', 'LB / B'],
               ['Jump / rebound', 'Space', 'A'],
-              ['Mine', 'Hold click or F', 'RT'],
-              ['Alarm', 'E', 'X'],
+              ['Mine / cast', 'Hold click or F', 'RT'],
+              ['Switch tool', '1–4 or Q', 'RB'],
+              ['Shop / mine', 'R', 'Y'],
+              ['Sell / alarm', 'E', 'X'],
               ['Pause', 'Esc', 'Start'],
             ].map((r) => (
               <div className={styles.row} key={r[0]}>
@@ -483,9 +549,9 @@ function Overlay({ s }: { s: Session }) {
               </div>
             ))}
             <p>
-              Touch the stick to move and swipe the cave to look. Tap Ride to toggle the board, hold Mine
-              to drill through walls and crystals, then tap Alarm to start the chase. Run or ride
-              straight at a low beam to roll under it.
+              Swipe to look. Tap Glide to slide and Switch to cycle tools. Use the pickaxe on crystals
+              and the drill on walls. Freeze a monster, then ring the echo bell for extra credits. Tap
+              Shop and Sell to bank your haul.
             </p>
           </>
         )}
@@ -527,7 +593,16 @@ function Overlay({ s }: { s: Session }) {
                 </div>
               </>
             )}
-            {btn('Abandon haul', () => s.open('title'))}
+            {g.phase === 'dig' && (
+              <>
+                <p>
+                  Optional rush · Collect {levels[g.i].need} ore and {coreQuota(g.i)} cores, then ring
+                  the alarm and race back to the lift.
+                </p>
+                {btn('Workshop', () => s.open('gear'))}
+              </>
+            )}
+            {btn(value(g) ? 'Abandon haul' : 'Choose depth', () => s.open('lift'))}
           </>
         )}
         {p === 'caught' && (

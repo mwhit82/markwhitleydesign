@@ -5,6 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { moduleUrl } from './rally-test-loader.mjs';
 const {
   start,
+  quote,
+  premium,
+  market,
+  sell,
   levels,
   readSave,
   dt,
@@ -138,9 +142,9 @@ for (const [i, l] of levels.entries())
     );
   });
 test('all original GLB pieces include vertex pigments', async () => {
-  const b = await readFile('public/mine/crew.glb'),
+  const b = await readFile('public/mine/slime.glb'),
     j = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
-  for (const name of ['Buddy', 'Head', 'Knocker', 'Skitter', 'Maw', 'Gem', 'Basalt0'])
+  for (const name of ['Slime', 'Pick', 'Paw', 'Knocker', 'Skitter', 'Maw', 'Gem', 'Basalt0'])
     assert(j.meshes.some((m) => m.name === name && 'COLOR_0' in m.primitives[0].attributes));
 });
 test('timed slide jumps trigger a launch boost, unlike a missed jump', () => {
@@ -236,4 +240,98 @@ test('pinning a later gallery overrides the nearest ore until the core is picked
   advance(g, s, 420, { right: 1, mine: true });
   assert.equal(g.waypoint, '');
   assert.equal(g.cores, 1);
+});
+test('the shop refreshes all caves, saves the sale once and renews seams indefinitely', () => {
+  const s = readSave(null);
+  for (const i of [0, 1, 2]) {
+    const g = start(i);
+    const old = g.tiles.map((n) => n.kind);
+    for (let j = 0; j < 12; j++) {
+      const n = g.nodes[0];
+      place(g, n);
+      advance(g, s, 240, { mine: true });
+      const price = quote(g),
+        cash = s.cash;
+      assert(price > 0);
+      assert(!sell(g, s));
+      market(g);
+      assert(sell(g, s));
+      assert(!sell(g, s));
+      assert.equal(s.cash, cash + price);
+      assert.equal(value(g), 0);
+      assert(g.tiles.every((n) => n.hp === n.full && Number.isFinite(n.x)));
+      assert(g.nodes.every((n) => n.hp === n.full));
+      if (!j)
+        assert.notDeepEqual(
+          g.tiles.map((n) => n.kind),
+          old,
+        );
+      market(g);
+      assert.equal(g.z, 0);
+      assert.equal(g.phase, 'dig');
+    }
+  }
+  assert.equal(readSave(JSON.stringify(s)).sales, 36);
+  assert.equal(s.book.length, 6);
+});
+test('a visible monster can be frozen and banished for a single bonus', () => {
+  const g = start(0),
+    s = readSave(null);
+  g.bag = [0];
+  place(g, g.nodes[1]);
+  g.yaw = Math.PI / 2;
+  advance(g, s, 174, { mine: true });
+  assert(g.hunter > 0);
+  assert(!solid(g, g.hunterX, g.hunterZ, floor(0, g.hunterZ), true));
+  const x = g.hunterX;
+  g.tool = 2;
+  advance(g, s, 60, { mine: true });
+  assert.equal(g.hunterX, x);
+  assert(g.ice > 0);
+  g.tool = 3;
+  advance(g, s, 1, { mine: true });
+  assert.equal(g.bonus, 30);
+  assert.equal(g.hunter, 0);
+  advance(g, s, 300, { mine: true });
+  assert.equal(g.bonus, 30);
+});
+test('the drill clears a wall faster than the pick, even when aiming from a standstill', () => {
+  const s = readSave(null);
+  for (const tool of [0, 1]) {
+    const g = start(0),
+      t = g.tiles[1];
+    place(g, { x: t.x - 2.25, z: t.z });
+    g.tool = tool;
+    g.yaw = Math.PI / 2;
+    advance(g, s, 34, { mine: true });
+    assert.equal(t.hp === 0, tool === 1);
+  }
+});
+test('one shop order bonus per sale, then a new request that survives re-entry', () => {
+  const s = readSave(null),
+    g = start(1);
+  g.bag = [g.order, g.order];
+  const base = value(g),
+    bonus = premium(g),
+    first = g.order;
+  assert.equal(quote(g), base + bonus);
+  market(g);
+  assert(sell(g, s));
+  assert.equal(s.cash, base + bonus);
+  assert.notEqual(g.order, first);
+  assert.equal(g.order, start(1, readSave(JSON.stringify(s)).sales).order);
+  assert.equal(quote(g), 0);
+});
+test('drilling into the outside edges of every gallery clears the entrance jamb', () => {
+  for (const i of [0, 1, 2])
+    for (const dir of [-1, 1])
+      for (const room of start(i).rooms) {
+        const g = start(i),
+          s = readSave(null);
+        place(g, { x: room.origin + room.dir * 7, z: room.z + dir * 4.25 });
+        g.yaw = (room.dir * Math.PI) / 2;
+        g.tool = 1;
+        advance(g, s, 590, { mine: true, forward: 1 });
+        assert((g.x - room.origin) * room.dir > 18, room.name + ' ' + dir);
+      }
 });

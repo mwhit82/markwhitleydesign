@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { companion } from './companion';
-import { dist, floor, levels, type Run, type Save } from '@/lib/mine/simulation';
+import { streams } from './water';
+import { dist, floor, inShop, levels, type Run, type Save } from '@/lib/mine/simulation';
 import { cave, dispose, random, type Models } from './world';
 
 export function createScene(game: Run, models: Models, menu: boolean) {
@@ -8,33 +8,19 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     level = levels[game.i],
     rand = random(59);
   const skin = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
-  function mesh(geo: T.BufferGeometry, m: T.Material, parent: T.Object3D, x = 0, y = 0, z = 0) {
+  function mesh<M extends T.Material>(
+    geo: T.BufferGeometry,
+    m: M,
+    parent: T.Object3D,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
     const o = new T.Mesh(geo, m);
     o.position.set(x, y, z);
     parent.add(o);
     return o;
   }
-  // Micro-strands follow the local up axis of the fur, including swinging limbs.
-  skin.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec3 coatPos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\n coatPos=position;',
-      );
-    shader.fragmentShader =
-      'varying vec3 coatPos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
-      #include <color_fragment>
-      if(diffuseColor.b > diffuseColor.r && diffuseColor.r < .17){
-        vec3 cells=floor((coatPos+sin(coatPos.y*13.)*.008)*vec3(190.,24.,190.));
-        float grain=fract(sin(dot(cells,vec3(43.2,7.19,13.61)))*2354.17);
-        diffuseColor.rgb*=.68+.64*grain;
-      }`,
-      );
-  };
   function piece(key: string, parent: T.Object3D, x = 0, y = 0, z = 0) {
     const o = mesh(models[key], skin, parent, x, y, z);
     o.castShadow = true;
@@ -55,68 +41,110 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     o.scale.setScalar(r);
     return o;
   }
-  const actor = new T.Group(),
-    body = new T.Group();
-  const pivot = new T.Group();
-  actor.add(pivot);
-  pivot.add(body);
-  root.add(actor);
-  const torso = piece('Torso', body),
-    head = piece('Head', torso, 0, 1.845, 0.31);
-  const torch = glowAt(head, '#fff4ac', 1.1, 0, 0.461, 0.79);
-  const arms = [piece('ArmL', body, -0.64, 1.46, 0), piece('ArmR', body, 0.64, 1.46, 0)];
-  const legs = [piece('LegL', body, -0.345, 0.65, 0), piece('LegR', body, 0.345, 0.65, 0)];
-  const buddy = piece('Buddy', menu ? actor : root);
-  const follow = menu ? null : companion(buddy, body, root, glow);
-  const board = piece('Buddy', actor);
-  // Bend the tail up so the face looks back at the player on the board.
-  board.geometry = board.geometry.clone();
-  const vertices = board.geometry.getAttribute('position');
-  for (let i = 0; i < vertices.count; i++) {
-    const z = vertices.getZ(i);
-    vertices.setY(i, vertices.getY(i) + Math.max(0, z - 0.07) ** 2 * 7);
-  }
-  board.geometry.computeVertexNormals();
-  buddy.material = new T.MeshStandardMaterial({
+  const gum = new T.MeshPhysicalMaterial({
     vertexColors: true,
-    roughness: 0.51,
-    emissive: '#554300',
-    emissiveIntensity: 0.5,
+    roughness: 0.28,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.17,
   });
-  board.material = buddy.material;
-  const cutter = new T.Group();
-  arms[0].add(cutter);
-  cutter.position.set(-0.21, -1.23, 0.43);
-  cutter.rotation.x = Math.PI;
-  const alloy = new T.MeshStandardMaterial({ color: '#514b59', metalness: 0.47 });
-  const brass = new T.MeshStandardMaterial({ color: '#ffa515', metalness: 0.28 });
-  const bevel = new T.CylinderGeometry(0.32, 0.32, 0.42, 10);
-  mesh(bevel, brass, cutter);
-  const auger = mesh(new T.ConeGeometry(0.28, 0.68, 8), alloy, cutter, 0, 0.52);
-  for (let j = 0; j < 4; j++) {
-    const ring = mesh(bevel, j === 0 ? alloy : brass, auger, 0, -0.38 + j * 0.15);
-    ring.scale.set(1 - j * 0.22, 0.16, 1 - j * 0.22);
-    ring.rotation.z = 0.17;
+  const slime = mesh(models.Slime, gum, root);
+  slime.castShadow = true;
+  // Slime portrait and pick on the title screen. In the mine the only visible body parts
+  // are the slime's own hands. The shopkeeper has a separate, plum-coloured skin.
+  const portraitPick = mesh(models.Pick, skin, root);
+  portraitPick.visible = menu;
+  if (!menu) {
+    const plum = models.Slime.clone(),
+      c = plum.getAttribute('color');
+    for (let j = 0; j < c.count; j++)
+      if (c.getX(j) > 0.4 && c.getZ(j) < 0.2) c.setXYZ(j, c.getX(j) * 0.51, 0.079, c.getY(j) * 1.38);
+    slime.geometry = plum;
+    slime.rotation.y = Math.PI;
   }
+  const coins = new T.Group();
+  root.add(coins);
+  const gold = new T.MeshStandardMaterial({ color: '#ffbc11', emissive: '#bc6404', metalness: 0.35 });
+  const coin = new T.CylinderGeometry(0.091, 0.091, 0.03, 12);
+  if (!menu) for (let j = 0; j < 10; j++) mesh(coin, gold, coins);
+  const foreground = new T.Group();
+  root.add(foreground);
+  foreground.visible = !menu;
+  const jelly = gum.clone(),
+    metal = skin.clone();
+  const hands = [-0.5, 0.5].map(() => mesh(models.Paw, jelly, foreground));
+  const tool = new T.Group();
+  foreground.add(tool);
+  const items = [mesh(models.Pick, metal, tool), new T.Group(), new T.Group(), new T.Group()];
+  tool.add(...items.slice(1));
+  const copper = new T.MeshStandardMaterial({ color: '#ed8628', metalness: 0.48, roughness: 0.26 });
+  const steel = new T.MeshStandardMaterial({ color: '#434260', metalness: 0.35, roughness: 0.36 });
+  const ice = new T.MeshStandardMaterial({
+    color: '#66dfff',
+    emissive: '#047fad',
+    roughness: 0.2,
+    flatShading: true,
+  });
+  const mint = new T.MeshBasicMaterial({ color: '#9ffff2' });
+  for (const m of [jelly, metal, copper, steel, ice, mint]) {
+    // Reserve a shallow range of the depth buffer for the hands at a rock face.
+    m.onBeforeCompile = (shader) => {
+      // The lamp sits behind the tool. Exclude its near-field glare but
+      // keep the hands lit by the cave, including the coloured rim lights.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_begin>',
+        T.ShaderChunk.lights_fragment_begin.replace(
+          'getSpotLightInfo( spotLight, geometryPosition, directLight );',
+          'directLight.color=vec3(0.); directLight.visible=false; directLight.direction=vec3(0.,1.,0.);',
+        ),
+      );
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\n gl_Position.z=.09*gl_Position.z-.9*gl_Position.w;',
+      );
+    };
+  }
+  for (const group of items.slice(1)) {
+    mesh(new T.CylinderGeometry(0.045, 0.04, 0.79, 12), steel, group, 0, 0.1);
+    for (const y of [-0.27, 0.18, 0.36])
+      mesh(new T.CylinderGeometry(0.056, 0.056, 0.037, 14), copper, group, 0, y);
+  }
+  const rotor = new T.Group();
+  items[1].add(rotor);
+  mesh(new T.CylinderGeometry(0.12, 0.1, 0.26, 12), copper, rotor, 0, 0.28);
+  mesh(new T.ConeGeometry(0.105, 0.31, 9), steel, rotor, 0, 0.57);
+  for (let j = 0; j < 6; j++)
+    mesh(
+      new T.TorusGeometry(0.11 - j * 0.016, 0.013, 6, 14),
+      j === 0 ? mint : copper,
+      rotor,
+      0,
+      0.4 + j * 0.046,
+    ).rotation.x = 1.32;
+  mesh(new T.OctahedronGeometry(0.136), ice, items[2], 0, 0.56).scale.y = 1.45;
+  for (const k of [-1, 1])
+    mesh(new T.TorusGeometry(0.171, 0.01, 6, 24), mint, items[2], 0, 0.56).rotation.x = k * 0.8;
+  const bell = mesh(new T.CylinderGeometry(0.095, 0.19, 0.24, 18), copper, items[3], 0, 0.47);
+  mesh(new T.SphereGeometry(0.109, 16, 12), copper, bell, 0, 0.1);
+  mesh(new T.SphereGeometry(0.05), mint, bell, 0, -0.156);
+  mesh(new T.TorusGeometry(0.19, 0.019, 8, 24), mint, bell, 0, -0.115).rotation.x = 1.57;
+  const wave = mesh(
+    new T.TorusGeometry(1, 0.036, 7, 56),
+    new T.MeshBasicMaterial({ transparent: true, color: '#87fbff', depthWrite: false }),
+    foreground,
+  );
+  const water = menu ? null : streams(root, game, glow);
   const debris = ['#bf9c83', ...level.colors].map(
     (color) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }),
   );
-  const wake = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.065),
-    new T.MeshBasicMaterial({ color: '#ffdc83' }),
-    24,
-  );
-  wake.frustumCulled = false;
-  const fleck = new T.Object3D();
-  actor.add(wake);
+  const actor = new T.Group();
   const shadow = mesh(
-    new T.PlaneGeometry(4, 3),
+    new T.PlaneGeometry(6, 3),
     new T.MeshBasicMaterial({
       map: glow,
       color: 0x000000,
       transparent: true,
       depthWrite: false,
-      opacity: 0.95,
+      opacity: 0.93,
     }),
     root,
   );
@@ -176,189 +204,127 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   let time = 0,
     scare = 0,
     slide = 0,
-    bank = 0,
     lastHit = 0,
     walk = 0,
-    first = true,
-    phase = game.phase;
-  const cameraGoal = new T.Vector3(),
-    look = new T.Vector3();
+    selected = -1,
+    swap = 0;
+  const look = new T.Vector3();
   function animate(camera: T.PerspectiveCamera, d: number, s: Save, low: boolean) {
     const g = game,
       reduced = s.reduced;
     time += menu && reduced ? 0 : d;
     const t = menu ? time : g.time;
-    const move = g.chipped >= 0 && g.hit > 0 ? 0.04 : Math.min(1, Math.hypot(g.vx, g.vz) / 6),
-      y = menu ? 0.04 : g.y;
-    walk += move * d * 12;
-    const swing = Math.sin(walk) * move;
-    const tuck = T.MathUtils.smoothstep(Math.min(g.roll, 1 - g.roll), 0, 0.26);
-    const ride = g.slide && g.hit <= 0 && !menu;
-    slide = T.MathUtils.damp(slide, ride ? 1 : 0, 16, d);
-    const turn = Math.atan2(
-      Math.sin(g.face + actor.rotation.y - Math.PI),
-      Math.cos(g.face + actor.rotation.y - Math.PI),
-    );
-    bank = T.MathUtils.damp(bank, T.MathUtils.clamp(turn, -0.45, 0.45), 9, d);
+    const y = g.y,
+      move = Math.min(1, Math.hypot(g.vx, g.vz) / 7);
+    const hit = g.hit / g.swingPeriod;
     survey(t);
-    const hit = g.hit / (0.39 - 0.06 * s.mods[0]);
-    const drilling = g.chipped >= 0 && hit > 0;
-    cutter.visible = drilling;
-    auger.rotation.y = reduced ? 0 : t * 32;
-    const punch = Math.sin(hit * Math.PI);
-    actor.position.set(menu ? 1.54 : g.x, y, menu ? -4.9 : -g.z);
-    const heading = menu ? -0.49 : Math.PI - g.face;
-    const delta = heading - actor.rotation.y;
-    actor.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (first ? 1 : Math.min(d * 19, 1));
-    const mix = T.MathUtils.lerp;
-    const surf = slide * (1 - tuck),
-      stride = (1 - slide) * (1 - tuck);
-    const lean = surf * bank;
-    const sway = Math.sin(t * 4.4) * 0.043 * surf * move;
-    const slope = -(floor(g.i, g.z + 0.5) - floor(g.i, g.z - 0.5)) * Math.cos(g.face);
-    // Rotate around the shoulders and hips as one tucked mass. The board
-    // stays tangent to the ground and the chase camera stays level.
-    pivot.position.y = mix(1.06, 0.72, tuck) + 0.42 * surf;
-    pivot.rotation.x =
-      (reduced ? 0 : Math.PI * 2 * T.MathUtils.smoothstep(g.roll, 0.08, 0.92)) + slope * surf;
-    pivot.rotation.z = lean * 0.6 + sway;
-    pivot.scale.setScalar(1 - 0.29 * tuck);
-    body.position.y = -1.06 + stride * (0.018 * Math.sin(t * 3) + Math.abs(swing) * 0.103);
-    torso.position.set(0, -0.24 * surf - 0.18 * tuck, -0.3 * surf - 0.64 * tuck);
-    torso.rotation.x = 0.054 * move * stride + 0.14 * punch + 0.31 * surf + 0.77 * tuck;
-    torso.rotation.y = 0.44 * surf;
-    head.position.y = 1.845 - 0.42 * tuck;
-    head.rotation.y = menu ? 0.18 + 0.12 * Math.sin(t) : 0.07 * swing * stride - 0.42 * surf;
-    head.rotation.x = 0.03 * Math.sin(t * 2) + 0.12 * punch - 0.29 * surf + 0.57 * tuck;
-    torch.material.opacity = (menu ? 0.68 : 0.32) * (1 - tuck);
-    for (let j = 0; j < 2; j++) {
-      const sign = j ? 1 : -1;
-      const arm = arms[j],
-        leg = legs[j];
-      const run = menu
-        ? j
-          ? -0.39
-          : -0.08
-        : -0.04 +
-          sign * swing * 0.67 -
-          (drilling ? (j ? 0.56 : 1.34 + 0.28 * punch) : j ? 1.66 * punch : 0) -
-          (!g.ground ? 0.63 : 0);
-      arm.position.set(
-        sign * (0.64 - 0.19 * tuck),
-        1.46 - 0.25 * surf - 0.09 * tuck,
-        sign * -0.25 * surf + 0.06 * tuck,
-      );
-      arm.rotation.set(
-        run * stride + (-0.31 + sign * 0.39) * surf - 0.54 * tuck,
-        0,
-        sign * (0.08 + 0.04 * Math.sin(t * 2)) * stride + sign * 0.49 * surf - lean - sign * 0.54 * tuck,
-      );
-      leg.position.set(
-        sign * (0.345 + 0.055 * surf),
-        0.65 - 0.075 * surf + 0.08 * tuck,
-        -sign * 0.32 * surf - 0.21 * tuck,
-      );
-      leg.rotation.x =
-        (-sign * swing * 0.79 + (!g.ground ? 0.61 : 0)) * stride - 0.46 * surf - 1.48 * tuck;
-      leg.rotation.z = sign * 0.17 * surf;
-    }
-    const transfer = T.MathUtils.smoothstep(slide, 0.08, 0.82) * (1 - tuck);
-    buddy.visible = transfer < 0.999;
-    board.visible = transfer > 0.001 && !menu;
+    water?.(reduced ? t * 0.4 : t, low);
+    const aspect = camera.aspect,
+      narrow = aspect < 0.86;
+    const shop = inShop(g);
+    slime.visible = menu || g.z < 4;
+    shadow.visible = slime.visible;
+    const bounceY = reduced ? 0 : Math.sin(t * 2.8);
     if (menu) {
-      const narrow = camera.aspect < 0.75;
-      buddy.position.set(narrow ? -0.58 : -1.09, narrow ? 0.43 : 0.51, narrow ? 0.85 : 1.09);
-      buddy.rotation.y = 0.42;
-      buddy.scale.set(1.96, 1.55 + 0.092 * Math.sin(t * 3), 1.56).multiplyScalar(narrow ? 0.72 : 1);
+      const center = narrow ? 0.1 : aspect < 1.4 ? 0.71 : aspect < 1.85 ? 1.04 : 1.36;
+      actor.position.set(center, 0, -4.7);
+      slime.scale.set(1.7 - bounceY * 0.04, 1.75 + bounceY * 0.08, 1.56);
+      slime.position.set(center, 1.03 + bounceY * 0.05, -4.7);
+      slime.rotation.set(0.03, -0.24 + Math.sin(t * 0.7) * 0.08, 0.025 * bounceY);
+      portraitPick.position.set(center + 1.48, 0.92, -4.15);
+      portraitPick.rotation.set(0.07, -0.38, 0.24 + 0.066 * bounceY);
+      portraitPick.scale.setScalar(2.34);
+      camera.position.set(0.2 * Math.sin(t * 0.31), 1.7, narrow ? 2.45 : 0.35);
+      camera.fov = narrow ? 52 : 44;
+      camera.lookAt(narrow ? 0.18 : aspect < 1.4 ? 0.2 : 0, narrow ? 0.33 : 1.36, -4.65);
     } else {
-      follow?.(g, d, reduced, transfer, tuck);
-      board.rotation.set(slope - 0.08 - (g.ground ? 0 : 0.02 * g.vy), Math.PI, lean * 0.4);
-      board.position.set(0, 0.29 - 0.08 * tuck, -0.12);
-      board.scale
-        .set(2.44 + 0.12 * move, 0.74 - 0.25 * tuck, 4.12 + 0.17 * move)
-        .multiplyScalar(transfer);
-    }
-    wake.visible = surf > 0.5 && g.ground && move > 0.45 && !reduced;
-    if (wake.visible) {
-      for (let j = 0; j < wake.count; j++) {
-        const u = (t * 2.6 + j * 0.618) % 1;
-        fleck.position.set(
-          (j % 2 ? 1 : -1) * (0.74 + u * (0.35 + (j % 5) * 0.08)),
-          0.18 + u * (1 - u) * (j % 4) * 0.58 + u * slope * 2,
-          -0.6 - u * 2.4,
-        );
-        fleck.scale.setScalar((1 - u) * (g.boost ? 1.65 : 0.83));
-        fleck.updateMatrix();
-        wake.setMatrixAt(j, fleck.matrix);
+      actor.position.set(g.x, y, -g.z);
+      coins.visible = shop && g.receipt > 0 && !reduced;
+      if (coins.visible)
+        coins.children.forEach((c, j) => {
+          const f = Math.max(0, 1.4 - g.receipt - j * 0.044);
+          c.visible = f < 0.94;
+          c.position.set(
+            (j - 4.5) * 0.55 * f,
+            1.28 + 4 * f * (1 - f) * (0.68 + 0.24 * Math.sin(j * 6.7)),
+            10.34 - f * 0.57,
+          );
+          c.rotation.set(f * 11, j + f * 7, 0.32);
+        });
+      const hop = reduced ? 0 : 0.34 * Math.max(0, Math.sin((1.4 - g.receipt) * 5.6)) * g.receipt;
+      slime.position.set(0, 1.59 + bounceY * 0.032 + hop, 10.85);
+      slime.scale.set(0.86, 0.77 + 0.043 * bounceY, 0.84);
+      slide = T.MathUtils.damp(slide, g.slide ? 1 : 0, 12, d);
+      walk += move * d * 10;
+      const tuck = Math.sin(g.roll * Math.PI);
+      const sway = reduced ? 0 : move * (1 - slide) * Number(g.ground);
+      const eye = 1.36 - 0.41 * slide - (0.51 - 0.31 * slide) * tuck + 0.017 * Math.sin(walk) * sway;
+      camera.position.set(g.x, y + eye, -g.z);
+      camera.rotation.set(-g.pitch, -g.yaw, 0, 'YXZ');
+      camera.fov = (narrow ? 82 : 74) + (reduced ? 0 : slide * 4);
+      foreground.position.copy(camera.position);
+      foreground.quaternion.copy(camera.quaternion);
+      const span = Math.min(1, aspect * 0.92);
+      foreground.scale.setScalar(Math.max(0.48, span));
+      if (selected !== g.tool) {
+        selected = g.tool;
+        swap = 1;
       }
-      wake.instanceMatrix.needsUpdate = true;
+      swap = Math.max(0, swap - d * 4.5);
+      const swing = Math.sin(Math.PI * Math.min(1, g.swing / Math.max(0.36, g.swingPeriod)));
+      const cast = Math.sin(Math.PI * g.cast * 2);
+      const push = g.tool === 0 ? swing : g.tool === 1 ? swing * 0.2 : cast * 0.38;
+      const dip = (reduced ? 0 : swap * 0.18) + tuck * 0.15;
+      const x = (narrow ? 0.207 : 0.49) + 0.022 * sway * Math.sin(walk * 0.5);
+      const dy = (narrow ? -0.345 : -0.277) + 0.02 * sway * Math.cos(walk) - dip;
+      hands[0].position.set(-x, dy - 0.052 - 0.04 * sway * Math.cos(walk), -0.59);
+      hands[1].position.set(x - 0.31 * push, dy + 0.15 * push, -0.61 - 0.14 * push);
+      for (const hand of hands)
+        hand.scale
+          .set(1 + 0.22 * slide, 1 - 0.22 * slide + 0.04 * bounceY, 1.1 + 0.2 * slide)
+          .multiplyScalar(narrow ? 0.72 : 1);
+      tool.position.copy(hands[1].position);
+      tool.rotation.set(-0.4 - push * 1.05 - 0.24 * slide, -0.39, 0.18 + push * 0.27);
+      tool.scale.setScalar(narrow ? 0.61 : 0.89);
+      rotor.rotation.y = t * (g.hit > 0 ? 36 : 1);
+      items[2].rotation.y = t * 0.95;
+      items.forEach((item, j) => (item.visible = j === selected));
+      wave.visible = g.cast > 0 && !reduced;
+      wave.position.set(0, 0, -0.83);
+      wave.scale.setScalar(0.02 + (1 - g.cast * 2) * 1.3);
+      wave.material.opacity = g.cast * 1.45;
+      wave.material.color.set(g.tool === 2 ? '#62eaff' : '#ffcc3c');
     }
-    shadow.position.copy(actor.position);
-    shadow.position.y = menu ? 0.045 : floor(g.i, g.z) + 0.08;
-    shadow.rotation.x = -Math.PI / 2 + (menu ? 0 : floor(g.i, g.z + 0.5) - floor(g.i, g.z - 0.5));
-    shadow.visible = g.y > floor(g.i, g.z) - 0.3;
-    const forwardX = Math.sin(g.yaw),
-      forwardZ = Math.cos(g.yaw);
-    if (menu) {
-      cameraGoal.set(0.17 * Math.sin(t * 0.29), 1.39 + 0.072 * Math.sin(t * 0.57), -0.11);
-      look.set(0.23, 1.29, -5);
-      camera.fov = 39;
-      if (camera.aspect < 1.49) {
-        cameraGoal.x += 0.6;
-        look.x += 0.47;
-      }
-      if (camera.aspect < 1.15) {
-        cameraGoal.set(1.14, 1.65, 1.85);
-        look.set(1.14, 0.4, -5);
-        camera.fov = 46;
-      }
-    } else {
-      const height = 2.18 - slide * 0.43;
-      const length = camera.aspect < 0.8 ? 7.5 : 5.86;
-      cameraGoal.set(
-        g.x - forwardX * length,
-        y + height + length * Math.sin(g.pitch),
-        -g.z + forwardZ * length,
-      );
-      look.set(
-        g.x + forwardX * 2.65,
-        y + height - 0.48 - Math.sin(g.pitch) * 2.65,
-        -g.z - forwardZ * 2.65,
-      );
-      camera.fov = T.MathUtils.lerp(
-        camera.fov,
-        (camera.aspect < 0.8 ? 72 : 61) + (reduced ? 0 : slide * 6),
-        first || phase !== g.phase ? 1 : Math.min(1, 7 * d),
-      );
-    }
-    camera.position.lerp(cameraGoal, first || phase !== g.phase || menu ? 1 : 1 - Math.exp(-d * 21));
-    cut.value = menu ? 0 : Math.max(0, actor.position.distanceTo(camera.position) - 0.71);
-    for (const [z, group] of obstacles) {
-      const between = (z - g.z) * (z + camera.position.z) <= 0;
-      group.visible = !between && Math.abs(z - g.z) > 0.9 && Math.abs(z + camera.position.z) > 1;
-    }
-    camera.lookAt(look);
+    shadow.position.copy(slime.position);
+    shadow.position.y = menu ? 0.035 : 1.197;
     camera.updateProjectionMatrix();
-    first = false;
-    phase = g.phase;
+    cut.value = menu ? 0 : 0.36;
+    for (const [z, group] of obstacles) group.visible = Math.abs(z - g.z) > 0.49;
     key.castShadow = !low;
-    key.position.copy(actor.position).add(new T.Vector3(menu ? -3 : 4, 7, menu ? 5 : 2));
+    key.position.copy(actor.position).add(new T.Vector3(-3, 7, menu ? 5 : 2));
     key.target.position.copy(actor.position);
-    rim.position.copy(actor.position).add(new T.Vector3(2, 3, -2));
+    rim.position.copy(actor.position).add(new T.Vector3(2, 3, shop ? 2 : -2));
     bounce.position.copy(actor.position).add(new T.Vector3(-3, 2, 1));
-    spot.position.copy(actor.position);
-    spot.position.y += 2;
-    spot.target.position.copy(spot.position);
-    spot.target.position.x += forwardX * 7;
-    spot.target.position.z -= forwardZ * 7;
-    spot.target.position.y -= 1.1;
+    // Set the virtual lamp back to avoid bleaching rock at arm's length.
+    spot.position
+      .copy(camera.position)
+      .addScaledVector(camera.getWorldDirection(look), menu ? 0 : -1.15);
+    spot.target.position.copy(camera.position).addScaledVector(camera.getWorldDirection(look), 7);
+    spot.intensity = menu ? 39 : shop ? 76 : 107;
     motes.position.set(actor.position.x, y + Math.sin(t * 0.51), actor.position.z);
     motes.rotation.y = t * 0.022;
     for (const { group, beacon, marker, shards, mat, n } of nodes) {
       group.visible = n.hp > 0 && dist(n, g) < 48;
       if (!group.visible) continue;
+      const hue = level.colors[n.kind];
+      mat.color.set(hue);
+      mat.emissive.set(hue);
+      const near = dist(g, n) < 2.9;
+      marker.material.color.set(near ? 'white' : hue);
+      marker.position.y = (near ? 1.7 : 2.2) + 0.1 * Math.sin(t * 3);
+      beacon.material.color.set(hue);
       beacon.material.opacity = 0.37 + 0.14 * Math.sin(t * 3 + n.z);
-      marker.position.y = 2.2 + 0.1 * Math.sin(t * 3);
+
       marker.rotation.y = t;
       const damage = n.full - n.hp;
       for (let j = 0; j < shards.length; j++) {
@@ -399,9 +365,10 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         }
       }
     }
-    const caught = g.phase === 'caught',
-      warning = g.phase === 'dig' && g.alert > 0;
+    const caught = g.phase === 'caught' || g.rampage > 0,
+      warning = g.phase === 'dig' && g.hunter > 0;
     monster.visible = !menu && (caught || warning || g.phase === 'chase');
+    if (!caught) scare = 0;
     if (monster.visible) {
       const size = [1.3, 1.11, 2.12][g.i];
       const gentle = s.gentle || reduced;
@@ -415,19 +382,20 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         monster.scale.setScalar(1.07);
         monster.lookAt(camera.position);
       } else {
-        scare = 0;
         const wall = g.i === 1;
-        const z = warning ? g.z + 8 : g.enemy;
+        const z = warning ? g.hunterZ : g.enemy;
         monster.position.set(
-          (warning ? g.x : g.enemyX) + (wall ? Math.sin(t * 2.6) * 4 : Math.sin(t * 3) * 0.69),
-          floor(g.i, z) + size + (wall ? 2 + Math.cos(t * 4) : Math.sin(t * 11) * 0.19),
+          (warning ? g.hunterX : g.enemyX) +
+            (!warning && wall ? Math.sin(t * 2.6) * 4 : Math.sin(t * 3) * 0.69),
+          floor(g.i, z) + size + (!warning && wall ? 2 + Math.cos(t * 4) : Math.sin(t * 11) * 0.19),
           -z,
         );
-        monster.lookAt(actor.position);
-        monster.scale.setScalar(warning ? size * Math.min(1, g.alert * 2) : size);
+        monster.lookAt(camera.position);
+        monster.scale.setScalar(warning ? size * Math.min(1, g.hunter * 2) : size);
         if (wall) monster.rotateZ(Math.sin(t * 2.6) * 1.44);
       }
-      claws.forEach((c, j) => (c.rotation.z = Math.sin(time * 10 + j * 2) * 0.75));
+      skin.emissive.set(g.ice > 0 ? '#1689ae' : '#000000');
+      claws.forEach((c, j) => (c.rotation.z = g.ice > 0 ? 0.3 : Math.sin(time * 10 + j * 2) * 0.75));
     }
   }
   return {
