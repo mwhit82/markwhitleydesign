@@ -9,7 +9,7 @@ import type { Replay } from "./replay";
 import {BoardPeriodPicker,useBoardPeriod} from './board-period';
 export type RaceResult = Eligibility & {time:number;penalty?:number;trace:number[][];replay?:Replay;run:Promise<string|null>};
 type Entry = {rank:number;name:string;time:number;car:number;mine:boolean};
-export function Leaderboard({selection,result,onClose}:{selection:StageSelection;result:RaceResult|null;onClose:()=>void}) {
+export function Leaderboard({selection,result,onClose,seasons=false}:{seasons?:boolean;selection:StageSelection;result:RaceResult|null;onClose:()=>void}) {
   const {period,setPeriod,window,setWindow,rollover}=useBoardPeriod();
   const generation=useRef(0);
   const [entries,setEntries]=useState<Entry[]>([]);
@@ -20,12 +20,13 @@ export function Leaderboard({selection,result,onClose}:{selection:StageSelection
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
+  const [gap,setGap]=useState<number|null>(null);
   const [name,setName]=useState('');
   const [submitted,setSubmitted]=useState(false);
   const [revision,setRevision]=useState(0);
   const key=boardKey(selection);
-  useEffect(()=>{try {setName(localStorage.getItem('rally-name')||'');} catch {}},[]);
-  const query=new URLSearchParams({period,stage:selection.stage,weather:selection.weather,reverse:String(selection.reverse),timeOfDay:timeOfDay(selection),track:String(selection.track??1),...(isCircuit(selection)?{laps:String(selection.laps??3),circuitVersion:'2'}:{}),...(filter?{car:filter}:{})}).toString();
+  useEffect(()=>{try {setName(localStorage.getItem(seasons?'rally2:name':'rally-name')||'');} catch {}},[seasons]);
+  const query=new URLSearchParams({...(seasons?{edition:"v2"}:{}),period,stage:selection.stage,weather:selection.weather,reverse:String(selection.reverse),timeOfDay:timeOfDay(selection),track:String(selection.track??1),...(isCircuit(selection)?{laps:String(selection.laps??3),circuitVersion:'2'}:{}),...(filter?{car:filter}:{})}).toString();
   useEffect(()=>{
     const version=++generation.current;
     const abort=new AbortController();
@@ -34,7 +35,7 @@ export function Leaderboard({selection,result,onClose}:{selection:StageSelection
     fetch(`/api/rally/leaderboard?${query}`,{signal:abort.signal}).then(async response=>{
       const data=await response.json(); if(!response.ok) throw new Error(data.error);
       if(version!==generation.current)return;
-      setEntries(data.entries);setMe(data.me);setMore(data.more);setWindow(data.window);
+      setEntries(data.entries);setMe(data.me);setGap(data.gap??null);setMore(data.more);setWindow(data.window);
     }).catch(e=>{if(!abort.signal.aborted)setError(e.message || 'Could not load leaderboard.');}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
     return ()=>{abort.abort();generation.current=version+1;};
   },[key,query,revision,rollover,setWindow]);
@@ -47,7 +48,7 @@ export function Leaderboard({selection,result,onClose}:{selection:StageSelection
       const data=await response.json();if(version!==generation.current)return;
       if(response.status===409){setRevision(r=>r+1);return;}
       if(!response.ok)throw new Error(data.error);
-      setEntries(current=>[...current,...data.entries]);setMe(data.me);setMore(data.more);
+      setEntries(current=>[...current,...data.entries]);setMe(data.me);setGap(data.gap??null);setMore(data.more);
     }catch(e){if(version===generation.current)setError(e instanceof Error?e.message:'Could not load more times.');}finally{if(version===generation.current)setLoading(false);}
   };
   const submit=async(event:React.FormEvent)=>{
@@ -56,9 +57,9 @@ export function Leaderboard({selection,result,onClose}:{selection:StageSelection
     try {
       const run=await result.run;
       if(!run)throw new Error('This run was not connected to the leaderboard. Try a new run once it is available.');
-      const response=await fetch('/api/rally/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...result,run,name:name.trim()})});
+      const response=await fetch('/api/rally/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...result,...(seasons?{edition:"v2"}:{}),run,name:name.trim()})});
       const data=await response.json(); if(!response.ok)throw new Error(data.error);
-      try{localStorage.setItem('rally-name',name.trim());}catch{}
+      try{localStorage.setItem(seasons?'rally2:name':'rally-name',name.trim());}catch{}
       setSubmitted(true);setMessage('Time submitted to the week your run started and to all time. Each board keeps your fastest run.');setRevision(r=>r+1);
     }catch(e){setMessage(e instanceof Error?e.message:'Could not submit time.');}finally{setBusy(false);}
   };
@@ -71,6 +72,7 @@ export function Leaderboard({selection,result,onClose}:{selection:StageSelection
     <label className={styles.boardFilter}>Show<select value={filter} onChange={e=>setFilter(e.target.value)} disabled={loading}><option value="">All cars</option>{cars.map((c,i)=>compatibleCar(selection,i)&&<option value={i} key={c.name}>{c.name}</option>)}</select></label>
     {error&&<p role="status">{error} <button onClick={()=>setRevision(r=>r+1)}>Retry</button></p>}
     <div className={styles.boardRows} tabIndex={0} aria-label="Ranked times"><ol>{entries.map(entry=><li key={entry.rank} className={entry.mine?styles.myRow:''}>{row(entry)}</li>)}</ol>{!loading&&!error&&!entries.length&&<p>{period==='weekly'?'No times this week yet. Set the first one.':'No all-time records yet. Set the first one.'}</p>}{loading&&<p role="status">Loading times…</p>}{more&&<button disabled={loading} onClick={showMore}>Show 20 more</button>}</div>
+    {seasons&&me&&<p role="status">Your position #{me.rank} · {me.rank===1?"Leading the board":gap!==null?`+${gap.toFixed(2)}s to #${me.rank-1}`:"Ranked"}</p>}
     {me&&!entries.some(e=>e.mine)&&<div className={styles.myRank}><small>YOUR POSITION</small><div>{row(me)}</div></div>}
     {!me&&!loading&&!error&&<p>Complete and submit a run to see your position.</p>}
   </div>;

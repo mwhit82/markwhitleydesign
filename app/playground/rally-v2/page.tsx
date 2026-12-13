@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { FourSeasons } from "@/components/rally-v2/four-seasons";
 
 export const metadata: Metadata = {
-  title: "Pocket Rally 2 · Four Seasons",
+  title: "Pocket Rally V2 | Mark Whitley",
   description:
     "Race through spring woodland, desert heat, autumn passes and alpine snow.",
-  robots: { index: false, follow: false },
+  openGraph: {title:"Pocket Rally V2", images:["/rally-v2/cover.webp"]},
   manifest: "/rally-v2/manifest.webmanifest",
-  icons: { apple: "/rally/icon-180.png", icon: "/rally/icon-192.png" },
+  icons: { apple: "/rally-v2/icon-180.png", icon: "/rally-v2/icon-192.png" },
 };
 export const viewport: Viewport = {
   width: "device-width",

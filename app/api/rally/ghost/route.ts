@@ -1,3 +1,4 @@
+import {competition,supportsStage} from '../../../../lib/rally/edition';
 import { configured, redis } from '../../../../lib/rally/store';
 import { validSelection, boardKey } from '../../../../components/rally/stages';
 import { validCar } from '../../../../lib/rally/validation';
@@ -10,9 +11,10 @@ export async function GET(request:Request){
  if(!configured())return Response.json({error:'Ghost unavailable'},{status:503});
  try{
   const q=new URL(request.url).searchParams;
+  const space=competition(q.get('edition'));
   const selection={...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1},car=Number(q.get('car'));
-  if(!validSelection(selection)||q.get('car')===null||!validCar(car,selection))return Response.json({error:'Invalid ghost selection'},{status:400});
-  const rows=await redis<string[]>('EVAL',readLeader,1,`rally:${boardKey(selection)}:car${car}`);
+  if(!space||!validSelection(selection)||!supportsStage(space,selection)||q.get('car')===null||!validCar(car,selection))return Response.json({error:'Invalid ghost selection'},{status:400});
+  const rows=await redis<string[]>('EVAL',readLeader,1,`${space}:${boardKey(selection)}:car${car}`);
   if(!rows.length)return Response.json({replay:null,name:null,time:null},{headers:{'Cache-Control':'no-store'}});
   const time=Number(rows[0])/1000,info=JSON.parse(rows[1]||'{}'),replay=JSON.parse(rows[2]||'null');
   return Response.json({name:info.name,time,replay:matchingReplay(replay,selection,car,time)?replay:null},{headers:{'Cache-Control':'no-store'}});

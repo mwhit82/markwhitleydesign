@@ -207,7 +207,7 @@ export class SeasonalPresentation {
   private hidden: T.Object3D[] = [];
   private clock = 0;
   private lightTime = { value: 0 };
-  private lastHeight = 0;
+
   private motes?: T.Points;
   private sky?: T.Mesh;
   private sun?: T.DirectionalLight;
@@ -245,7 +245,7 @@ export class SeasonalPresentation {
     const hero = !!model.getObjectByName("approved_impreza");
     if (
       pivots.length !== 4 ||
-      (!hero && !model.children.some((o) => /^vehicle_[1-7]$/.test(o.name)))
+      (!hero && !model.children.some((o) => /^vehicle_[0-7]$/.test(o.name)))
     )
       return false;
     this.gear = new RunningGear(model, pivots, hero);
@@ -267,7 +267,7 @@ export class SeasonalPresentation {
     this.fx = fx;
     this.sound.selection = w.selection;
     this.clock = 0;
-    this.lastHeight = 0;
+
     roadFinish(road, wet, w.miniature.mobile);
     if (isScenic(stage) && !w.miniature.mobile) {
       const layer = road.material as T.MeshStandardMaterial;
@@ -602,10 +602,10 @@ export class SeasonalPresentation {
         (this.contact.material as T.MeshBasicMaterial).opacity =
           0.86 - Math.min(0.68, Math.max(0, p.y - ground - 0.08) * 0.38);
         this.contact.rotation.x += Math.atan(
-          (this.height(p.x, p.z - 1) - this.height(p.x, p.z + 1)) * 0.5,
+          (w.roadHeightAt(p.x, p.z - 1) - w.roadHeightAt(p.x, p.z + 1)) * 0.5,
         );
         this.contact.rotation.y = Math.atan(
-          (this.height(p.x + 1, p.z) - this.height(p.x - 1, p.z)) * 0.5,
+          (w.roadHeightAt(p.x + 1, p.z) - w.roadHeightAt(p.x - 1, p.z)) * 0.5,
         );
       }
       this.contact.scale.x = w.selected === 10 ? 0.46 : 1;
@@ -649,16 +649,14 @@ export class SeasonalPresentation {
     sound.shoulder = roadDistance > 5.6;
     sound.wet =
       racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
-    const airborne =
-      racing &&
-      p.y > 0.26 &&
-      p.y > Math.max(w.roadHeightAt(p.x, p.z), this.groundAt(p.x, p.z)) + 0.22;
+    const airborne = racing && !!w.crest?.airborne;
+    if (airborne) sound.wet = false;
     if (airborne) this.tracks?.disconnect();
     else if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
     this.wake?.update(
       w,
       dt,
-      slip,
+      slip + (w.crest?.impact ?? 0) * 9,
       sound.wet,
       braking,
       sound.shoulder,
@@ -698,9 +696,7 @@ export class SeasonalPresentation {
     sound.pan = T.MathUtils.clamp(pan, -1, 1) * 0.78;
     if (w.audio)
       w.audio.crowdDistance = Math.min(w.audio.crowdDistance, nearest);
-    if (racing && p.y < 0.25 && this.lastHeight > 0.36)
-      this.impact(speed * 0.55);
-    this.lastHeight = p.y;
+
     this.gear?.update(w, dt, steer, hand, airborne, sound.shoulder);
     const ghost = w.ghostCar;
     if (ghost?.visible) {

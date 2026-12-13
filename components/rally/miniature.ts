@@ -1,6 +1,6 @@
-import {MobileBudget, mobileRatio} from '../rally-v2/mobile';
+import {MobileBudget, renderRatio} from '../rally-v2/mobile';
 import * as T from 'three';
-export type Graphics='auto'|'high'|'low';
+export type Graphics='auto'|'high'|'low'|'balanced'|'ultra';
 export function initialGraphics(saved:string|null,migrated:boolean):Graphics{return migrated&&(saved==='auto'||saved==='high'||saved==='low')?saved:saved==='low'?'low':'high';}
 // Two bad windows lower quality. Require six healthy windows before retrying a
 // higher tier to avoid constantly reallocating render targets near the limit.
@@ -23,7 +23,7 @@ export class MiniatureRenderer {
   private budget: FrameBudget | MobileBudget;
   private bufferRatio = 0;
   get lean() {
-    return this.mobile && this.tier === 2;
+    return !!this.prefix && this.tier >= 3;
   }
   graphics: Graphics = 'high';
   low = false;
@@ -41,13 +41,13 @@ export class MiniatureRenderer {
     private prefix = '',
     readonly mobile = false,
   ) {
-    this.budget = mobile ? new MobileBudget() : new FrameBudget();
+    this.budget = prefix ? new MobileBudget() : new FrameBudget();
     if (mobile) this.graphics = 'auto';
     try {
       const g = localStorage.getItem(this.prefix + 'rally-graphics'),
         migrated = localStorage.getItem(this.prefix + 'rally-graphics-v43');
       this.graphics =
-        this.prefix && !g ? 'auto' : initialGraphics(g, Boolean(migrated));
+        this.prefix && (g===null || g==='balanced'||g==='ultra') ? g??'auto' : initialGraphics(g, Boolean(migrated));
       localStorage.setItem(this.prefix + 'rally-graphics', this.graphics);
       localStorage.setItem(this.prefix + 'rally-graphics-v43', '1');
       localStorage.removeItem(this.prefix + 'rally-miniature-focus');
@@ -55,7 +55,38 @@ export class MiniatureRenderer {
     this.resetTier();
     this.apply();
   }
+  private measured=false;
+  private garage=true;
+  get profile(){return ['Ultra','High','Balanced','Performance','Safe'][this.tier];}
+  // Measure the actual scene after shader warmup, once per Auto session.
+  async calibrate(cancel:()=>boolean){
+    if(!this.prefix||this.graphics!=='auto'||this.measured)return;
+    const samples:number[]=[];
+    let previous=0;
+    for(let i=0;i<12;i++){
+      const now=await new Promise<number>(resolve=>requestAnimationFrame(resolve));
+      if(cancel()||this.graphics!=='auto'||document.hidden)return;
+      if(i>2)samples.push(now-previous);
+      previous=now;
+      this.renderer.render(this.scene,this.camera);
+    }
+    samples.sort((a,b)=>a-b);
+    this.measured=true;
+    this.tier=samples[6]>33.8?3:samples[6]>21?2:1;
+    this.apply();
+  }
+  setGarage(value:boolean){
+    if(!this.prefix||this.garage===value)return;
+    this.garage=value;
+    if(this.budget instanceof MobileBudget)this.budget.reset();
+    this.resizeMobile();
+  }
   private resetTier() {
+    if(this.prefix){
+      this.measured=false;
+      this.tier={ultra:0,high:1,auto:2,balanced:2,low:3}[this.graphics];
+      return;
+    }
     this.tier =
       this.graphics === 'low'
         ? 2
@@ -67,19 +98,14 @@ export class MiniatureRenderer {
   }
   private resizeMobile() {
     if (this.width < 2 || this.height < 2) return;
-    const ratio = mobileRatio(
-      this.width,
-      this.height,
-      this.graphics === 'high',
-      this.lean,
-    );
+    const ratio=renderRatio(this.width,this.height,this.garage&&this.graphics==='auto'&&!this.measured?2:this.tier,typeof devicePixelRatio==='number'?devicePixelRatio:2);
     if (ratio === this.bufferRatio) return;
     this.bufferRatio = ratio;
     this.renderer.setDrawingBufferSize(this.width, this.height, ratio);
   }
   private apply() {
-    this.low = this.tier > 0;
-    if (this.mobile) this.resizeMobile();
+    this.low = this.prefix?this.tier>=2:this.tier>0;
+    if (this.prefix) this.resizeMobile();
     else {
       const ratio = Math.min(
         devicePixelRatio,
@@ -102,13 +128,13 @@ export class MiniatureRenderer {
         o.geometry.getAttribute('particleAlpha')
       ) {
         o.userData.fullCount ??= o.count;
-        o.count = Math.ceil(o.userData.fullCount * [1, 0.6, 0.35][this.tier]);
+        o.count = Math.ceil(o.userData.fullCount * (this.prefix?[1, 0.85, 0.6, 0.4, 0.25]:[1,.6,.35])[this.tier]);
       }
     });
   }
   set(graphics: Graphics) {
-    if (!this.mobile || graphics !== this.graphics) {
-      this.budget = this.mobile ? new MobileBudget() : new FrameBudget();
+    if (!this.prefix || graphics !== this.graphics) {
+      this.budget = this.prefix ? new MobileBudget() : new FrameBudget();
       this.graphics = graphics;
       this.resetTier();
     }
@@ -124,7 +150,7 @@ export class MiniatureRenderer {
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;
-    if (this.mobile) {
+    if (this.prefix) {
       this.bufferRatio = 0;
       this.resizeMobile();
     }

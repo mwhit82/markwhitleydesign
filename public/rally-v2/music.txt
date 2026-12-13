@@ -11,3 +11,20 @@ https://commons.wikimedia.org/wiki/File%3AKimiko_Ishizaka_-_J.S._Bach-_-Open-_Go
 
 The game uses the complete performance, downmixed to mono at 32 kHz
 and encoded as AAC at 80 kbps for mobile playback.
+
+Race recordings · Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Ignite! (Instrumental) — Lemon Knife
+https://freemusicarchive.org/index.php/music/lemon-knife/lemon-knife-instrumentals/ignite-instrumental/
+
+Zen in Motion (Instrumental) — Lemon Knife
+https://freemusicarchive.org/index.php/music/lemon-knife/reptile-wisdom-instrumentals/zen-in-motion-instrumental/
+
+Wrecked — JMHBM (Johnathon M. Horner / Beat Mekanik)
+https://freemusicarchive.org/music/beat-mekanik/single/wrecked-1/
+
+Salvage — JMHBM (Johnathon M. Horner / Beat Mekanik)
+https://freemusicarchive.org/music/beat-mekanik/single/salvage/
+
+Converted to mono AAC at 32 kHz for mobile playback. Tracks loop and fade with gameplay.

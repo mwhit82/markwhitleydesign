@@ -1,3 +1,4 @@
+import {competition,supportsStage} from '../../../../lib/rally/edition';
 import { randomUUID } from 'node:crypto';
 import { configured, player, redis, rateLimit, sameOrigin } from '../../../../lib/rally/store';
 import { validSelection } from '../../../../components/rally/stages';
@@ -9,12 +10,13 @@ export async function POST(request:Request) {
   try {
     if(Number(request.headers.get('content-length'))>2048) return new Response(null,{status:413});
     const text=await request.text(); if(text.length>2048) return new Response(null,{status:413});
-    const {selection,car}=JSON.parse(text);
-    if(!validSelection(selection)||!validCar(car,selection)) return Response.json({error:'Invalid stage'},{status:400});
+    const {selection,car,edition}=JSON.parse(text);
+    const space=competition(edition);
+    if(!space||!validSelection(selection)||!supportsStage(space,selection)||!validCar(car,selection)) return Response.json({error:'Invalid stage'},{status:400});
     const id=await player(true);
     if(!await rateLimit(id!,'start',12)) return Response.json({error:'Please wait before starting another ranked run.'},{status:429});
     const run=randomUUID();
-    await redis('SET',`rally:run:${run}`,JSON.stringify({player:id,selection,car,started:Date.now()}),'EX',900);
+    await redis('SET',`${space}:run:${run}`,JSON.stringify({player:id,selection,car,started:Date.now()}),'EX',900);
     return Response.json({run});
   } catch { return Response.json({error:'Leaderboard connection unavailable. This run can still count as a personal best.'},{status:503}); }
 }

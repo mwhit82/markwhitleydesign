@@ -81,7 +81,7 @@ export function GarageLoader({
       <div>
         {!compact && (
           <strong>
-            POCKET RALLY <b>02</b>
+            POCKET RALLY <b>V2</b>
           </strong>
         )}
         <span>Loading {name}…</span>
@@ -92,6 +92,7 @@ export function GarageLoader({
 }
 
 const edition = {
+  presets,
   GarageLoader,
   Presentation: SeasonalPresentation,
   SeasonSelect,

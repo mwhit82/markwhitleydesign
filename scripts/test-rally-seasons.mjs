@@ -324,6 +324,7 @@ test("audio graph has fixed sources, softens the engine under speech and release
   }
   const volume = audio.engine.gain.value;
   audio.musicLevel = node();
+  audio.started = true;
   audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
   const music = audio.musicLevel.gain.value;
   assert.ok(music > 0);
@@ -434,7 +435,8 @@ test("Only high detail wet starts warm a reflection before racing", () => {
 });
 
 test("Touch detection survives rotation and a connected pointer without penalising desktop windows", async () => {
-  const { mobileDevice, mobileRatio } = await load("rally-v2/mobile");
+  const { mobileDevice, renderRatio, pixelCaps } =
+    await load("rally-v2/mobile");
   assert.ok(mobileDevice(false, 5, "iPhone CriOS Mobile", 402));
   assert.ok(mobileDevice(false, 5, "Macintosh Safari", 1024));
   assert.ok(mobileDevice(true, 0, "", 720));
@@ -445,28 +447,22 @@ test("Touch detection survives rotation and a connected pointer without penalisi
     [874, 402],
     [1366, 1024],
   ]) {
-    for (const [high, lean, max] of [
-      [true, false, 450000],
-      [false, false, 300000],
-      [false, true, 170000],
-    ]) {
-      const ratio = mobileRatio(width, height, high, lean);
-      assert.ok(ratio <= 1 && ratio > 0);
+    for (const [tier, max] of pixelCaps.entries()) {
+      const ratio = renderRatio(width, height, tier, 3);
+      assert.ok(ratio <= 2 && ratio > 0);
       assert.ok(Math.floor(width * ratio) * Math.floor(height * ratio) <= max);
     }
   }
 });
 
-test("Mobile Auto sheds load within a second and stays down across stage changes", async () => {
+test("Auto ignores isolated pauses, limits repeated stalls and restores detail after sustained headroom", async () => {
   const { MobileBudget } = await load("rally-v2/mobile");
   const { MiniatureRenderer } = await load("rally/miniature");
   const budget = new MobileBudget();
-  for (const dt of [1.8, 0.3, ...Array(900).fill(1 / 60)])
-    assert.equal(budget.sample(dt, 1), 1);
-  const stalls = new MobileBudget();
+  assert.equal(budget.sample(1.8, 1), 1);
   assert.deepEqual(
-    [0.29, 0.25, 0.08].map((dt) => stalls.sample(dt, 1)),
-    [1, 1, 2],
+    [0.08, 0.08, 0.08].map((dt) => budget.sample(dt, 1)),
+    [1, 1, 3],
   );
   const buffers = [];
   const camera = new T.Camera();
@@ -484,16 +480,17 @@ test("Mobile Auto sheds load within a second and stays down across stage changes
   );
   mini.resize(874, 402);
   mini.resize(874, 402);
+  mini.setGarage(false);
   const initial = buffers.length;
-  for (let i = 0; i < 30; i++) mini.render(camera, 1 / 40, true);
+  for (let i = 0; i < 72; i++) mini.render(camera, 1 / 40, true);
   assert.ok(mini.lean);
   mini.set("auto");
   for (let i = 0; i < 1000; i++) mini.render(camera, 1 / 60, true);
-  assert.ok(mini.lean);
-  assert.equal(buffers.length, initial + 1);
+  assert.ok(!mini.lean);
+  assert.ok(buffers.length > initial + 1);
   mini.set("high");
-  assert.ok(mini.low && !mini.lean);
-  assert.equal(buffers.at(-1)[2], 1);
+  assert.ok(!mini.low && !mini.lean);
+  assert.ok(buffers.at(-1)[2] > 1);
   mini.set("low");
   assert.ok(mini.lean);
 });

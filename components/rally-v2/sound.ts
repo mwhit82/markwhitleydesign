@@ -34,6 +34,12 @@ const surfaces = {
   water: [3200, 0.32, 0.21],
   mud: [350, 0.27, 0.15],
 };
+export const playlist = [
+  { name: "Lemon Knife · Ignite!", level: 0.135 },
+  { name: "Lemon Knife · Zen in Motion", level: 0.155 },
+  { name: "JMHBM · Wrecked", level: 0.185 },
+  { name: "JMHBM · Salvage", level: 0.22 },
+];
 export class SeasonalSound {
   selection: StageSelection;
   shoulder = false;
@@ -56,6 +62,77 @@ export class SeasonalSound {
   private nextImpact = 0;
   private lastThrottle = 0;
   musicEnabled = true;
+  volume = 0.8;
+  onTrack?: (title: string) => void;
+  private index = -1;
+  private previous = -1;
+  private queue: number[] = [];
+  private mode: Mode = "garage";
+  setVolume(value: number) {
+    this.volume = Math.min(1, Math.max(0, value));
+    try {
+      localStorage.setItem("rally2:volume", String(this.volume));
+    } catch {}
+  }
+  changeMode(mode: Mode, freshRun = false) {
+    const prior = this.mode;
+    this.mode = mode;
+    if (
+      mode === "paused" ||
+      mode === "celebrating" ||
+      (prior === mode && !freshRun)
+    )
+      return;
+    if (mode === "countdown" && (freshRun || prior !== "paused")) {
+      if (!this.queue.length) {
+        this.queue = playlist.map((_, i) => i);
+        for (let i = this.queue.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [this.queue[j], this.queue[i]] = [this.queue[i], this.queue[j]];
+        }
+        if (this.queue.at(-1) === this.previous) this.queue.reverse();
+      }
+      this.index = this.previous = this.queue.pop()!;
+    } else if (mode === "race") {
+      this.startRecord();
+      return;
+    } else if ((mode === "garage" || mode === "finished") && this.index >= 0) {
+      this.index = -1;
+    } else return;
+    this.musicAbort.abort();
+    this.musicAbort = new AbortController();
+    this.musicLoading = false;
+    if (this.music && this.context && this.musicLevel) {
+      const t = this.context.currentTime;
+      this.musicLevel.gain.setTargetAtTime(0, t, 0.078);
+      if (this.started) this.music.stop(t + 0.42);
+      else this.music.disconnect();
+    }
+    this.music = undefined;
+    this.musicLevel = undefined;
+    this.started = false;
+    this.onTrack?.("");
+    void this.loadMusic();
+  }
+  private started = false;
+  private startRecord() {
+    if (
+      !this.music ||
+      this.started ||
+      this.mode === "countdown" ||
+      this.mode === "paused"
+    )
+      return;
+    const current = this.music,
+      level = this.musicLevel;
+    current.onended = () => {
+      current.disconnect();
+      level?.disconnect();
+    };
+    this.music.start();
+    this.started = true;
+    this.onTrack?.(this.index >= 0 ? playlist[this.index].name : "");
+  }
   private music?: AudioBufferSourceNode;
   private musicLevel?: GainNode;
   private musicAbort = new AbortController();
@@ -87,9 +164,14 @@ export class SeasonalSound {
       return;
     this.musicLoading = true;
     try {
-      const response = await fetch("/rally-v2/bach-goldberg-07.m4a", {
-        signal,
-      });
+      const response = await fetch(
+        this.index < 0
+          ? "/rally-v2/bach-goldberg-07.m4a"
+          : `/rally-v2/race-${this.index}.m4a`,
+        {
+          signal,
+        },
+      );
       if (!response.ok) return;
       const data = await response.arrayBuffer();
       if (signal.aborted) return;
@@ -109,16 +191,19 @@ export class SeasonalSound {
       source.buffer = buffer;
       source.loop = true;
       source.connect(level).connect(master);
-      source.start();
+      this.startRecord();
     } catch (error) {
       if (!signal.aborted) console.warn("Rally music unavailable", error);
     } finally {
-      this.musicLoading = false;
+      if (!signal.aborted) this.musicLoading = false;
     }
   }
   constructor(initial: StageSelection) {
     this.selection = initial;
     try {
+      const volume = Number(localStorage.getItem("rally2:volume") ?? 0.8);
+      if (Number.isFinite(volume))
+        this.volume = Math.max(0, Math.min(volume, 1));
       this.musicEnabled = localStorage.getItem("rally2:music") !== "off";
     } catch {}
   }
@@ -195,7 +280,11 @@ export class SeasonalSound {
     if (this.musicLevel)
       target(
         this.musicLevel.gain,
-        this.musicEnabled ? (race ? 0.88 : 1.07) * (speaking ? 0.32 : 1) : 0,
+        this.musicEnabled && this.started
+          ? this.volume *
+              (this.index >= 0 ? playlist[this.index].level : 1.3) *
+              (speaking ? 0.24 : 1)
+          : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,
       );
     target(this.engine.gain, duck * 0.97, 0.047);
@@ -324,7 +413,7 @@ export class SeasonalSound {
   }
   dispose() {
     this.musicAbort.abort();
-    this.music?.stop();
+    if (this.started) this.music?.stop();
     this.music?.disconnect();
     this.musicLevel?.disconnect();
     this.music = undefined;

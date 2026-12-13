@@ -27,37 +27,64 @@ export function mobileRendering() {
   );
 }
 
-// Only the 3D buffer is scaled. The HUD and controls stay at native resolution.
-export function mobileRatio(
+// Touch layout is independent from rendering pressure. Only scale WebGL.
+export const pixelCaps = [2400000, 1200000, 600000, 300000, 170000];
+export function renderRatio(
   width: number,
   height: number,
-  high: boolean,
-  lean: boolean,
+  tier: number,
+  dpr: number,
 ) {
-  const pixels = lean ? 170000 : high ? 450000 : 300000;
   return Math.min(
-    lean ? 0.68 : high ? 1 : 0.88,
-    Math.sqrt(pixels / Math.max(1, width * height)),
+    dpr,
+    2,
+    Math.sqrt(pixelCaps[tier] / Math.max(1, width * height)),
   );
 }
 
-// Stay down for the rest of the session, including restarts and stage changes.
-// A single loading hitch or a gap while the page is hidden shouldn't trigger it.
 export class MobileBudget {
-  private elapsed = 0;
+  private seconds = 0;
   private frames = 0;
-  private missed = 0;
+  private late = 0;
   private stalls = 0;
-
+  private slow = 0;
+  private good = 0;
+  private cooldown = 0;
+  reset() {
+    this.seconds =
+      this.frames =
+      this.late =
+      this.stalls =
+      this.slow =
+      this.good =
+        0;
+  }
   sample(dt: number, tier: number) {
-    if (tier === 2 || dt <= 0 || dt >= 1) return tier;
-    this.elapsed += Math.min(dt, 0.1);
+    if (dt <= 0 || dt >= 0.25) return tier;
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.seconds += dt;
     this.frames++;
-    if (dt > 0.021) this.missed++;
+    if (dt > 0.021) this.late++;
     if (dt > 0.045) this.stalls++;
-    if (this.elapsed < 0.65 && this.stalls < 3) return tier;
-    const slow = this.stalls >= 3 || this.missed > this.frames * 0.2;
-    this.elapsed = this.frames = this.missed = this.stalls = 0;
-    return slow ? 2 : tier;
+    if (this.stalls >= 3) {
+      this.reset();
+      this.cooldown = 8;
+      return Math.min(4, tier + 2);
+    }
+    if (this.seconds < 0.8) return tier;
+    this.slow = this.late > this.frames * 0.18 ? this.slow + 1 : 0;
+    this.good =
+      this.late <= this.frames * 0.03 && !this.cooldown ? this.good + 1 : 0;
+    this.seconds = this.frames = this.late = this.stalls = 0;
+    if (this.slow >= 2) {
+      this.reset();
+      this.cooldown = 6;
+      return Math.min(4, tier + 1);
+    }
+    if (this.good >= 6) {
+      this.reset();
+      return Math.max(0, tier - 1);
+    }
+    return tier;
   }
 }

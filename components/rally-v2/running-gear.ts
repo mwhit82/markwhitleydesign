@@ -75,6 +75,7 @@ function face(w: Wheel, gold: boolean) {
 export class RunningGear {
   readonly body = new T.Group();
   readonly wheels: Wheel[];
+  private readonly fittings: T.Object3D[] = [];
   private vx = 0;
   private vz = 0;
   private angle = 0;
@@ -94,6 +95,10 @@ export class RunningGear {
     this.body.add(...model.children.slice());
     model.add(this.body);
 
+    model.traverse((o) => {
+      if (o.name.startsWith("garage_detail")) this.fittings.push(o);
+    });
+    if (this.fittings.length) return;
     const geo = new T.BoxGeometry(0.31, 0.037, 0.052);
     const mat = new T.MeshStandardMaterial({ color: 0x191c1d, roughness: 0.9 });
     const dummy = new T.Object3D();
@@ -133,6 +138,8 @@ export class RunningGear {
     shoulder: boolean,
   ) {
     if (dt <= 0 || this.model !== world.vehicle) return;
+    for (const detail of this.fittings)
+      detail.visible = world.mode === "garage";
     if (world.mode !== "race") {
       if (this.valid) this.reset();
       return;
@@ -202,6 +209,8 @@ export class RunningGear {
         (bump + this.pitch * w.z - this.roll * w.x - this.heave) / w.scaleY;
     }
     this.heave = damp(this.heave, lift * 0.25, 14, dt);
-    this.body.position.y = this.heave;
+    this.body.position.y =
+      this.heave +
+      (world.atmosphere.reduced ? 0 : (world.crest?.compression ?? 0));
   }
 }

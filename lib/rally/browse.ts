@@ -1,16 +1,19 @@
+import {competition} from './edition';
 import {stages,stageLayouts,isCircuit,compatibleCar,timesOfDay,stageTimes,boardKey,type StageSelection} from '../../components/rally/stages';
 export function browseRequest(q:URLSearchParams){
+ const space=competition(q.get('edition'));
+ if(!space || (space==='rally2' && (q.has('laps')||Number(q.get('car'))>=8||stages.some(s=>s.id===q.get('stage')&&isCircuit({stage:s.id})))))return null;
  const track=q.get('track'),laps=q.get('laps');
  const stage=q.get('stage'),weather=q.get('weather'),day=q.get('timeOfDay'),direction=q.get('reverse'),car=q.get('car'),search=(q.get('search')||'').trim();
  if((laps!==null&&!['1','3','5'].includes(laps))||(track!==null&&!/^[1-3]$/.test(track))||(stage&&!stages.some(s=>s.id===stage))||(weather&&!stages.some(s=>(s.conditions as readonly string[]).includes(weather)))||(day&&!(timesOfDay as readonly string[]).includes(day))||(direction!==null&&!['true','false'].includes(direction))||(car!==null&&!/^(?:[0-9]|10)$/.test(car))||search.length>20) return null;
  const cursor=q.get('cursor')||'0';if(!/^\d{1,6}$/.test(cursor))return null;const offset=Number(cursor),board=0;
  const selections:StageSelection[]=[];
- for(const s of stages)for(const w of s.conditions)for(const r of [false,true])for(const d of stageTimes(s.id))for(const layout of stageLayouts(s.id) as (1|2|3)[])for(const count of (isCircuit({stage:s.id})?[1,3,5]:[1]) as (1|3|5)[]){
+ for(const s of stages)if(space==='rally'||!isCircuit({stage:s.id}))for(const w of s.conditions)for(const r of [false,true])for(const d of stageTimes(s.id))for(const layout of stageLayouts(s.id) as (1|2|3)[])for(const count of (isCircuit({stage:s.id})?[1,3,5]:[1]) as (1|3|5)[]){
   if((laps!==null&&(!isCircuit({stage:s.id})||count!==Number(laps)))||(track!==null&&layout!==Number(track))||(car!==null&&!compatibleCar({stage:s.id,weather:w,reverse:r},Number(car)))||(stage&&s.id!==stage)||(weather&&w!==weather)||(day&&d!==day)||(direction!==null&&String(r)!==direction))continue;
   selections.push({stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout,...(isCircuit({stage:s.id})?{laps:count,circuitVersion:2 as const}:{})});
  }
  if(board>selections.length||offset>10000000)return null;
- return {selections,keys:selections.map(s=>`rally:${boardKey(s)}${car===null?'':`:car${car}`}`),board,offset,search:search.toLowerCase()};
+ return {selections,keys:selections.map(s=>`${space}:${boardKey(s)}${car===null?'':`:car${car}`}`),board,offset,search:search.toLowerCase()};
 }
 /** Read a bounded snapshot, sort across boards, then paginate. Fail rather than
  * show misleading ranks if the safety limit is exceeded. No record migration. */
