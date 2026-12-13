@@ -1,0 +1,966 @@
+import * as T from "three";
+import { streams, serviceRoad } from "./verges";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type { RallyWorld } from "../rally/world";
+import { RouteIndex } from "../rally/route-index";
+import { type StageSelection } from "../rally/stages";
+import { releaseVisual } from "../rally/visual-resources";
+
+const ground = {
+  forest: 0x6c813b,
+  desert: 0xb76841,
+  alpine: 0xd5e3f2,
+  mountain: 0x81613b,
+};
+type Biome = keyof typeof ground;
+export function isScenic(stage: string): stage is Biome {
+  return Object.hasOwn(ground, stage);
+}
+
+function canopyLight(s: StageSelection) {
+  if (s.timeOfDay === "night") return 0x556287;
+  if (s.timeOfDay === "sunset") return 0xeab390;
+  if (s.weather === "fog") return 0xc1ccda;
+  return 0xffffff;
+}
+function randomSource(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+export function paintRoad(
+  p: CanvasRenderingContext2D,
+  points: T.Vector3[],
+  selection: StageSelection,
+) {
+  const random = randomSource(1993);
+  const { stage, weather } = selection;
+  const scenic = isScenic(stage);
+  p.save();
+  // Restrict every layer to the existing antialiased route mask, including overlaps.
+  p.globalCompositeOperation = "source-atop";
+  if (scenic) {
+    p.fillStyle = {
+      forest: "#987b5c",
+      desert: "#dc925c",
+      mountain: "#4e4945",
+      alpine: "#829bae",
+    }[stage];
+    p.globalAlpha = 0.72;
+    p.fillRect(-85, -80, 170, 160);
+  }
+  if (weather === "rain") {
+    p.fillStyle = "#262e38";
+    p.globalAlpha = 0.25;
+    p.fillRect(-85, -80, 170, 160);
+  }
+  p.lineCap = "round";
+  p.lineJoin = "round";
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < (scenic ? 27 : 6); j++) {
+      const verge = j >= 14;
+      const base = verge ? 4.62 + random() * 1.34 : 0.76 + random() * 0.85;
+      p.strokeStyle = verge && j % 2 ? "#fff6df" : "#312920";
+      p.lineWidth = 0.055 + random() * (verge ? 0.32 : 0.19);
+      p.globalAlpha = verge ? 0.074 : 0.034;
+      p.beginPath();
+      points.forEach((pt, i) => {
+        const prev = points[Math.max(0, i - 1)],
+          next = points[Math.min(650, i + 1)];
+        const a = Math.atan2(next.x - prev.x, next.z - prev.z);
+        const w = side * (base + random() * 0.15) + Math.sin(i * 0.089) * 0.48;
+        p.lineTo(pt.x + Math.cos(a) * w, pt.z - Math.sin(a) * w);
+      });
+      p.stroke();
+    }
+  }
+  if (stage === "mountain") {
+    // Patched asphalt and hairline fractures baked into the road at load time.
+    for (let i = 13; i < 630; i += 17) {
+      const point = points[i];
+      let x = point.x + random() * 5 - 2.5,
+        z = point.z + random() * 5 - 2.5;
+      p.fillStyle = "#27242a";
+      p.globalAlpha = 0.13;
+      if (i % 3 === 0)
+        p.fillRect(x - 0.9, z - 0.42, 1.4 + random(), 0.78 + random());
+      p.strokeStyle = "#271c18";
+      p.globalAlpha = 0.36;
+      p.lineWidth = 0.063;
+      p.beginPath();
+      p.moveTo(x, z);
+      for (let j = 0; j < 13; j++) {
+        x += random() * 0.43 - 0.09;
+        z += random() * 0.48 - 0.21;
+        p.lineTo(x, z);
+      }
+      p.stroke();
+    }
+  }
+  if (scenic) {
+    const litter =
+      stage === "mountain"
+        ? ["#ffc441", "#de4d0c", "#713325", "#f18d22"]
+        : ["#524436", "#f9e4ba", "#86715a"];
+    for (let i = 0; i < 42000; i++) {
+      const a = points[i % 650],
+        b = points[(i % 650) + 1],
+        t = Math.atan2(b.x - a.x, b.z - a.z);
+      const d =
+        (random() < 0.5 ? -1 : 1) *
+        (random() < 0.73 ? 4.4 + random() * 2.2 : random() * 5.5);
+      p.fillStyle = litter[i % litter.length];
+      p.globalAlpha = (stage === "mountain" ? 0.72 : 0.28) * random();
+      const w = random() ** 3 * (stage === "mountain" ? 0.29 : 0.16) + 0.04;
+      p.fillRect(
+        a.x + Math.cos(t) * d + random() * 0.64,
+        a.z - Math.sin(t) * d,
+        w,
+        w * 0.67,
+      );
+    }
+  }
+  p.restore();
+}
+
+// Continuous skirt outside the play bounds. All offsets are cosmetic.
+export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
+  const index = new RouteIndex(world.points),
+    random = randomSource(51);
+  // Keep the two-unit grid across the playable area, stretching just the distant skirt.
+  const size = 240,
+    segments = 120,
+    geo = new T.PlaneGeometry(size, size, segments, segments);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position,
+    colors = new Float32Array(pos.count * 3);
+  const color = new T.Color(ground[stage]),
+    c = new T.Color();
+  const heights = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const stretch = (a: number) =>
+      a + Math.sign(a) * Math.max(0, Math.abs(a) - 100) * 5;
+    const x = stretch(pos.getX(i)),
+      z = stretch(pos.getZ(i));
+    pos.setX(i, x);
+    pos.setZ(i, z);
+    const outer = Math.max(Math.abs(x), Math.abs(z));
+    const clearance =
+      outer > 96
+        ? outer - 70
+        : world.atmosphere.reserved(x, z)
+          ? 0
+          : index.nearest(x, z).distance;
+    const slope = T.MathUtils.smoothstep(clearance, 8, 24);
+    const hum =
+      0.6 +
+      0.22 * Math.sin(x * 0.22 + z * 0.087) +
+      0.18 * Math.cos(z * 0.25 - x * 0.08);
+    const far = T.MathUtils.smoothstep(outer, 83, 175);
+    const height =
+      -0.27 +
+      T.MathUtils.smoothstep(Math.abs(x + 89), 5, 11) *
+        (slope * (hum * (stage === "desert" ? 2.35 : 1.55) + random() * 0.095) +
+          far * (8 + 6 * hum + 5 * Math.sin(z * 0.12) * Math.sin(x * 0.09)));
+    pos.setY(i, height);
+    heights[i] = height;
+    c.copy(color).multiplyScalar(0.61 + hum * 0.48 + random() * 0.21);
+    if (stage === "alpine") c.lerp(color, 0.57);
+    c.toArray(colors, i * 3);
+  }
+  geo.setAttribute("color", new T.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mat = base.material as T.MeshStandardMaterial;
+  mat.vertexColors = true;
+  mat.color.set(0xffffff);
+  mat.map?.dispose();
+  const grain = new Uint8Array(256 * 256 * 4);
+  for (let i = 0; i < grain.length; i += 4) {
+    const a = (i / 4) % 256,
+      b = Math.floor(i / 1024);
+    const patches =
+      14 * Math.sin(0.09817477 * a + 1.8 * Math.cos(0.049087 * b)) +
+      11 * Math.sin(0.122718 * b + 0.9 * Math.cos(0.07363 * a));
+    const v = 173 + random() * 55 + patches;
+    grain.set([v, v, v, 255], i);
+  }
+  const map = (mat.map = new T.DataTexture(grain, 256, 256));
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(24, 24);
+  map.magFilter = T.LinearFilter;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  base.geometry.dispose();
+  base.geometry = geo;
+  base.position.set(0, 0, 0);
+  base.castShadow = false;
+  // Interpolate the same diagonal as PlaneGeometry, including the outer skirt.
+  return (x: number, z: number) => {
+    const a = gridPosition(x),
+      b = gridPosition(z),
+      ix = Math.floor(a),
+      iz = Math.floor(b);
+    const i = ix + 121 * iz,
+      u = a - ix,
+      v = b - iz;
+    return u + v <= 1
+      ? heights[i] * (1 - u - v) + heights[i + 1] * u + heights[i + 121] * v
+      : heights[i + 122] * (u + v - 1) +
+          heights[i + 121] * (1 - u) +
+          heights[i + 1] * (1 - v);
+  };
+}
+function gridPosition(value: number) {
+  const edge = Math.max(0, Math.abs(value) - 100);
+  return T.MathUtils.clamp(
+    60 + (value - (Math.sign(value) * edge * 5) / 6) / 2,
+    0,
+    119.99999,
+  );
+}
+
+let library: Promise<ArrayBuffer> | undefined;
+export async function fieldLibrary() {
+  if (!library)
+    library = fetch("/rally-v2/field.glb", {
+      signal: AbortSignal.timeout(9000),
+    })
+      .then((r) => {
+        if (!r.ok) throw Error("No V2 assets");
+        return r.arrayBuffer();
+      })
+      .catch((e) => {
+        library = undefined;
+        throw e;
+      });
+  return (await new GLTFLoader().parseAsync((await library).slice(0), ""))
+    .scene;
+}
+
+type Placement = {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  angle: number;
+  tint: number;
+};
+type Cell = {
+  mesh: T.InstancedMesh;
+  canopy?: T.InstancedMesh;
+  x: number;
+  z: number;
+  detail: boolean;
+  count: number;
+  shadow: boolean;
+  scatter?: Scatter;
+};
+// One GPU batch per ground-cover species. Compact the original transforms
+// into the visible prefix, leaving a margin for camera lead and steering.
+class Scatter {
+  private transforms: Float32Array;
+  private colors: Float32Array;
+  constructor(private mesh: T.InstancedMesh) {
+    this.transforms = new Float32Array(mesh.instanceMatrix.array);
+    this.colors = new Float32Array(mesh.instanceColor!.array);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
+  }
+  select(projection: T.Matrix4, low: boolean) {
+    const m = projection.elements,
+      src = this.transforms,
+      dst = this.mesh.instanceMatrix;
+    const rgb = this.mesh.instanceColor!,
+      marginX = 1 + 6 * Math.hypot(m[0], m[4], m[8]),
+      marginY = 1 + 6 * Math.hypot(m[1], m[5], m[9]);
+    let count = 0;
+    for (let i = 0; i < src.length; i += low ? 48 : 16) {
+      const x = src[i + 12],
+        y = src[i + 13],
+        z = src[i + 14];
+      if (
+        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]) > marginX ||
+        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]) > marginY
+      )
+        continue;
+      for (let j = 0; j < 16; j++) dst.array[16 * count + j] = src[i + j];
+      const c = (i / 16) * 3;
+      rgb.setXYZ(
+        count++,
+        this.colors[c],
+        this.colors[c + 1],
+        this.colors[c + 2],
+      );
+    }
+    this.mesh.count = count;
+    if (!count) return;
+    for (const attr of [dst, rgb]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, count * attr.itemSize);
+      attr.needsUpdate = true;
+    }
+  }
+}
+const groundCover = /^(grass|sedge|straw|flowers|agave|grit|bracken|fern)$/;
+const botanical =
+  /^(beech|fir|frost|maple|grass|sedge|straw|flowers|agave|bracken|fern)$/;
+
+export class Field {
+  group = new T.Group();
+  cells: Cell[] = [];
+  crowds: T.Vector3[] = [];
+  wind = { value: 0 };
+  private driver = { value: new T.Vector3() };
+  private projection = new T.Matrix4();
+  private currentProjection = new T.Matrix4();
+  private lastX = Infinity;
+  private lastZ = Infinity;
+  private traffic?: (time: number, x: number) => void;
+  readonly chimneys: T.Vector3[] = [];
+  readonly bridges: T.Vector3[] = [];
+  readonly foliage: Promise<void>[] = [];
+  private speed = { value: 0 };
+  private low = false;
+  constructor(
+    world: RallyWorld,
+    stage: Biome,
+    library: T.Group,
+    height: (x: number, z: number) => number,
+    base: T.Mesh,
+  ) {
+    const index = new RouteIndex(world.points),
+      random = randomSource(1848);
+    const buckets = new Map<string, { key: string; items: Placement[] }>();
+    const occupied: { x: number; z: number; r: number }[] = [];
+    const tree = () =>
+      stage === "alpine"
+        ? "frost"
+        : stage === "desert"
+          ? "saguaro"
+          : random() < 0.36
+            ? "fir"
+            : stage === "mountain"
+              ? "maple"
+              : "beech";
+    const rock =
+      stage === "alpine"
+        ? "snowrock"
+        : stage === "desert"
+          ? "sandstone"
+          : "granite";
+    const add = (
+      key: string,
+      x: number,
+      z: number,
+      size: number,
+      angle = random() * Math.PI * 2,
+    ) => {
+      const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
+      if (key === "footbridge")
+        this.bridges.push(new T.Vector3(x, height(x, z), z));
+      if (key === "chalet" || key === "lodge") {
+        this.chimneys.push(
+          new T.Vector3(
+            x + (1.7 * Math.cos(angle) - 0.58 * Math.sin(angle)) * size,
+            height(x, z) + 5.6 * size,
+            z + (-1.7 * Math.sin(angle) - 0.58 * Math.cos(angle)) * size,
+          ),
+        );
+      }
+      const cell = groundCover.test(key)
+        ? key
+        : key + ":" + Math.floor(x / span) + ":" + Math.floor(z / span);
+      let bucket = buckets.get(cell);
+      if (!bucket) {
+        bucket = { key, items: [] };
+        buckets.set(cell, bucket);
+      }
+      bucket.items.push({
+        x,
+        z,
+        y: height(x, z),
+        size,
+        angle,
+        tint: 0.72 + random() * 0.51,
+      });
+    };
+    const clear = (x: number, z: number, r: number) => {
+      if (
+        Math.abs(x + 89) < 5 + r ||
+        world.atmosphere.reserved(x, z) ||
+        index.nearest(x, z).distance < 7.8 + r
+      )
+        return false;
+      if (
+        occupied.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + r) ** 2)
+      )
+        return false;
+      occupied.push({ x, z, r });
+      return true;
+    };
+    // The physics generator owns every obstacle position. Keep its exact order and radius.
+    for (const { x, z } of world.obstacles) {
+      occupied.push({ x, z, r: 1.6 });
+      if (stage === "mountain") add(rock, x, z, 1.55);
+      else add(tree(), x, z, 0.64 + random() * 0.55);
+    }
+    this.traffic = serviceRoad(this.group, library, stage);
+    const firstBank = occupied.length;
+    streams(world, this.group, height, occupied, add, this.wind);
+    const bank = occupied.slice(firstBank);
+    // Keep the start marshals and support vehicle on the outside of the first straight.
+    const start = world.points[0],
+      first = world.points[4];
+    const yaw = Math.atan2(first.x - start.x, first.z - start.z);
+    for (const side of [1, -1]) {
+      const along = -3.5;
+      const tx = start.x + Math.cos(yaw) * side * 16 + Math.sin(yaw) * along,
+        tz = start.z - Math.sin(yaw) * side * 16 + Math.cos(yaw) * along;
+      if (clear(tx, tz, 3.25)) {
+        add("workshop", tx, tz, 1, yaw);
+        add(
+          "windsock",
+          tx + 2.4 * Math.cos(yaw),
+          tz - 2.4 * Math.sin(yaw),
+          1,
+          0,
+        );
+      }
+      const x = start.x + Math.cos(yaw) * side * 9.8,
+        z = start.z - Math.sin(yaw) * side * 9.8;
+      if (!clear(x, z, 1.8)) continue;
+      add("fence", x, z, 0.98, yaw + Math.PI / 2);
+      add(
+        "marshalFlag",
+        x + Math.sin(yaw) * 1.38,
+        z + Math.cos(yaw) * 1.38,
+        0.86,
+        yaw - Math.PI / 2,
+      );
+      this.crowds.push(new T.Vector3(x, 0, z));
+      for (let i = -1; i <= 1; i++)
+        add(
+          "fan" + (i + 1),
+          x + Math.sin(yaw) * i + Math.cos(yaw) * side * 0.67,
+          z + Math.cos(yaw) * i - Math.sin(yaw) * side * 0.67,
+          1,
+          yaw - (side * Math.PI) / 2,
+        );
+      const vx = x + Math.cos(yaw) * side * 4,
+        vz = z - Math.sin(yaw) * side * 4;
+      if (clear(vx, vz, 2.1)) add("service", vx, vz, 0.93, yaw + 0.12);
+    }
+    const { center, angle } = world.atmosphere.layout;
+    for (const side of [-1, 1]) {
+      const x = center.x + side * Math.cos(angle) * 7,
+        z = center.z - side * Math.sin(angle) * 7;
+      if (index.nearest(x, z).distance > 8)
+        add(side < 0 ? "rescue" : "service", x, z, 0.78, angle);
+    }
+    for (let i = 4; i < 640; i += 31) {
+      const p = world.points[i],
+        q = world.points[i + 1],
+        yaw = Math.atan2(q.x - p.x, q.z - p.z);
+      const side = random() > 0.5 ? 1 : -1;
+      const at = (offset: number, along: number) => [
+        p.x + side * Math.cos(yaw) * offset + Math.sin(yaw) * along,
+        p.z - side * Math.sin(yaw) * offset + Math.cos(yaw) * along,
+      ];
+      const [hx, hz] = at(16, 0);
+      if (i % 3 === 1 && clear(hx, hz, 4.5)) add("workshop", hx, hz, 1, yaw);
+      else if (clear(hx, hz, 4.5))
+        add(
+          stage === "desert"
+            ? "rescue"
+            : stage === "alpine"
+              ? "chalet"
+              : "lodge",
+          hx,
+          hz,
+          1,
+          yaw + Math.PI / 2,
+        );
+      const [x, z] = at(9.8, 0);
+      if (!clear(x, z, 1.85)) continue;
+      add("fence", x, z, 1, yaw + Math.PI / 2);
+      if (i % 2 === 0)
+        add(
+          "marshalFlag",
+          x + Math.sin(yaw) * 1.7,
+          z + Math.cos(yaw) * 1.7,
+          0.87,
+          yaw - Math.PI / 2,
+        );
+      const [vx, vz] = at(14, 5.3);
+      if (clear(vx, vz, 3))
+        add(i % 2 ? "rescue" : "service", vx, vz, 1, yaw + 0.24);
+      const [px, pz] = at(12, -4.3);
+      if (clear(px, pz, 1.3)) add("power", px, pz, 1, yaw);
+      this.crowds.push(new T.Vector3(x, 0, z));
+      for (let k = 0; k < 6; k++) {
+        const [fx, fz] = at(10.34 + random() * 0.7, k * 0.59 - 1.45);
+        if (
+          index.nearest(fx, fz).distance > 7.6 &&
+          !world.atmosphere.reserved(fx, fz)
+        )
+          add(
+            "fan" + (k % 4),
+            fx,
+            fz,
+            0.9 + random() * 0.16,
+            yaw - (side * Math.PI) / 2,
+          );
+      }
+    }
+    for (let i = 0; i < 1760; i++) {
+      const x = random() * 244 - 122,
+        z = random() * 244 - 122;
+      if (!clear(x, z, 2.1)) continue;
+      const cliff = stage === "desert" && random() < 0.5;
+      const kind = cliff
+        ? i % 4 === 0
+          ? rock
+          : "mesa" + (i % 3)
+        : stage === "desert"
+          ? ["pear", "yucca", "saguaro", "pear", "saguaro"][i % 5]
+          : tree();
+      add(kind, x, z, cliff ? 1.8 + random() * 2.7 : 0.74 + random() * 0.69);
+    }
+    for (let i = 10; i < 638; i += stage === "alpine" ? 4 : 9) {
+      const p = world.points[i],
+        q = world.points[i + 1],
+        yaw = Math.atan2(q.x - p.x, q.z - p.z);
+      const side = random() < 0.5 ? -1 : 1;
+      const d = stage === "alpine" ? 7.1 + random() * 0.8 : 10 + random() * 3.6;
+      const x = p.x + side * Math.cos(yaw) * d,
+        z = p.z - side * Math.sin(yaw) * d;
+      if (stage === "alpine") {
+        if (
+          !world.atmosphere.reserved(x, z) &&
+          index.nearest(x, z).distance > 7 &&
+          !occupied.some(
+            (o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.8) ** 2,
+          )
+        )
+          add("snowbank", x, z, 0.75 + random() * 0.54, yaw);
+      } else if (stage !== "desert" && clear(x, z, 1.44))
+        add(i % 4 === 0 ? "timber" : "stump", x, z, 1.14, yaw + 0.32);
+    }
+    for (let i = 0; i < 7600; i++) {
+      const k = Math.floor(random() * 650),
+        p = world.points[k],
+        q = world.points[k + 1];
+      const a = Math.atan2(q.x - p.x, q.z - p.z);
+      const d = (random() < 0.5 ? 1 : -1) * (6.42 + random() ** 1.8 * 10);
+      const x = p.x + d * Math.cos(a),
+        z = p.z - d * Math.sin(a);
+      if (
+        index.nearest(x, z).distance < 6.3 ||
+        world.atmosphere.reserved(x, z) ||
+        bank.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < 2.8)
+      )
+        continue;
+      if (i % 6 === 0 || stage === "alpine") {
+        if (i % 3 === 0) add("grit", x, z, 0.09 + random() ** 3 * 0.62);
+      } else {
+        const type =
+          stage === "forest"
+            ? i % 8
+              ? "grass"
+              : "flowers"
+            : stage === "mountain"
+              ? "sedge"
+              : i % 9
+                ? "straw"
+                : "agave";
+        const cover =
+          i % 11 === 0 && stage !== "desert"
+            ? stage === "mountain"
+              ? "bracken"
+              : "fern"
+            : type;
+        add(cover, x, z, 0.68 + random() * 1.38);
+      }
+    }
+    const pebble = new T.IcosahedronGeometry(1, 0)
+      .scale(1.14, 0.68, 0.89)
+      .translate(0, 0.22, 0);
+    const pebbleCount = pebble.attributes.position.count;
+    const pebbleColors = new T.BufferAttribute(
+      new Float32Array(pebbleCount * 3),
+      3,
+    );
+    const stoneTint = new T.Color(
+      stage === "alpine" ? 0xc0cfdb : stage === "desert" ? 0xb75c37 : 0x928578,
+    );
+    for (let i = 0; i < pebbleCount; i++) {
+      const light = 0.73 + 0.29 * pebble.attributes.position.getY(i);
+      pebbleColors.setXYZ(
+        i,
+        stoneTint.r * light,
+        stoneTint.g * light,
+        stoneTint.b * light,
+      );
+    }
+    pebble.setAttribute("color", pebbleColors);
+    const wind = this.wind,
+      driver = this.driver;
+    const earth = base.material as T.MeshStandardMaterial;
+    earth.onBeforeCompile = (shader) => {
+      shader.uniforms.drift = wind;
+      shader.vertexShader =
+        "uniform float drift;\n" +
+        shader.vertexShader.replace(
+          "#include <color_vertex>",
+          `#include <color_vertex>
+        vColor.rgb*=.91+.065*sin(position.x*.087+position.z*.17+drift*.24)+.04*cos(position.z*.207-drift*.18);
+      `,
+        );
+    };
+    earth.needsUpdate = true;
+    const leaf = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.92,
+    });
+    leaf.onBeforeCompile = (shader) => {
+      shader.uniforms.breeze = wind;
+      shader.uniforms.velocity = this.speed;
+      shader.uniforms.driver = driver;
+      shader.vertexShader =
+        "uniform vec3 driver; uniform float breeze; uniform float velocity;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+        vec3 rel=instanceMatrix[3].xyz-driver;
+        // The garage and race use different orthographic camera angles.
+        vec3 delta=mat3(viewMatrix)*(rel+vec3(0.,3.,0.));
+        if(position.y>1.6&&delta.z>0.) transformed*=smoothstep(2.8,6.5,length(delta.xy));
+        float wake=(1.-smoothstep(1.,5.,length(rel.xz)))*velocity*max(position.y,0.);
+        transformed.xz+=rel.xz*wake*.19;
+        transformed.x+=sin(breeze*1.6+instanceMatrix[3].x+position.y*.5)*max(position.y,0.)*.023;
+      `,
+        );
+    };
+    const still = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.81,
+    });
+    // Clear the sightline for buildings and cliffs too. Only the foreground
+    // fragments over the car dissolve, leaving collision geometry untouched.
+    still.onBeforeCompile = (shader) => {
+      shader.uniforms.driver = driver;
+      shader.vertexShader =
+        "uniform vec3 driver; varying vec3 toCar;\n" +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          "#include <project_vertex>\n toCar=mvPosition.xyz-(viewMatrix*vec4(driver+vec3(0.,.8,0.),1.)).xyz;",
+        );
+      shader.fragmentShader =
+        "varying vec3 toCar;\n" +
+        shader.fragmentShader.replace(
+          "#include <clipping_planes_fragment>",
+          `#include <clipping_planes_fragment>
+        if(toCar.z>-.25){
+          float radius=length(toCar.xy);
+          float mask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+          if(smoothstep(2.65,3.7,radius)<=mask)discard;
+        }`,
+        );
+    };
+    const moving = new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.79,
+    });
+    moving.onBeforeCompile = (shader) => {
+      shader.uniforms.driver = driver;
+      shader.uniforms.clock = wind;
+      shader.vertexShader =
+        "uniform vec3 driver;uniform float clock;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+       vec3 p=instanceMatrix[3].xyz;
+       float proximity=1.-smoothstep(9.,32.,length(driver.xz-p.xz));
+       float phase=clock*5.+p.x*1.62+p.z;
+       if(position.y>2.){
+         transformed.z+=position.x*(.19*sin(phase+position.x*3.)+.27*proximity);
+         transformed.y+=position.x*.12*cos(phase*.76);
+       }else if(position.y<1.98){
+         vec2 look=normalize((driver-p).xz+vec2(.001));
+         float a=dot(look,normalize(instanceMatrix[0].xz))*.94*proximity;
+         transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;
+         transformed.y+=.11*max(0.,sin(phase*1.5))*proximity;
+       }`,
+        );
+    };
+    // Bake soft contact shading into the existing terrain vertices without another pass.
+    const fieldColors = base.geometry.getAttribute("color");
+    for (const bucket of buckets.values()) {
+      if (
+        !/^(fir|frost|maple|beech|mesa[0-2]|workshop|chalet|lodge|sandstone|saguaro|service|rescue)$/.test(
+          bucket.key,
+        )
+      )
+        continue;
+      for (const { x, z, size } of bucket.items) {
+        if (size < 0.5) continue;
+        const ix = Math.round(gridPosition(x)),
+          iz = Math.round(gridPosition(z)),
+          radius = Math.min(6, 2.9 * size);
+        for (let i = ix - 3; i <= ix + 3; i++)
+          for (let j = iz - 3; j <= iz + 3; j++) {
+            if (i < 0 || j < 0 || i > 120 || j > 120) continue;
+            const a = i + j * 121;
+            const f =
+              1 -
+              0.62 *
+                Math.max(
+                  0,
+                  1 -
+                    Math.hypot(
+                      base.geometry.attributes.position.getX(a) - x,
+                      base.geometry.attributes.position.getZ(a) - z,
+                    ) /
+                      radius,
+                );
+            fieldColors.setXYZ(
+              a,
+              fieldColors.getX(a) * f,
+              fieldColors.getY(a) * f,
+              fieldColors.getZ(a) * f,
+            );
+          }
+      }
+    }
+    fieldColors.needsUpdate = true;
+    // Only load the crown atlases for this biome. The physical trees remain available
+    // as a fallback until the images have decoded.
+    const atlas = new Map<string, T.MeshBasicMaterial>();
+    const shadows = new Map<string, T.MeshDepthMaterial>();
+    // Both passes must sample the same tree, otherwise each shadow shows all 16.
+    const tile = (source: string) =>
+      "attribute float variation;\n" +
+      source.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\n vMapUv=(vMapUv+vec2(mod(variation,4.),floor(variation/4.)))*.25;",
+      );
+    const treeView = new T.Matrix4().lookAt(
+      new T.Vector3(28, 36, 28),
+      new T.Vector3(),
+      new T.Vector3(0, 1, 0),
+    );
+    const crown = (key: string, items: Placement[]) => {
+      if (!["beech", "maple", "fir", "frost"].includes(key)) return;
+      let material = atlas.get(key);
+      if (!material) {
+        let ready!: () => void;
+        this.foliage.push(
+          new Promise<void>((resolve) => {
+            ready = resolve;
+          }),
+        );
+        const map = new T.TextureLoader().load(
+          "/rally-v2/" + key + ".webp",
+          () => {
+            this.lastX = Infinity;
+            ready();
+          },
+          undefined,
+          ready,
+        );
+        map.colorSpace = T.SRGBColorSpace;
+        map.anisotropy = 2;
+        const color = canopyLight(world.selection);
+        material = new T.MeshBasicMaterial({
+          map,
+          alphaTest: 0.33,
+          side: T.DoubleSide,
+          color,
+          toneMapped: false,
+        });
+        const wind = this.wind,
+          driver = this.driver;
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.breeze = wind;
+          shader.uniforms.driver = driver;
+          shader.vertexShader =
+            "uniform float breeze;uniform vec3 driver;\n" +
+            tile(shader.vertexShader).replace(
+              "#include <begin_vertex>",
+              `#include <begin_vertex>
+              transformed.x+=sin(breeze*1.42+instanceMatrix[3].x)*uv.y*uv.y*.19;
+              vec3 origin=instanceMatrix[3].xyz;
+              vColor.rgb*=.92+.075*sin(origin.x*.087+origin.z*.17+breeze*.24)+.04*cos(origin.z*.207-breeze*.18);
+              vec3 delta=mat3(viewMatrix)*(origin-driver-vec3(0.,.75,0.));
+              float size=length(instanceMatrix[1].xyz);
+              float cover=delta.z>0.?smoothstep(2.8,3.2+4.5*size,length(delta.xy)):1.;
+              transformed*=cover;
+              // Keep the trunk planted as the crown clears the car.
+              transformed.y-=(1.-cover)*2.96;
+            `,
+            );
+        };
+        const shadow = new T.MeshDepthMaterial({
+          map,
+          alphaTest: material.alphaTest,
+          depthPacking: T.RGBADepthPacking,
+        });
+        shadow.onBeforeCompile = (shader) => {
+          shader.vertexShader = tile(shader.vertexShader);
+        };
+        material.addEventListener("dispose", () => shadow.dispose());
+        shadows.set(key, shadow);
+        atlas.set(key, material);
+      }
+      const geo = new T.PlaneGeometry(11, 11, 1, 4);
+      geo.setAttribute(
+        "variation",
+        new T.InstancedBufferAttribute(
+          Float32Array.from(items, (p) =>
+            Math.floor((p.angle * 16) / (Math.PI * 2)),
+          ),
+          1,
+        ),
+      );
+      const mesh = new T.InstancedMesh(geo, material, items.length);
+      mesh.customDepthMaterial = shadows.get(key);
+      mesh.name = "canopy-" + key;
+      mesh.visible = false;
+      items.forEach(({ x, y, z, size, tint }, i) => {
+        temp.position.set(x, y + size * 4, z);
+        temp.quaternion.setFromRotationMatrix(treeView);
+        temp.scale.setScalar(size);
+        temp.updateMatrix();
+        mesh.setMatrixAt(i, temp.matrix);
+        mesh.setColorAt(
+          i,
+          stage === "alpine"
+            ? tone.setRGB(tint * 0.87, tint * 0.94, tint)
+            : tone.setRGB(
+                tint * (0.86 + 0.15 * Math.sin(x)),
+                tint * (0.9 + 0.09 * Math.sin(z)),
+                tint * (0.83 + 0.12 * Math.cos(z)),
+              ),
+        );
+      });
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
+      return mesh;
+    };
+    const temp = new T.Object3D(),
+      tone = new T.Color();
+    for (const { key, items } of buckets.values()) {
+      const source = library.getObjectByName(key);
+      const geometry =
+        key === "grit"
+          ? pebble
+          : source instanceof T.Mesh
+            ? source.geometry
+            : undefined;
+      if (!geometry) continue;
+      const detail = groundCover.test(key);
+      const mesh = new T.InstancedMesh(
+        geometry,
+        /^(fan|marshalFlag|windsock)/.test(key)
+          ? moving
+          : botanical.test(key)
+            ? leaf
+            : still,
+        items.length,
+      );
+      mesh.name = "season-" + key;
+      items.forEach(({ x, y, z, angle, size, tint }, i) => {
+        temp.position.set(x, y - 0.016, z);
+        temp.scale.setScalar(size);
+        temp.rotation.set(0, angle, 0);
+        temp.updateMatrix();
+        mesh.setMatrixAt(i, temp.matrix);
+        mesh.setColorAt(i, tone.setScalar(tint));
+      });
+      mesh.computeBoundingSphere();
+      mesh.receiveShadow = true;
+      const centre = mesh.boundingSphere!.center;
+      this.cells.push({
+        mesh,
+        canopy: crown(key, items),
+        x: centre.x,
+        z: centre.z,
+        detail,
+        count: items.length,
+        shadow: !detail,
+        scatter: detail ? new Scatter(mesh) : undefined,
+      });
+      this.group.add(mesh);
+    }
+    // The stage owns the used geometries. Drop the imported placeholder materials.
+    const unused = new Set<T.Material>();
+    library.traverse((o) => {
+      if (o instanceof T.Mesh)
+        for (const m of Array.isArray(o.material) ? o.material : [o.material])
+          unused.add(m);
+    });
+    unused.forEach((m) => m.dispose());
+    this.group.name = "seasonal-field";
+  }
+  update(car: T.Vector3, low: boolean, dt: number, camera?: T.Camera) {
+    this.wind.value += dt;
+    this.speed.value =
+      dt > 0 ? Math.min(1, this.driver.value.distanceTo(car) / dt / 15) : 0;
+    this.traffic?.(this.wind.value, car.x);
+    this.driver.value.copy(car);
+    if (camera) {
+      camera.updateMatrixWorld();
+      this.currentProjection.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      );
+      const a = this.currentProjection.elements,
+        b = this.projection.elements;
+      if (
+        Math.abs(a[12] - b[12]) > 0.06 ||
+        Math.abs(a[13] - b[13]) > 0.08 ||
+        Math.abs(a[0] - b[0]) > 0.0005 ||
+        Math.abs(a[5] - b[5]) > 0.0005
+      )
+        this.lastX = Infinity;
+    }
+    if (
+      Math.abs(car.x - this.lastX) + Math.abs(car.z - this.lastZ) < 4 &&
+      low === this.low
+    )
+      return;
+    this.projection.copy(this.currentProjection);
+    this.low = low;
+    this.lastX = car.x;
+    this.lastZ = car.z;
+    for (const c of this.cells) {
+      if (camera && c.scatter) {
+        c.scatter.select(this.projection, low);
+        c.mesh.visible = c.mesh.count > 0;
+        continue;
+      }
+      const distance = Math.hypot(car.x - c.x, car.z - c.z);
+      const visible = distance < (c.detail ? (low ? 43 : 69) : low ? 81 : 113);
+      const shadow = c.shadow && distance < (low ? 42 : 65);
+      const useAtlas =
+        c.canopy &&
+        Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
+      if (c.canopy) {
+        c.canopy.visible = visible && !!useAtlas;
+        c.canopy.castShadow = shadow;
+      }
+      c.mesh.visible = visible && !useAtlas;
+      c.mesh.castShadow = shadow;
+      c.mesh.count = c.detail && low ? Math.ceil(c.count * 0.32) : c.count;
+    }
+  }
+}
+export function discardField(library: T.Group) {
+  releaseVisual(library);
+}

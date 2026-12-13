@@ -1,14 +1,38 @@
 import * as T from 'three';
 export type Graphics='auto'|'high'|'low';
 export function initialGraphics(saved:string|null,migrated:boolean):Graphics{return migrated&&(saved==='auto'||saved==='high'||saved==='low')?saved:saved==='low'?'low':'high';}
+// Two bad windows lower quality. Require six healthy windows before retrying a
+// higher tier to avoid constantly reallocating render targets near the limit.
+export class FrameBudget {
+ private elapsed=0; private frames=0; private missed=0; private slow=0; private healthy=0;
+ sample(dt:number,tier:number){
+   if(dt<=0||dt>=.25)return tier;
+   this.elapsed+=dt;this.frames++;if(dt>.025)this.missed++;
+   if(this.elapsed<2)return tier;
+   const fps=this.frames/this.elapsed, misses=this.missed/this.frames;
+   this.elapsed=0;this.frames=0;this.missed=0;
+   this.slow=fps<53||misses>.12?this.slow+1:0;
+   this.healthy=fps>=58&&misses<.02?this.healthy+1:0;
+   if(this.slow>=2&&tier<2){this.slow=0;return tier+1;}
+   if(this.healthy>=6&&tier>0){this.healthy=0;return tier-1;}
+   return tier;
+ }
+}
 export class MiniatureRenderer{
+ private budget=new FrameBudget();
  graphics:Graphics='high';low=false;private tier=0;private slow=0;private frames=0;private total=0;private width=1;private height=1;
- constructor(private renderer:T.WebGLRenderer,private scene:T.Scene,private camera:T.Camera,private sun:T.DirectionalLight){try{const g=localStorage.getItem('rally-graphics'),migrated=localStorage.getItem('rally-graphics-v43');this.graphics=initialGraphics(g,Boolean(migrated));localStorage.setItem('rally-graphics',this.graphics);localStorage.setItem('rally-graphics-v43','1');localStorage.removeItem('rally-miniature-focus');}catch{}this.resetTier();this.apply();}
+ constructor(private renderer:T.WebGLRenderer,private scene:T.Scene,private camera:T.Camera,private sun:T.DirectionalLight,private prefix=""){try{const g=localStorage.getItem(this.prefix+'rally-graphics'),migrated=localStorage.getItem(this.prefix+'rally-graphics-v43');this.graphics=this.prefix&&!g?"auto":initialGraphics(g,Boolean(migrated));localStorage.setItem(this.prefix+'rally-graphics',this.graphics);localStorage.setItem(this.prefix+'rally-graphics-v43','1');localStorage.removeItem(this.prefix+'rally-miniature-focus');}catch{}this.resetTier();this.apply();}
  private resetTier(){this.tier=this.graphics==='low'?2:this.graphics==='auto'&&matchMedia('(pointer:coarse)').matches?1:0;}
  private apply(){this.low=this.tier>0;const ratio=Math.min(devicePixelRatio,this.graphics==='high'?1.35:[1,.85,.7][this.tier]);this.renderer.setPixelRatio(ratio);this.renderer.setSize(this.width,this.height);const size=this.graphics==='high'?2048:this.tier===2?512:1024;if(this.sun.shadow.mapSize.x!==size){this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.sun.shadow.mapSize.set(size,size);}this.scene.traverse(o=>{if(o.userData.miniatureDetail)o.visible=!this.low;if(o instanceof T.InstancedMesh&&o.geometry.getAttribute('particleAlpha')){o.userData.fullCount??=o.count;o.count=Math.ceil(o.userData.fullCount*[1,.6,.35][this.tier]);}});}
- set(graphics:Graphics){this.graphics=graphics;this.resetTier();this.slow=0;this.frames=0;this.total=0;try{localStorage.setItem('rally-graphics',graphics);}catch{}this.apply();}
+ set(graphics:Graphics){this.budget=new FrameBudget();this.graphics=graphics;this.resetTier();this.slow=0;this.frames=0;this.total=0;try{localStorage.setItem(this.prefix+'rally-graphics',graphics);}catch{}this.apply();}
  resize(w:number,h:number){this.width=w;this.height=h;}
- render(camera:T.Camera,dt:number,active:boolean){if(active&&dt<.25&&this.graphics==='auto'&&this.tier<2){this.frames++;this.total+=dt;if(this.total>=2){this.slow=this.frames/this.total<53?this.slow+this.total:0;this.frames=0;this.total=0;if(this.slow>=4){this.tier++;this.slow=0;this.apply();}}}this.renderer.render(this.scene,camera);}
+ render(camera:T.Camera,dt:number,active:boolean){
+   if(this.prefix){
+     if(active&&this.graphics==='auto'){
+       const tier=this.budget.sample(dt,this.tier);
+       if(tier!==this.tier){this.tier=tier;this.apply();}
+     }
+   }else if(active&&dt<.25&&this.graphics==='auto'&&this.tier<2){this.frames++;this.total+=dt;if(this.total>=2){this.slow=this.frames/this.total<53?this.slow+this.total:0;this.frames=0;this.total=0;if(this.slow>=4){this.tier++;this.slow=0;this.apply();}}}this.renderer.render(this.scene,camera);}
  dispose(){}
 
 }

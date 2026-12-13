@@ -30,15 +30,39 @@ export class StageScenery {
    return;
   }
   for(const [j,index] of bridgeIndices(points,reserved).entries()){
-   const p=points[index],next=points[index+1],bridge=new T.Group();bridge.position.copy(p);bridge.rotation.y=Math.atan2(next.x-p.x,next.z-p.z);this.group.add(bridge);
+   const p=points[index],next=points[index+1],bridge=new T.Group();bridge.name="sponsor-gantry";bridge.position.copy(p);bridge.rotation.y=Math.atan2(next.x-p.x,next.z-p.z);this.group.add(bridge);
    box(17,.7,3.2,selection.stage==='desert'?'#bd9169':'#84918a',0,5.3,0,bridge);
    for(const x of [-7.8,7.8])box(.8,5.2,2.8,'#7a8278',x,2.5,0,bridge);
    for(const z of [-1.65,1.65]){const ad=panel(j?'TURBO • MOTOR OIL':'APEX • RALLY TYRES',j?'#35789d':'#c65437');ad.position.set(0,6.1,z);bridge.add(ad);}
   }
   this.birds=new T.InstancedMesh(new T.ConeGeometry(.4,1.3,3),mat(selection.stage==='alpine'?'#f0eadd':selection.stage==='desert'?'#5c4939':'#344e48'),16);this.birds.frustumCulled=false;this.group.add(this.birds);this.update(0,false);
  }
- update(dt:number,reduced:boolean){
+ private flock?:{anchor:T.Vector3;elapsed:number}[];
+ update(dt:number,reduced:boolean,car?:T.Vector3,points?:T.Vector3[]){
   this.clock+=dt;if(!this.birds)return;
+  if(car&&points){
+   this.birds.visible=!reduced;
+   if(reduced)return;
+   this.flock??=Array.from({length:8},(_,i)=>{
+     const sample=38+Math.floor(i/2)*156;
+     const anchor=points[sample].clone(),direction=points[sample+1].clone().sub(anchor).normalize();
+     anchor.x+=direction.z*(6.8+i%2);anchor.z-=direction.x*(6.8+i%2);
+     return {anchor,elapsed:0};
+   });
+   for(let i=0;i<this.flock.length;i++){
+     const bird=this.flock[i],a=bird.anchor;
+     if(bird.elapsed>0||a.distanceToSquared(car)<225)bird.elapsed+=dt;
+     if(bird.elapsed>7&&a.distanceToSquared(car)>70*70)bird.elapsed=0;
+     const t=bird.elapsed;
+     const yaw=i*2.85,fly=Math.min(1,t*1.2);
+     for(const side of [-1,1]){
+       this.object.position.set(a.x+Math.sin(yaw)*t*5+side*.26*Math.cos(yaw),.48+t*3.6,a.z+Math.cos(yaw)*t*5-side*.26*Math.sin(yaw));
+       this.object.rotation.set(0,yaw,side*(1.3+fly*Math.sin(t*17+i)*.7));
+       this.object.scale.setScalar(t>6?0:.5);this.object.updateMatrix();this.birds.setMatrixAt(i*2+(side===1?1:0),this.object.matrix);
+     }
+   }
+   this.birds.instanceMatrix.needsUpdate=true;return;
+  }
   for(let i=0;i<8;i++)for(const side of [-1,1]){
    const t=this.clock*.12+i*2.3,x=Math.sin(t)*50,z=Math.cos(t*.83+i)*48;
    this.object.position.set(x+side*.4,10+i%3*2,z);this.object.rotation.set(0,t,side*(reduced?.3:.3+Math.sin(this.clock*5+i)*.45));this.object.scale.set(.7,.7,.18);this.object.updateMatrix();this.birds.setMatrixAt(i*2+(side===1?1:0),this.object.matrix);

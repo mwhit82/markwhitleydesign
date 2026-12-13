@@ -1,0 +1,708 @@
+import * as T from "three";
+import { TrialWater } from "../rally/clay-trial-water";
+import { insidePuddle } from "../rally/puddles";
+import type { StageSelection } from "../rally/stages";
+import type { SurfaceEffects } from "../rally/surface-effects";
+import type { RallyWorld } from "../rally/world";
+import {
+  Field,
+  discardField,
+  fieldLibrary,
+  isScenic,
+  paintRoad,
+  terrain,
+} from "./landscape";
+import { Air } from "./air";
+import { WheelTracks } from "./tracks";
+import { WheelWake } from "./wake";
+import { SeasonalSound } from "./sound";
+
+// Project the car towards the isometric camera at banner height. This also
+// works on reverse routes and leaves distant signs and the timing strip solid.
+export class Gantry {
+  private readonly panels: T.Material[] = [];
+  private readonly sponsor: boolean;
+  private readonly cos: number;
+  private readonly sin: number;
+  constructor(private readonly gate: T.Object3D) {
+    this.sponsor = gate.name === "sponsor-gantry";
+    this.cos = Math.cos(gate.rotation.y);
+    this.sin = Math.sin(gate.rotation.y);
+    for (const mesh of gate.children) {
+      if (!(mesh instanceof T.Mesh) || mesh.position.y < 1) continue;
+      const mat = mesh.material;
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.forceSinglePass = true;
+      this.panels.push(mat);
+    }
+  }
+  update(p: T.Vector3, camera: T.Camera, garage: boolean) {
+    this.gate.visible = !garage;
+    if (garage) return;
+    const e = camera.matrixWorld.elements;
+    const lift =
+      (this.gate.position.y + (this.sponsor ? 5.6 : 5) - p.y - 0.8) /
+      Math.max(0.1, e[9]);
+    const x = p.x + e[8] * lift - this.gate.position.x,
+      z = p.z + e[10] * lift - this.gate.position.z;
+    const distance = Math.max(
+      Math.abs(x * this.cos - z * this.sin) - (this.sponsor ? 8.5 : 6.25),
+      Math.abs(x * this.sin + z * this.cos) - (this.sponsor ? 1.65 : 0.26),
+    );
+    const opacity = 0.08 + 0.92 * T.MathUtils.smoothstep(distance, 2.4, 5);
+    for (const mat of this.panels) mat.opacity = opacity;
+  }
+}
+
+function finishMaterials(model: T.Object3D) {
+  // Preserve the imported textures and material sharing across body panels.
+  const paintwork = new Map<T.MeshStandardMaterial, T.MeshPhysicalMaterial>();
+  const coat = (original: T.Material) => {
+    if (
+      !(original instanceof T.MeshStandardMaterial) ||
+      !/body|blue clay|clay_blue|livery|paint|fairing|shell|bonnet/i.test(
+        original.name,
+      )
+    )
+      return original;
+    const prior = paintwork.get(original);
+    if (prior) return prior;
+    const panel = new T.MeshPhysicalMaterial();
+    T.MeshStandardMaterial.prototype.copy.call(panel, original);
+    panel.defines = { STANDARD: "", PHYSICAL: "" };
+    panel.clearcoat = 0.74;
+    panel.clearcoatRoughness = 0.15;
+    paintwork.set(original, panel);
+    return panel;
+  };
+  model.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    o.material = Array.isArray(o.material)
+      ? o.material.map(coat)
+      : coat(o.material);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!(m instanceof T.MeshStandardMaterial)) continue;
+      const paint =
+        /body|blue clay|clay_blue|livery|paint|fairing|shell|bonnet/i.test(
+          m.name,
+        );
+      if (paint || /glaz|glass|visor|window/i.test(m.name)) {
+        m.roughness = paint ? 0.26 : 0.13;
+        m.metalness = paint ? 0.37 : 0.52;
+        m.envMapIntensity = 1.8;
+        m.normalScale.setScalar(0.014);
+        if (!paint) m.color.set(0x233643);
+      } else if (/alloy|chrome|gold|metal/i.test(m.name)) {
+        m.roughness = 0.29;
+        m.metalness = 0.72;
+        m.envMapIntensity = 1.5;
+      } else if (/tyre|rubber/i.test(m.name)) {
+        m.color.set(0x1b1b1c);
+        m.roughness = 0.82;
+        m.normalScale.setScalar(0.37);
+      } else if (/lens|lamp/i.test(m.name)) m.roughness = 0.14;
+      else if (/trim|charcoal|grille/i.test(m.name)) {
+        m.roughness = 0.54;
+        m.metalness = 0.16;
+      } else if (/instrument_light/i.test(m.name)) {
+        m.color.set(0xffe6b2);
+        m.roughness = 0.23;
+      }
+    }
+  });
+  for (const original of paintwork.keys()) original.dispose();
+}
+
+function roadFinish(road: T.Mesh, wet: boolean) {
+  const mat = road.material as T.MeshStandardMaterial;
+  const pixels = new Uint8Array(256 * 256 * 4);
+  let seed = 173;
+  for (let i = 0; i < pixels.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    const grain = (seed >>> 24) / 255;
+    pixels.set(
+      [grain * 255, wet ? 48 + grain * 195 : 210 + grain * 45, 222, 255],
+      i,
+    );
+  }
+  const tex = new T.DataTexture(pixels, 256, 256);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(21, 20);
+  tex.generateMipmaps = true;
+  tex.magFilter = T.LinearFilter;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
+  mat.bumpMap = tex;
+  mat.bumpScale = wet ? 0.035 : 0.055;
+  mat.roughnessMap = tex;
+  mat.roughness = wet ? 0.57 : 0.94;
+  mat.envMapIntensity = wet ? 0.52 : 0.13;
+}
+
+export class SeasonalPresentation {
+  private generation = 0;
+  private field?: Field;
+  private fx?: SurfaceEffects;
+  private height?: (x: number, z: number) => number;
+  private tracks?: WheelTracks;
+  private air?: Air;
+  private wake?: WheelWake;
+  private lastSpeed = 0;
+  private suspension = 0;
+  private nearPool = new T.Vector3();
+  private waterView = new T.Matrix4();
+  groundAt(x: number, z: number) {
+    if (!this.height) return 0;
+    const h = this.height;
+    return (
+      Math.max(
+        h(x, z),
+        0.25 *
+          (h(x - 1, z - 1) +
+            h(x + 1, z + 1) +
+            h(x + 1, z - 1) +
+            h(x - 1, z + 1)),
+      ) + 0.08
+    );
+  }
+  recover() {
+    this.tracks?.disconnect();
+    this.lastSpeed = 0;
+    this.suspension = 0;
+  }
+  clearTyres() {
+    this.tracks?.reset();
+  }
+  private water?: TrialWater;
+  private hidden: T.Object3D[] = [];
+  private clock = 0;
+  private lightTime = { value: 0 };
+  private lastHeight = 0;
+  private wheels: T.Object3D[] = [];
+  private motes?: T.Points;
+  private sky?: T.Mesh;
+  private sun?: T.DirectionalLight;
+  private sunDirection = new T.Vector3();
+  private contact?: T.Mesh;
+  private gates: Gantry[] = [];
+  private puddleFaces: T.Object3D[] = [];
+  private waveIndex = 0;
+  private nextWave = 0;
+  private waves = Array.from({ length: 32 }, () => ({ x: 0, z: 0, age: 5 }));
+  private lastCamera = new T.Vector3();
+  readonly sound: SeasonalSound;
+  ready: Promise<void> = Promise.resolve();
+  paint = paintRoad;
+  constructor(readonly initial: StageSelection) {
+    this.sound = new SeasonalSound(initial);
+  }
+
+  finishCar(model: T.Group) {
+    finishMaterials(model);
+    this.wheels = [];
+    model.traverse((o) => {
+      if (/^wheel_(front|rear)_(left|right)$/.test(o.name)) this.wheels.push(o);
+    });
+    // Tread blocks share one draw per spinning wheel. Keep all original pivot transforms.
+    if (this.wheels.length !== 4) return;
+    const hero = !!model.getObjectByName("approved_impreza");
+    if (!hero && !model.children.some((o) => /^vehicle_[1-7]$/.test(o.name)))
+      return;
+    const geo = new T.BoxGeometry(0.31, 0.037, 0.052),
+      mat = new T.MeshStandardMaterial({ color: 0x191c1d, roughness: 0.9 });
+    const dummy = new T.Object3D();
+    const discGeo = new T.CylinderGeometry(0.29, 0.29, 0.04, 24).rotateZ(
+      Math.PI / 2,
+    );
+    const discMat = new T.MeshStandardMaterial({
+      color: 0xa8a8a8,
+      metalness: 0.74,
+      roughness: 0.36,
+    });
+    for (const wheel of this.wheels) {
+      const spin = wheel;
+      const disc = new T.Mesh(discGeo, discMat);
+      disc.position.x = Math.sign(wheel.position.x) * (hero ? 0.19 : 0.13);
+      spin.add(disc);
+      const tread = new T.InstancedMesh(geo, mat, 38);
+      for (let i = 0; i < tread.count; i++) {
+        const a = (i * Math.PI * 2) / tread.count;
+        dummy.position.set(
+          0,
+          Math.cos(a) * (hero ? 0.542 : 0.51),
+          Math.sin(a) * (hero ? 0.542 : 0.51),
+        );
+        dummy.rotation.x = a;
+        dummy.updateMatrix();
+        tread.setMatrixAt(i, dummy.matrix);
+      }
+      spin.add(tread);
+    }
+  }
+
+  stage(
+    w: RallyWorld,
+    road: T.Mesh,
+    base: T.Mesh | undefined,
+    fallback: T.Object3D[],
+    fx: SurfaceEffects,
+    sun: T.DirectionalLight,
+    hemi: T.HemisphereLight,
+  ) {
+    const stage = w.selection.stage;
+    const wet = w.selection.weather === "rain",
+      night = w.selection.timeOfDay === "night";
+    this.fx = fx;
+    this.sound.selection = w.selection;
+    this.clock = 0;
+    this.lastHeight = 0;
+    this.nextWave = 0;
+    this.waves.forEach((wave) => (wave.age = 5));
+    roadFinish(road, wet);
+    if (isScenic(stage)) {
+      const layer = road.material as T.MeshStandardMaterial;
+      layer.onBeforeCompile = (shader) => {
+        shader.uniforms.elapsed = this.lightTime;
+        shader.vertexShader =
+          "uniform float elapsed; varying float lightCover;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+           lightCover=.91+.065*sin(position.x*.087-position.y*.17+elapsed*.24)+.04*cos(position.y*.207+elapsed*.18);`,
+          );
+        shader.fragmentShader =
+          "varying float lightCover;\n" +
+          shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+           diffuseColor.rgb*=lightCover;`,
+          );
+      };
+    }
+    const shadow = document.createElement("canvas");
+    shadow.width = shadow.height = 96;
+    const ctx = shadow.getContext("2d")!;
+    const falloff = ctx.createRadialGradient(48, 48, 10, 48, 48, 48);
+    falloff.addColorStop(0, "#100c07db");
+    falloff.addColorStop(0.58, "#100c07a8");
+    falloff.addColorStop(1, "#100c0700");
+    ctx.fillStyle = falloff;
+    ctx.fillRect(0, 0, 96, 96);
+    this.contact = new T.Mesh(
+      new T.PlaneGeometry(4.1, 6.35),
+      new T.MeshBasicMaterial({
+        transparent: true,
+        map: new T.CanvasTexture(shadow),
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.contact.renderOrder = 2;
+    w.root.add(this.contact);
+    w.root.traverse((o) => {
+      if (
+        o.name === "start-gantry" ||
+        o.name === "finish-gantry" ||
+        o.name === "sponsor-gantry"
+      )
+        this.gates.push(new Gantry(o));
+    });
+    this.sun = sun;
+    this.sunDirection.copy(sun.position).normalize().multiplyScalar(121);
+    w.root.add(sun.target);
+    Object.assign(sun.shadow.camera, {
+      left: -60,
+      right: 60,
+      top: 60,
+      bottom: -60,
+      near: 1,
+      far: 260,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.00025;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.radius = 2.1;
+    const scenic = isScenic(stage);
+    w.renderer.toneMappingExposure = scenic
+      ? night
+        ? 1.03
+        : stage === "alpine"
+          ? 0.78
+          : 0.96
+      : 1.07;
+    w.scene.environmentIntensity = scenic ? 0.52 : 0.39;
+    if (!scenic || !base) return;
+    const height = (this.height = terrain(w, base, stage));
+    this.tracks = new WheelTracks(w.selection, (x, z) => {
+      return Math.max(height(x, z), w.roadHeightAt(x, z));
+    });
+    fx.tracks.visible = false;
+    w.root.add(this.tracks.mesh);
+    if (!w.atmosphere.reduced) {
+      this.air = new Air();
+      w.root.add(this.air.mesh);
+      this.wake = new WheelWake(w);
+      w.root.add(this.wake.mesh);
+    }
+    if (!night) {
+      hemi.color.set(stage === "alpine" ? 0xc4dcff : 0xd2e3f7);
+      hemi.groundColor.set(stage === "desert" ? 0xc78157 : 0x625342);
+      const golden =
+        w.selection.timeOfDay === "sunset" ||
+        w.selection.timeOfDay === "sunrise";
+      hemi.intensity = stage === "alpine" ? 1.12 : golden ? 1.31 : 1.54;
+      if (golden) hemi.groundColor.set(0x9b5846);
+      sun.intensity = wet ? 2.5 : stage === "alpine" ? 2.6 : 3.9;
+      sun.color.set(
+        stage === "mountain"
+          ? 0xffc186
+          : golden
+            ? 0xffcf99
+            : stage === "desert"
+              ? 0xffe4c3
+              : 0xfff0dc,
+      );
+    }
+    const fog = w.scene.fog;
+    if (fog instanceof T.Fog) {
+      if (w.selection.weather !== "fog" && w.selection.weather !== "haze") {
+        fog.near = 68;
+        fog.far = 159;
+      }
+      if (!night)
+        fog.color.set(
+          stage === "desert"
+            ? 0xf5c499
+            : stage === "mountain"
+              ? 0xf8bf90
+              : 0xc4d8e6,
+        );
+    }
+    const sky = (this.sky = new T.Mesh(
+      new T.SphereGeometry(257, 32, 16),
+      new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: {
+          horizon: { value: fog?.color ?? new T.Color(0xb5cee0) },
+          zenith: {
+            value: new T.Color(night ? 0x09112b : wet ? 0x79889b : 0x4775aa),
+          },
+        },
+        vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec3 v;uniform vec3 horizon,zenith;
+        void main(){gl_FragColor=vec4(mix(horizon,zenith,smoothstep(0.,.67,normalize(v).y)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }`,
+      }),
+    ));
+    sky.renderOrder = -100;
+    sky.frustumCulled = false;
+    w.root.add(sky);
+    if (fx.puddles.length) {
+      const water = (this.water = new TrialWater(
+        fx.puddles.map((p) => ({ ...p, depth: 0.02, level: 0.078 })),
+      ));
+      water.lighting(night, wet);
+      water.group.children.forEach(
+        (o, i) => (o.rotation.z = fx.puddles[i].angle),
+      );
+      this.puddleFaces = fx.group.children.filter(
+        (o) => o instanceof T.Mesh && o.geometry.type === "CircleGeometry",
+      );
+      for (const face of this.puddleFaces) {
+        const mat = (face as T.Mesh).material as T.MeshStandardMaterial;
+        mat.opacity = 0.33;
+        mat.color.set(0x6e6454);
+      }
+      for (const pool of water.group.children) {
+        const mat = (pool as T.Mesh).material as T.ShaderMaterial;
+        mat.fragmentShader = mat.fragmentShader
+          .replace(
+            "float alpha=1.-smoothstep(.90,1.,length(local));",
+            "float alpha=1.-smoothstep(.66,1.,length(local)+.075*sin(world.x*4.)+.051*sin(world.z*5.)+.04*sin(world.x*13.+world.z*7.));",
+          )
+          .replace("tint*.28", "vec3(.145,.107,.072)")
+          .replace("alpha*.94", "alpha*.71");
+      }
+      water.group.visible = false;
+      w.root.add(water.group);
+      this.hidden = [
+        road,
+        base,
+        fx.group,
+        this.tracks.mesh,
+        ...(this.air ? [this.air.mesh] : []),
+      ];
+    }
+    if (!w.atmosphere.reduced && stage !== "alpine") {
+      const pos = new T.BufferAttribute(new Float32Array(180 * 3), 3);
+      for (let i = 0; i < pos.count; i++)
+        pos.setXYZ(
+          i,
+          ((i * 17.37) % 58) - 29,
+          (i * 2.391) % 10,
+          ((i * 7.19) % 58) - 29,
+        );
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", pos);
+      this.motes = new T.Points(
+        geo,
+        new T.PointsMaterial({
+          color: stage === "mountain" ? 0xff9516 : 0xffecae,
+          size: stage === "mountain" ? 0.135 : 0.064,
+          transparent: true,
+          opacity: 0.68,
+          depthWrite: false,
+        }),
+      );
+      this.motes.frustumCulled = false;
+      w.root.add(this.motes);
+    }
+    const generation = this.generation;
+    this.ready = fieldLibrary()
+      .then((lib) => {
+        if (
+          generation !== this.generation ||
+          w.disposed ||
+          w.mode !== "garage"
+        ) {
+          discardField(lib);
+          return;
+        }
+        this.field = new Field(w, stage, lib, height, base);
+        for (const o of fallback) o.visible = false;
+        w.root.add(this.field.group);
+        // Tiny roadside debris is subpixel in the reflected camera.
+        for (const cell of this.field.cells)
+          if (cell.detail) this.hidden.push(cell.mesh);
+        w.host.dataset.scenery = stage;
+        // Include the active biome in pre-race preparation. A stalled image
+        // must never keep the fallback mesh from starting the race.
+        return Promise.race([
+          Promise.all(this.field.foliage),
+          new Promise<void>((resolve) => setTimeout(resolve, 1800)),
+        ]).then(() => {});
+      })
+      .catch(() => {
+        if (generation === this.generation) w.host.dataset.scenery = "fallback";
+      });
+  }
+
+  warmReflections(w: RallyWorld) {
+    // Allocate the mirror and compile its clipped materials before racing.
+    if (this.water && !w.miniature.low)
+      this.water.update(
+        1 / 15,
+        this.waves,
+        w.renderer,
+        w.scene,
+        w.camera,
+        this.hidden,
+      );
+  }
+
+  impact(speed: number) {
+    this.sound.impact = Math.max(this.sound.impact, Math.min(1, speed / 19));
+  }
+  update(w: RallyWorld, camera: T.Camera, dt: number) {
+    const p = w.vehicle.position,
+      low = w.miniature.low,
+      reduced = w.atmosphere.reduced;
+    const speed = w.velocity.length();
+    this.clock += dt;
+    this.lightTime.value = reduced ? 0 : this.clock;
+    this.sky?.position.copy(camera.position);
+    for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
+    if (this.sun) {
+      const target = this.sun.target;
+      target.position.set(Math.round(p.x / 3) * 3, 0, Math.round(p.z / 3) * 3);
+      this.sun.position.copy(target.position).add(this.sunDirection);
+    }
+    if (this.contact) {
+      this.contact.position.set(
+        p.x,
+        Math.max(0.085, p.y - 0.013 - (w.selected === 9 ? 0.85 : 0)),
+        p.z,
+      );
+      this.contact.rotation.set(-Math.PI / 2, 0, w.vehicle.rotation.y);
+      if (this.height) {
+        const ground = Math.max(
+          this.height(p.x, p.z),
+          w.roadHeightAt(p.x, p.z),
+        );
+        this.contact.position.y = ground + 0.048;
+        (this.contact.material as T.MeshBasicMaterial).opacity =
+          0.86 - Math.min(0.68, Math.max(0, p.y - ground - 0.08) * 0.38);
+        this.contact.rotation.x += Math.atan(
+          (this.height(p.x, p.z - 1) - this.height(p.x, p.z + 1)) * 0.5,
+        );
+        this.contact.rotation.y = Math.atan(
+          (this.height(p.x + 1, p.z) - this.height(p.x - 1, p.z)) * 0.5,
+        );
+      }
+      this.contact.scale.x = w.selected === 10 ? 0.46 : 1;
+    }
+    this.field?.update(p, low, reduced ? 0 : dt, camera);
+    if (this.motes) {
+      this.motes.visible = !low;
+      const attr = this.motes.geometry.attributes.position;
+      const x = Math.floor(p.x / 58) * 58,
+        z = Math.floor(p.z / 58) * 58;
+      for (let i = 0; i < attr.count; i++) {
+        const dx =
+          attr.getX(i) + x - p.x + dt * (1.7 + 0.6 * Math.sin(this.clock + i));
+        const dz = attr.getZ(i) + z - p.z;
+        const dist = dx * dx + dz * dz;
+        const kick =
+          dist < 42 && attr.getY(i) < 2.8 ? speed * dt * (1 - dist / 42) : 0;
+        attr.setXYZ(
+          i,
+          p.x -
+            x +
+            T.MathUtils.euclideanModulo(dx + 29 + kick * dx * 0.42, 58) -
+            29,
+          (attr.getY(i) + 10 - dt * 0.88 + kick * 0.88) % 10,
+          p.z -
+            z +
+            T.MathUtils.euclideanModulo(dz + 29 + kick * dz * 0.42, 58) -
+            29,
+        );
+      }
+      attr.needsUpdate = true;
+      this.motes.position.set(x, 0, z);
+    }
+    const racing = w.mode === "race",
+      sound = this.sound;
+    const slip = Math.abs(
+      w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle),
+    );
+    sound.slip = slip / 7;
+    sound.shoulder = racing && w.nearest(p.x, p.z).distance > 5.6;
+    sound.wet =
+      racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
+    if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
+    this.wake?.update(w, dt, slip, sound.wet);
+    this.air?.update(w, this.field, dt);
+    let waterDistance = Infinity;
+    const across = this.lastCamera
+      .set(1, 0, 0)
+      .applyQuaternion(camera.quaternion);
+    for (const bridge of this.field?.bridges ?? []) {
+      const distance = bridge.distanceTo(p);
+      if (distance < waterDistance) {
+        waterDistance = distance;
+        sound.waterPan =
+          (0.8 * ((bridge.x - p.x) * across.x + (bridge.z - p.z) * across.z)) /
+          Math.max(1, distance);
+      }
+    }
+    sound.stream = T.MathUtils.clamp(1 - waterDistance / 31, 0, 1);
+    sound.traffic = this.field
+      ? T.MathUtils.clamp(1 - Math.abs(p.x + 89) / 43, 0, 1)
+      : 0;
+    let nearest = Infinity,
+      pan = 0;
+    const right = across;
+    for (const crowd of this.field?.crowds ?? []) {
+      const dist = crowd.distanceTo(p);
+      if (dist < nearest) {
+        nearest = dist;
+        pan =
+          ((crowd.x - p.x) * right.x + (crowd.z - p.z) * right.z) /
+          Math.max(1, dist);
+      }
+    }
+    sound.pan = T.MathUtils.clamp(pan, -1, 1) * 0.78;
+    if (w.audio)
+      w.audio.crowdDistance = Math.min(w.audio.crowdDistance, nearest);
+    if (racing && p.y < 0.25 && this.lastHeight > 0.36)
+      this.impact(speed * 0.55);
+    this.lastHeight = p.y;
+    if (dt > 0) {
+      const load =
+        racing && !reduced
+          ? T.MathUtils.clamp((speed - this.lastSpeed) / dt, -14, 12)
+          : 0;
+      this.suspension = T.MathUtils.damp(
+        this.suspension,
+        load * 0.0065,
+        10,
+        dt,
+      );
+      this.lastSpeed = speed;
+      if (w.selected < 8) {
+        const lateral =
+          racing && !reduced
+            ? T.MathUtils.clamp(w.vehicle.rotation.z, -0.05, 0.05)
+            : 0;
+        for (const wheel of this.wheels) {
+          const rest = (wheel.userData.restY ??= wheel.position.y);
+          const chatter =
+            racing && !reduced
+              ? 0.018 *
+                Math.sin(this.clock * 27 + wheel.position.z) *
+                Math.min(1, speed / 14)
+              : 0;
+          wheel.position.y =
+            rest +
+            chatter -
+            this.suspension * Math.sign(wheel.position.z) -
+            lateral * Math.sign(wheel.position.x);
+        }
+        if (racing && !reduced) w.vehicle.rotation.x -= this.suspension * 0.46;
+      }
+    }
+    if (this.water && this.fx) {
+      this.waterView.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      );
+      const water = this.water;
+      water.group.visible =
+        !low &&
+        this.fx.puddles.some((pool) => {
+          const pt = this.nearPool
+            .set(pool.x, pool.y, pool.z)
+            .applyMatrix4(this.waterView);
+          const e = camera.projectionMatrix.elements;
+          return Math.abs(pt.x) < 1 + 6 * e[0] && Math.abs(pt.y) < 1 + 6 * e[5];
+        });
+      for (const face of this.puddleFaces) face.visible = !water.group.visible;
+      if (water.group.visible && dt > 0) {
+        for (const wave of this.waves) wave.age += dt;
+        if (!reduced && sound.wet && this.clock > this.nextWave) {
+          const wave = this.waves[this.waveIndex++ % 32];
+          wave.x = p.x;
+          wave.z = p.z;
+          wave.age = 0;
+          this.nextWave = this.clock + 0.055;
+        }
+        water.update(dt, this.waves, w.renderer, w.scene, camera, this.hidden);
+      }
+    }
+  }
+  clearStage() {
+    this.generation++;
+    this.ready = Promise.resolve();
+    this.water?.group.removeFromParent();
+    this.water?.dispose();
+    this.water = undefined;
+    this.height = undefined;
+    this.air = undefined;
+    this.tracks = undefined;
+    this.wake = undefined;
+    this.gates = [];
+    this.contact = undefined;
+    this.sun = undefined;
+    this.puddleFaces = [];
+    this.field = undefined;
+    this.motes = undefined;
+    this.sky = undefined;
+    this.fx = undefined;
+    this.hidden = [];
+    this.wheels = [];
+  }
+}

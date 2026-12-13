@@ -80,7 +80,7 @@ export class RallyAudio {
   // The render loop only publishes these numbers. Audio work is bounded to 20 Hz.
   drive: DriveSound = { speed: 0, throttle: 0, brake: 0, sliding: false };
 
-  constructor(private onError: () => void, private onPlayback: (active:boolean)=>void = ()=>{}) {
+  constructor(private onError: () => void, private onPlayback: (active:boolean)=>void = ()=>{}, private sound?: import("../rally-v2/sound").SeasonalSound) {
     this.ambience.loop = true;
     this.ambience.preload = "auto";
     this.ambience.load();
@@ -158,6 +158,7 @@ export class RallyAudio {
       this.master = this.context.createGain();
       this.master.gain.value = 0.45;
       this.master.connect(this.context.destination);
+      this.sound?.connect(this.context,this.master);
       this.voiceBus=this.context.createGain();this.voiceBus.gain.value=.50;this.voiceBus.connect(this.master);
     }
     this.decoding ??= this.decode();
@@ -224,7 +225,7 @@ export class RallyAudio {
       const gain = context.createGain();
       gain.gain.value = 0;
       source.connect(gain);
-      gain.connect(this.master!);
+      gain.connect(this.sound?.engine??this.master!);
       source.start();
       return { source, gain };
     });
@@ -238,8 +239,8 @@ export class RallyAudio {
   }
 
   setEnvironment(stage: string) {
-    this.indoor=stage==="kart";this.ambience.volume=1;
-    const next = ["nyc","neon"].includes(stage) ? "/rally/nyc-ambience.wav" : stage === "forest" || stage === "alpine" || ["kart","mx"].includes(stage) ? "/rally/forest-birds.wav" : "/rally/open-wind.wav";
+    this.indoor=stage==="kart";this.ambience.volume=this.sound ? .29 : 1;
+    const next = ["nyc","neon"].includes(stage) ? "/rally/nyc-ambience.wav" : stage === "forest" || (!this.sound && stage === "alpine") || ["kart","mx"].includes(stage) ? "/rally/forest-birds.wav" : "/rally/open-wind.wav";
     if (this.ambience.getAttribute("src") === next) return;
     this.ambience.pause();
     this.ambience.src=next;
@@ -252,7 +253,7 @@ export class RallyAudio {
   }
   private crowdSource(name:string,volume:number,loop=false):Layer|null{
     if(!this.context||!this.master||!this.buffers.has(name))return null;
-    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=this.buffers.get(name)!;source.loop=loop;gain.gain.value=volume;source.connect(gain);gain.connect(this.master);source.start();return {source,gain};
+    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=this.buffers.get(name)!;source.loop=loop;gain.gain.value=volume;source.connect(gain);gain.connect(name.startsWith("crowd-")&&this.sound?.crowd?this.sound.crowd:this.master);source.start();return {source,gain};
   }
   private cheer(name:string,volume:number){
     if(!this.playing)return;
@@ -300,6 +301,7 @@ export class RallyAudio {
     if (!this.playing || !this.context || this.layers.length !== 4) return;
     const mix = soundMix(this.drive, this.mode, this.car);
     const time = this.context.currentTime;
+    this.sound?.mix(mix,this.drive,this.mode,this.car,this.voiceLayers.length>0);
     this.layers[0].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[0].gain.gain.setTargetAtTime(mix.idle, time, 0.08);
@@ -322,6 +324,7 @@ export class RallyAudio {
     if (this.interval !== null) window.clearInterval(this.interval);
     this.interval = null;
     this.ambience.pause();
+    this.sound?.silence();
     if(this.context){for(const layer of [...this.layers,...this.cheers,...(this.crowdLoop?[this.crowdLoop]:[])]){layer.gain.gain.cancelScheduledValues(this.context.currentTime);layer.gain.gain.setValueAtTime(0,this.context.currentTime);}}
     if (this.context?.state === "running")
       void this.context.suspend().catch(() => {});
@@ -329,6 +332,7 @@ export class RallyAudio {
   dispose() {
     this.disposed = true;
     this.pause();
+    this.sound?.dispose();
     this.abort.abort();
     for (const layer of this.layers) {
       layer.source.stop();

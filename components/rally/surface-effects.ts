@@ -53,7 +53,7 @@ export class SurfaceEffects {
   if(racing&&speed>1){
    const accumulation=surfaceAccumulation(this.selection,dt,speed,this.mud,this.snow);
    this.mud=accumulation.mud;this.snow=accumulation.snow;
-   if(this.clock>=.06&&distance>.28&&distance<5){
+   if(this.tracks.visible&&this.clock>=.06&&distance>.28&&distance<5){
     const dx=car.x-this.previous.x,dz=car.z-this.previous.z;
     for(const side of (this.selection.stage==='mx'?[0]:[-1,1])){
      const i=this.cursor++%TRACK_CAP;
@@ -73,7 +73,7 @@ export class SurfaceEffects {
    }
   }
   if(!this.hasPrevious||!racing||distance>=5||speed<=1){this.previous.copy(car);this.hasPrevious=true;}
-  for(let i=0;i<TRACK_CAP;i++){this.age[i]=Math.min(8,this.age[i]+dt);this.alpha.setX(i,Math.max(0,Math.min(1-this.age[i]/8,1-(this.travelled-this.bornDistance[i])/61.5)));}this.alpha.needsUpdate=true;
+  if(this.tracks.visible){for(let i=0;i<TRACK_CAP;i++){this.age[i]=Math.min(8,this.age[i]+dt);this.alpha.setX(i,Math.max(0,Math.min(1-this.age[i]/8,1-(this.travelled-this.bornDistance[i])/61.5)));}this.alpha.needsUpdate=true;}
   for(let i=0;i<SPLASH_CAP;i++){
    if(this.life[i]<=0)continue;this.life[i]=Math.max(0,this.life[i]-dt);const j=i*3;this.velocities[j+1]-=dt*8;
    for(let k=0;k<3;k++)this.positions[j+k]+=this.velocities[j+k]*dt;

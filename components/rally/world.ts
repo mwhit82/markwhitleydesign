@@ -83,17 +83,24 @@ export class RallyWorld {
     const id=++this.preparationId;
     this.preparation=(async()=>{
       this.callbacks.preparation?.('Loading car…');
-      await this.modelPending;
+      await Promise.all([this.modelPending,this.presentation?.ready]);
       if(id!==this.preparationId||this.disposed)return false;
-      this.callbacks.preparation?.('Preparing rivals and sound…');
-      await Promise.allSettled([this.prepareGhost(),this.ensureAudio(),this.driverCamera.prepare(this.selected===9?'hover':this.selected===10?'bike':this.selected===8)]);
+      this.callbacks.preparation?.(this.presentation?'Preparing ghost and sound…':'Preparing rivals and sound…');
+      await Promise.allSettled([this.prepareGhost(),this.ensureAudio(),this.driverCamera?.prepare(this.selected===9?'hover':this.selected===10?'bike':this.selected===8)]);
       if(id!==this.preparationId||this.disposed)return false;
-      if(this.roomJoined)await this.rivals.prewarmDrivers(this.roomDrivers,this.vehicle);else this.rivals.prewarm(this.vehicle);
+      if(!this.presentation){
+        if(this.roomJoined)await this.rivals.prewarmDrivers(this.roomDrivers,this.vehicle);else this.rivals.prewarm(this.vehicle);
+      }
       if(id!==this.preparationId||this.disposed)return false;
       this.callbacks.preparation?.('Warming lights and materials…');
       const textures=new Set<T.Texture>();this.scene.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material])for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);});for(const texture of textures)this.renderer.initTexture(texture);
+      this.presentation?.warmReflections(this);
       await this.renderer.compileAsync(this.scene,this.camera);
-      const cockpitVisible=this.driverCamera.cockpit.visible;this.driverCamera.cockpit.visible=true;await this.renderer.compileAsync(this.scene,this.driverCamera.camera);this.driverCamera.cockpit.visible=cockpitVisible;
+      if(this.driverCamera){
+        const {cockpit,camera}=this.driverCamera, visible=cockpit.visible;
+        cockpit.visible=true;
+        try{await this.renderer.compileAsync(this.scene,camera);}finally{cockpit.visible=visible;}
+      }
       if(id!==this.preparationId||this.disposed)return false;
       this.renderer.render(this.scene,this.camera);this.rivals.hidePool();this.preparedKey=key;
       return true;
@@ -112,7 +119,7 @@ export class RallyWorld {
   private subtitleText="";
   private showSubtitle(text:string){if(text!==this.subtitleText){this.subtitleText=text;this.callbacks.subtitle?.(text);}}
   private paceDistance(){const index=Math.max(0,Math.min(650,this.routeProgress(this.vehicle.position))),i=Math.floor(index);return (this.routeDistances[i]??0)+((this.routeDistances[Math.min(650,i+1)]??0)-(this.routeDistances[i]??0))*(index-i);}
-  toggleCodriver(){this.codriverEnabled=!this.codriverEnabled;try{localStorage.setItem("rally-codriver",String(this.codriverEnabled));}catch{}this.audio?.stopVoice();this.showSubtitle("");this.pace?.resync(this.paceDistance());}
+  toggleCodriver(){this.codriverEnabled=!this.codriverEnabled;try{localStorage.setItem(this.prefix+"rally-codriver",String(this.codriverEnabled));}catch{}this.audio?.stopVoice();this.showSubtitle("");this.pace?.resync(this.paceDistance());}
   controls:ControlSettings={...defaultControls};
   touchSteer=0;touchHeld=false;touchActive=false;
   private haptics=new RallyHaptics();
@@ -124,7 +131,11 @@ export class RallyWorld {
   private scenery!:StageScenery;
   private roadSurface:T.Mesh|null=null;
   private surfaceRay=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
-  private playbackHeight(x:number,z:number,desired:number){this.surfaceRay.ray.origin.set(x,20,z);const hit=this.roadSurface?this.surfaceRay.intersectObject(this.roadSurface,false)[0]:null;return Math.max(desired,(hit?.point.y??0)+.04);}
+  roadHeightAt(x:number,z:number){
+    const near=this.nearest(x,z);
+    return .04+rampHeight(near.index,this.ramps)*T.MathUtils.clamp((8-near.distance)/2.4,0,1);
+  }
+  private playbackHeight(x:number,z:number,desired:number){this.surfaceRay.ray.origin.set(x,20,z);const hit=this.roadSurface?this.surfaceRay.intersectObject(this.roadSurface,false)[0]:null;return Math.max(desired,(hit?.point.y??0)+.04,this.presentation?.groundAt(x,z)??0);}
   private lastRallyCar=0;
   private surfaceEffects!:SurfaceEffects;
   private mud:T.InstancedMesh|null=null;
@@ -133,8 +144,8 @@ export class RallyWorld {
   obstacles: { x: number; z: number; radius: number }[] = [];
   scene = new T.Scene();
   camera = new T.OrthographicCamera();
-  driverCamera=new DriverCamera();
-  toggleCamera(){this.driverCamera.enabled=!this.driverCamera.enabled;try{localStorage.setItem('rally-camera',this.driverCamera.enabled?'driver':'isometric');}catch{}}
+  readonly driverCamera?:DriverCamera;
+  toggleCamera(){if(!this.driverCamera)return;this.driverCamera.enabled=!this.driverCamera.enabled;try{localStorage.setItem(this.prefix+'rally-camera',this.driverCamera.enabled?'driver':'isometric');}catch{}}
 
   renderer: T.WebGLRenderer;
   root = new T.Group();
@@ -201,11 +212,15 @@ export class RallyWorld {
   ghostGeneration = 0;
   ghostAbort: AbortController | null = null;
   replaySamples: number[][] = [];
+  private get prefix(){return this.presentation?"rally2:":"";}
   constructor(
     public host: HTMLDivElement,
     public callbacks: Callbacks,
+    private presentation?: import("../rally-v2/presentation").SeasonalPresentation,
   ) {
-    try{this.muted=localStorage.getItem("rally-muted")==="true";}catch{}
+    if(presentation)this.selection={...presentation.initial};
+    else this.driverCamera=new DriverCamera();
+    try{this.muted=localStorage.getItem(this.prefix+"rally-muted")==="true";}catch{}
     this.renderer = new T.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
@@ -233,11 +248,11 @@ export class RallyWorld {
     this.scene.add(sun);
     const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.environmentMap=pmrem.fromScene(room,.05);this.scene.environment=this.environmentMap.texture;this.scene.environmentIntensity=.35;room.dispose();pmrem.dispose();
     this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.1;
-    this.miniature=new MiniatureRenderer(this.renderer,this.scene,this.camera,sun);
+    this.miniature=new MiniatureRenderer(this.renderer,this.scene,this.camera,sun,this.prefix);
     this.nearestCache.clear();this.points = stagePoints(this.selection);this.routeIndex=new RouteIndex(this.points);
     this.checkpoints = [...checkpointIndices];
-    try {const stored=localStorage.getItem("rally-ghost-source");if(stored==="off"||stored==="personal"||stored==="leader")this.ghostSource=stored;}catch{}
-    try {const day=localStorage.getItem("rally-time-of-day");if(timesOfDay.includes(day as typeof timesOfDay[number]))this.selection.timeOfDay=day as typeof timesOfDay[number];}catch{}
+    try {const stored=localStorage.getItem(this.prefix+"rally-ghost-source");if(stored==="off"||stored==="personal"||(stored==="leader"&&!this.presentation))this.ghostSource=stored;}catch{}
+    try {const day=localStorage.getItem(this.prefix+"rally-time-of-day");if(!this.presentation&&timesOfDay.includes(day as typeof timesOfDay[number]))this.selection.timeOfDay=day as typeof timesOfDay[number];}catch{}
     this.buildStage();
     this.choose(0);
     this.miniature.set(this.miniature.graphics);
@@ -248,7 +263,7 @@ export class RallyWorld {
     window.addEventListener("keyup", this.keyup);
     window.addEventListener("blur", this.blur);
     document.addEventListener("visibilitychange", this.visibility);
-    try{this.codriverEnabled=localStorage.getItem("rally-codriver")!=="false";}catch{}
+    try{this.codriverEnabled=localStorage.getItem(this.prefix+"rally-codriver")!=="false";}catch{}
     this.prepareAudio();
     // Browsers that allow autoplay can start immediately. A blocked attempt
     // stays silent and the existing trusted-input handlers retry automatically.
@@ -284,6 +299,7 @@ export class RallyWorld {
     this.selection = isCircuit(selection)?{...selection,laps:selection.laps??3,circuitVersion:2}:{...selection,laps:undefined,circuitVersion:undefined};
     this.clearGhost();
     this.checkpointEffects?.dispose();
+    this.presentation?.clearStage();
     this.release(this.root);
     this.root.clear();this.vehicle=new T.Group();this.visual=null;this.visualGeneration++;
     this.obstacles = [];
@@ -297,7 +313,10 @@ export class RallyWorld {
   }
   buildStage() {
     this.rivals.clear();this.scene.add(this.rivals.group);
-    this.scene.add(this.driverCamera.camera);try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
+    if(this.driverCamera){
+      this.scene.add(this.driverCamera.camera);
+      try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
+    }
     this.ramps=selectRamps(this.points,this.selection);
     this.atmosphere = new Atmosphere(this.points,this.selection);
     const stage = stageDefinition(this.selection);
@@ -308,8 +327,9 @@ export class RallyWorld {
     this.sun.color.set(preset.sun);this.sun.intensity=preset.power;this.sun.position.set(...preset.position as [number,number,number]);
     this.checkpointEffects=new CheckpointEffects(this.atmosphere.reduced);this.root.add(this.checkpointEffects.group);
     const service=this.atmosphere.layout.center;
+    let base:T.Mesh|undefined;
     if(this.selection.stage==='kart')this.root.add(kartFloor(this.atmosphere.layout as KartFinish,this.selection.weather==='snow'));
-    else {const ground=this.box(Math.max(170,Math.abs(service.x)*2+32), 3, Math.max(160,Math.abs(service.z)*2+32), "#ffffff", 0, -1.8, 0);(ground.material as T.MeshStandardMaterial).map=groundGrain(stage.ground);}
+    else {const ground=base=this.box(Math.max(170,Math.abs(service.x)*2+32), 3, Math.max(160,Math.abs(service.z)*2+32), "#ffffff", 0, -1.8, 0);(ground.material as T.MeshStandardMaterial).map=groundGrain(stage.ground);}
     // A single stamped surface cannot fold over itself at tight bends, unlike the old ribbon triangles.
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 2048;
@@ -349,6 +369,7 @@ export class RallyWorld {
       const z = (grain / 2147483647 - 0.5) * 160;
       paint.fillRect(x, z, 0.13, 0.1);
     }
+    this.presentation?.paint(paint,this.points,this.selection);
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = Math.min(
@@ -374,6 +395,7 @@ export class RallyWorld {
     this.root.add(road);
     this.scenery=new StageScenery(this.selection,this.points,(x,z)=>this.atmosphere.reserved(x,z));this.root.add(this.scenery.group);
     this.surfaceEffects=new SurfaceEffects(this.selection,this.points,this.atmosphere.reduced,this.points,this.ramps);this.root.add(this.surfaceEffects.group);
+    const propsStart=this.root.children.length;
     const treePlaces:{x:number;z:number;h:number}[]=[];
     let seed = 42;
     const random = () => {
@@ -414,6 +436,7 @@ export class RallyWorld {
       rock.castShadow = true;
       this.root.add(rock);
     }
+    const fallbackScenery=this.root.children.slice(propsStart);
     const kartEdges=this.selection.stage==="kart"?kartBarrierSegments(this.points,()=>false):[];
     this.checkpoints.forEach((idx, i) => {
       const p = this.points[idx],
@@ -433,6 +456,7 @@ export class RallyWorld {
     for (const idx of (isCircuit(this.selection)?[650]:[0,650])) {
       const p = this.points[idx];
       const gate = new T.Group();
+      if(this.presentation)gate.name=idx===0?"start-gantry":"finish-gantry";
       gate.position.copy(p);
       const tangent = this.points[Math.min(idx + 1, 650)]
         .clone()
@@ -483,6 +507,7 @@ export class RallyWorld {
     if (["rain","snow","wind","haze"].includes(weather)) {
       this.precipitation=new WeatherParticles(weather,this.atmosphere.reduced);this.root.add(this.precipitation.object);
     }
+    this.presentation?.stage(this,road,base,fallbackScenery,this.surfaceEffects,this.sun,this.hemisphere);
   }
   updateWeather(dt:number){if(this.precipitation){this.precipitation.object.geometry.setDrawRange(0,this.precipitation.count*(this.precipitation.object instanceof T.LineSegments?2:1)*(this.miniature.low?.5:1));this.precipitation.update(dt,this.vehicle.position);}}
   routeProgress(p:{x:number;z:number}){const i=this.nearest(p.x,p.z).index,a=this.points[Math.min(i,649)],b=this.points[Math.min(i+1,650)],dx=b.x-a.x,dz=b.z-a.z;return Math.min(i,649)+T.MathUtils.clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/Math.max(.0001,dx*dx+dz*dz),-.5,1);}
@@ -587,7 +612,7 @@ export class RallyWorld {
       }
     try {
       const value = Number(
-        localStorage.getItem(`pocket-rally-best-${boardKey(this.selection)}-${this.selected}`),
+        localStorage.getItem(this.prefix+`pocket-rally-best-${boardKey(this.selection)}-${this.selected}`),
       );
       this.best = Number.isFinite(value) && value > 0 ? value : null;
     } catch {
@@ -619,7 +644,7 @@ export class RallyWorld {
       const keep=fallback.children.filter(o=>o instanceof T.Light||o.name==='car-mud'||o.name==='car-snow'||o.name==='brake-halo'||fallback.children.some(l=>l instanceof T.SpotLight&&l.target===o));
       for(const o of keep){o.removeFromParent();model.add(o);}
       visual.fitCoatings();model.position.copy(fallback.position);model.quaternion.copy(fallback.quaternion);this.root.remove(fallback);releaseVisual(fallback);this.vehicle=model;this.root.add(model);this.visual=visual;this.host.dataset.visualModel=String(index);this.brakeLamps=visual.rear;this.wheels=[];
-      const maps=clayMaps();textureClay(model,maps);if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});void this.prepareGhost();
+      const maps=clayMaps();textureClay(model,maps);if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});this.presentation?.finishCar(model);void this.prepareGhost();
     }catch{/* Existing procedural model remains fully playable. */}
   }
   clearGhost() {
@@ -630,7 +655,7 @@ export class RallyWorld {
   toggleGhost(){this.ghostVisible=!this.ghostVisible;this.callbacks.ghostVisibility?.(this.ghostVisible);}
   setGhost(source:GhostSource){
     this.cancelPreparation();this.ghostSource=source;this.ghostVisible=true;this.callbacks.ghostVisibility?.(true);
-    try{localStorage.setItem("rally-ghost-source",source);}catch{}
+    try{localStorage.setItem(this.prefix+"rally-ghost-source",source);}catch{}
     if(this.mode==="garage")void this.prepareGhost();
   }
   async prepareGhost(){
@@ -640,7 +665,7 @@ export class RallyWorld {
     let replay:unknown=null,label="My best";
     try{
       if(this.ghostSource==="personal"){
-        replay=JSON.parse(localStorage.getItem(replayKey(this.selection,this.selected))||"null");
+        replay=JSON.parse(localStorage.getItem(this.prefix+replayKey(this.selection,this.selected))||"null");
         if(!matchingReplay(replay,this.selection,this.selected,this.best ?? undefined)){this.callbacks.ghost?.(this.best?"Set a new best to record your ghost":"Complete a clean run to record your ghost");return;}
       }else{
         this.callbacks.ghost?.("Loading leader’s ghost…");
@@ -673,8 +698,8 @@ export class RallyWorld {
     if (personalBest) {
       this.best=this.time;
       try {
-        localStorage.setItem(`pocket-rally-best-${boardKey(this.selection)}-${this.selected}`,String(this.best));
-        if(replay)localStorage.setItem(replayKey(this.selection,this.selected),JSON.stringify(replay));
+        localStorage.setItem(this.prefix+`pocket-rally-best-${boardKey(this.selection)}-${this.selected}`,String(this.best));
+        if(replay)localStorage.setItem(this.prefix+replayKey(this.selection,this.selected),JSON.stringify(replay));
       }catch{}
       this.callbacks.best(this.best);
     }
@@ -703,8 +728,9 @@ export class RallyWorld {
     if(!this.reasons.includes(reason)){this.reasons.push(reason);this.callbacks.practice?.([...this.reasons]);}
   }
   toggleReplay(){this.replayEnabled=!this.replayEnabled;if(!this.replayEnabled){this.vehicle.position.copy(this.atmosphere.layout.center);this.vehicle.rotation.set(0,this.atmosphere.layout.angle,0);}}
-  clearFeedback(){this.plume?.reset();this.fountains?.reset();this.resultReplay=null;this.replayClock=0;this.surfaceEffects?.reset();if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=0;if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=0;this.checkpointEffects?.reset();this.splitReference=[];this.notifications.clear();this.callbacks.checkpoints?.([]);this.reasons=[];this.callbacks.practice?.([]);}
+  clearFeedback(){this.presentation?.clearTyres();this.plume?.reset();this.fountains?.reset();this.resultReplay=null;this.replayClock=0;this.surfaceEffects?.reset();if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=0;if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=0;this.checkpointEffects?.reset();this.splitReference=[];this.notifications.clear();this.callbacks.checkpoints?.([]);this.reasons=[];this.callbacks.practice?.([]);}
   resetPosition() {
+    this.presentation?.recover();
     this.visual?.resetPods();
     this.surfaceEffects?.drag.reset();
     if(this.mode === "race"){this.markPractice('car-recovered');this.time+=1.5;this.recoveryPenalty+=1.5;this.callbacks.pad(`RECOVER +1.50s · Total penalty +${this.recoveryPenalty.toFixed(2)}s · Practice run`);}
@@ -733,7 +759,7 @@ export class RallyWorld {
     this.replaySamples = [];
     this.atmosphere.reset();
     let reference=this.ghostReplay;
-    if(this.ghostSource==='off'){try{const personal=JSON.parse(localStorage.getItem(replayKey(this.selection,this.selected))||'null');if(matchingReplay(personal,this.selection,this.selected,this.best??undefined))reference=personal;}catch{}}
+    if(this.ghostSource==='off'){try{const personal=JSON.parse(localStorage.getItem(this.prefix+replayKey(this.selection,this.selected))||'null');if(matchingReplay(personal,this.selection,this.selected,this.best??undefined))reference=personal;}catch{}}
     this.splitReference=reference?checkpointSplits(reference):[];
     this.ghostGeneration++;this.ghostAbort?.abort();
     if(this.ghostSource!=="off" && !this.ghostReplay)this.callbacks.ghost?.("No ghost for this attempt");
@@ -769,7 +795,7 @@ export class RallyWorld {
   async sound(muted: boolean) {
     if(!muted)this.audioUnlocked=true;
     this.muted = muted;
-    try{localStorage.setItem("rally-muted",String(muted));}catch{}
+    try{localStorage.setItem(this.prefix+"rally-muted",String(muted));}catch{}
     if (muted) {
       this.audio?.pause();
       return;
@@ -789,7 +815,7 @@ export class RallyWorld {
   unlockAudio() { this.audioUnlocked=true;void this.ensureAudio().catch(()=>this.audioFailed()); }
   prepareAudio() {
     if (this.audio) return;
-    this.audio = new RallyAudio(()=>this.audioFailed(),active=>this.callbacks.audioPlayback?.(active));
+    this.audio = new RallyAudio(()=>this.audioFailed(),active=>this.callbacks.audioPlayback?.(active),this.presentation?.sound);
     this.audio.setCar(this.selected);
     this.audio.setEnvironment(this.selection.stage);
     this.audio.setMode(this.mode);
@@ -828,7 +854,7 @@ export class RallyWorld {
     if (this.mode === "garage") {
       if (event.code === "ArrowLeft") this.choose(this.selected - 1);
       if (event.code === "ArrowRight") this.choose(this.selected + 1);
-      if (event.code === "Enter") this.start();
+      if (event.code === "Enter") {if(this.presentation)void this.requestStart();else this.start();}
     } else if (event.code === "Escape") this.pause();
     else if (event.code === "KeyR" && this.mode === "race")
       this.resetPosition();
@@ -867,7 +893,7 @@ export class RallyWorld {
     this.frame = requestAnimationFrame(this.tick);
     if(document.hidden){this.last=now;return;}
     const interval=(this.mode==='garage'||this.mode==='paused')?1000/30:1000/60;
-    const nextFrame=this.miniature.graphics==='high'?now:pacedFrame(now,this.renderedAt,interval);
+    const nextFrame=!this.presentation&&this.miniature.graphics==='high'?now:pacedFrame(now,this.renderedAt,interval);
     if(nextFrame===null)return;this.renderedAt=nextFrame;
     this.nearestCache.clear();this.metrics.cpuStart();
     const frameDt=(now-(this.last||now))/1000;
@@ -976,6 +1002,7 @@ export class RallyWorld {
             obstacle.x + (dx / d) * (obstacle.radius + 1);
           this.vehicle.position.z =
             obstacle.z + (dz / d) * (obstacle.radius + 1);
+          this.presentation?.impact(this.velocity.length());
           this.velocity.multiplyScalar(0.35);
         }
       }
@@ -1049,7 +1076,7 @@ export class RallyWorld {
       if(this.time>=this.subtitleUntil)this.showSubtitle("");
     }
     if(this.notifications.tick(dt,this.mode==="paused"))this.callbacks.checkpoints?.([...this.notifications.items]);
-    this.scenery.update(this.mode==="paused"?0:dt,this.atmosphere.reduced);
+    this.scenery.update(this.mode==="paused"?0:dt,this.atmosphere.reduced,this.presentation?this.vehicle.position:undefined,this.points);
     this.surfaceEffects.update(this.mode==="paused"?0:dt,this.vehicle.position,this.angle,this.velocity.length(),this.mode==="race"&&this.selected!==9);
     if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=this.surfaceEffects.mud*.95;
     if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=this.surfaceEffects.snow*.95;
@@ -1058,22 +1085,38 @@ export class RallyWorld {
     if(this.mode!=="paused")this.updateWeather(dt);
     const effectDt=this.mode==='paused'?0:dt;
     const spray=this.selection.weather==='rain'||this.selection.weather==='snow',dirt=!['kart','nyc','neon','mountain'].includes(this.selection.stage),emitting=this.mode==='race'&&this.selected!==9&&(dirt||spray);
-    this.plume.update(effectDt,this.vehicle.position,this.angle,this.velocity.length(),emitting?(hand||Math.abs(steer)>.5?1:.8):0,this.driverCamera.enabled);
+    this.plume.update(effectDt,this.vehicle.position,this.angle,this.velocity.length(),emitting?(hand||Math.abs(steer)>.5?1:.8):0,this.driverCamera?.enabled??false);
     this.fountains.update(effectDt,this.routeProgress(this.vehicle.position),this.mode==='race',this.atmosphere.reduced);
     const braking=this.mode==='race'&&brake>.05;
     if(this.hoverRearLight)this.hoverRearLight.intensity=braking?10:this.hoverRearLight.userData.runningIntensity;
     for(const lamp of this.brakeLamps)(lamp.material as T.MeshStandardMaterial).emissiveIntensity=braking?3:timeOfDay(this.selection)==='midday'?.15:.65;
-    for(const halo of this.brakeHalos){halo.visible=braking&&!this.driverCamera.enabled;(halo.material as T.SpriteMaterial).opacity=braking?(dirt||spray||this.selection.weather==='fog'?.3:.14):0;}
+    for(const halo of this.brakeHalos){halo.visible=braking&&!this.driverCamera?.enabled;(halo.material as T.SpriteMaterial).opacity=braking?(dirt||spray||this.selection.weather==='fog'?.3:.14):0;}
     const target = this.vehicle.position.clone();
     let desired: T.Vector3;
     if (this.mode === "garage") {
-      this.vehicle.rotation.y = now * 0.00017;
+      const orbit=this.presentation&&!this.atmosphere.reduced?Math.sin(now*.00027):0;
+      this.vehicle.rotation.y = this.presentation&&this.atmosphere.reduced?-.32:now * 0.00017;
       target.y = 0.5;
-      if(this.host.clientWidth>this.host.clientHeight)target.add(new T.Vector3(18,0,-14).normalize().multiplyScalar(5));else target.y-=4;
-      desired = target.clone().add(new T.Vector3(14, 13, 18));
-      this.camera.zoom = 2.2;
+      const {width,height}=this.viewport;
+      const compact=this.presentation && width>height && height<=550;
+      this.camera.zoom = (compact?2.9:2.2)+orbit*.06;
+      if(width>height){
+        const offset=compact?Math.min(465,width*.55)*17/(height*this.camera.zoom):5;
+        target.add(new T.Vector3(18,0,-14).normalize().multiplyScalar(offset));
+      }else target.y-=this.presentation?2.65:4;
+      desired = target.clone().add(new T.Vector3(14+orbit*1.9, 13+orbit*1.4, 18-orbit*1.35));
+      // Enter the preview at its final framing, even after changing stage or orientation.
+      if(this.presentation)this.camera.position.copy(desired);
     } else if(this.mode==="finished"&&this.replayEnabled&&this.resultReplay){
-      target.add(new T.Vector3(8,0,-8));desired=target.clone().add(new T.Vector3(24,22,30));this.camera.zoom=1.1;
+      if(this.presentation){
+        // Give the results panel room while the replay gently follows the next turn.
+        const motion=this.atmosphere.reduced?0:Math.sin(this.replayClock*.42);
+        if(this.viewport.width>this.viewport.height)target.add(new T.Vector3(9,0,-9));else target.y-=8;
+        desired=target.clone().add(new T.Vector3(26+motion*4,29-motion*3,29-motion*4));
+        this.camera.zoom=1.45+motion*.12;
+      }else{
+        target.add(new T.Vector3(8,0,-8));desired=target.clone().add(new T.Vector3(24,22,30));this.camera.zoom=1.1;
+      }
     } else if(this.mode==="celebrating" || this.mode==="finished") {
       target.lerp(this.atmosphere.layout.center,.6);
       if(this.mode==="finished"){if(this.host.clientWidth>this.host.clientHeight)target.add(new T.Vector3(8,0,-8));else target.y-=8;}
@@ -1081,7 +1124,7 @@ export class RallyWorld {
     } else {
       target.addScaledVector(this.velocity, 0.35);
       desired = target.clone().add(new T.Vector3(28, 36, 28));
-      this.camera.zoom = 1;
+      this.camera.zoom = this.presentation ? 1.19 : 1;
     }
     this.camera.position.lerp(
       desired,
@@ -1102,11 +1145,13 @@ export class RallyWorld {
         count: Math.ceil(this.countdown),
       });
     }
-    const activeCamera=this.driverCamera.update(this.mode==='paused'?0:dt,this.vehicle,this.angle,steer,this.camera,this.mode==='race'||this.mode==='countdown'||this.mode==='paused',this.atmosphere.reduced,this.viewport.width,this.viewport.height,(this.selected===8||this.selected===10),this.velocity.length()*4,this.rpm,this.limited,timeOfDay(this.selection)==='night',cars[this.selected].color);
-    const transition=this.driverCamera.blend;this.renderer.domElement.style.filter=!this.atmosphere.reduced&&transition>0&&transition<1?`blur(${Math.sin(transition*Math.PI)*2}px)`:'none';
+    const activeCamera=this.driverCamera?.update(this.mode==='paused'?0:dt,this.vehicle,this.angle,steer,this.camera,this.mode==='race'||this.mode==='countdown'||this.mode==='paused',this.atmosphere.reduced,this.viewport.width,this.viewport.height,(this.selected===8||this.selected===10),this.velocity.length()*4,this.rpm,this.limited,timeOfDay(this.selection)==='night',cars[this.selected].color)??this.camera;
+    if(this.driverCamera){
+      const transition=this.driverCamera.blend;this.renderer.domElement.style.filter=!this.atmosphere.reduced&&transition>0&&transition<1?`blur(${Math.sin(transition*Math.PI)*2}px)`:'none';
+    }
     if(this.live){if(this.ghostCar)this.ghostCar.visible=false;this.rivals.update(now,(x,z,speed)=>{const nearest=this.nearest(x,z),shoulder=T.MathUtils.clamp((8-nearest.distance)/2.4,0,1);return this.playbackHeight(x,z,elevationPose(this.routeProgress({x,z}),speed,true,this.ramps).y*shoulder+.08)+(this.selected===9?.85:0);});if(this.mode==='race'&&now-this.sentPose>=100){this.sentPose=now;this.onLivePose?.({...(this.selected>=9?{y:this.vehicle.position.y,pitch:this.vehicle.rotation.x,roll:this.vehicle.rotation.z}:{}),x:this.vehicle.position.x,z:this.vehicle.position.z,heading:this.angle,speed:this.velocity.length(),progress:((this.lap-1)+this.checkpoint/18)/lapCount(this.selection)},!this.cleanRun);}}
     this.visual?.update(this.mode==='paused'?0:dt,(this.velocity.x*Math.sin(this.angle)+this.velocity.z*Math.cos(this.angle)),steer,braking,timeOfDay(this.selection)!=='midday',this.atmosphere.reduced);
-    this.metrics.begin();this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race');
+    this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt);this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race');
   };
   resizeCamera() {
     const span = this.mode === "garage" ? 17 : 31,
@@ -1120,7 +1165,7 @@ export class RallyWorld {
   }
   dispose() {
     this.cancelPreparation();
-    this.rivals.clear();this.driverCamera.dispose();
+    this.rivals.clear();this.driverCamera?.dispose();
     this.disposed = true;this.haptics.stop();
     this.clearGhost();
     cancelAnimationFrame(this.frame);
@@ -1130,6 +1175,7 @@ export class RallyWorld {
     window.removeEventListener("blur", this.blur);
     document.removeEventListener("visibilitychange", this.visibility);
     this.checkpointEffects?.dispose();
+    this.presentation?.clearStage();
     this.release(this.root);
     this.metrics.dispose();this.miniature.dispose();this.environmentMap?.dispose();this.renderer.dispose();
     this.renderer.domElement.remove();
