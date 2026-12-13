@@ -25,6 +25,10 @@ export class CheckpointEffects {
   for(let i=0;i<96;i++)this.particles.setColorAt(i,new T.Color(colors[i%4]));
   this.group.add(this.particles);this.update(0);
  }
+ // These canvas maps aren't in the scene until a car crosses a gate.
+ warm(renderer:T.WebGLRenderer){
+  for(const material of Object.values(this.materials))if(material.map)renderer.initTexture(material.map);
+ }
  register(index:number,mesh:T.Mesh){this.flags[index].push({mesh,original:mesh.material});}
  emit(events:CheckpointEvent[]){
   for(const event of events){

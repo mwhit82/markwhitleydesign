@@ -249,6 +249,16 @@ test("wet contacts and terrain select different mixes, with fixed particle budge
   world.miniature.low = true;
   wake.update(world, 1 / 60, 0, true);
   assert.equal(wake.mesh.count, 36);
+  assert.equal(wake.mesh.geometry.drawRange.count, 18);
+  world.miniature.low = false;
+  wake.update(world, 1 / 60, 0, false);
+  assert.equal(
+    wake.mesh.geometry.drawRange.count,
+    wake.mesh.geometry.index.count,
+  );
+  assert.ok(
+    wake.mesh.instanceMatrix.array.slice(36 * 16).every((n) => n === 0),
+  );
   world.mode = "garage";
   wake.update(world, 1 / 60, 0, false);
   assert.ok(!wake.mesh.visible);
@@ -317,6 +327,7 @@ test("audio graph has fixed sources, softens the engine under speech and release
 test("V2 prepares only the isometric view and never warms a rival pool", async () => {
   const world = Object.create(RallyWorld.prototype);
   const compiled = [];
+  let warmed = 0;
   let ghosts = 0,
     sounds = 0;
   Object.assign(world, {
@@ -328,6 +339,11 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
     scene: new T.Scene(),
     camera: new T.OrthographicCamera(),
     rivals: { hidePool() {} },
+    checkpointEffects: {
+      warm() {
+        warmed++;
+      },
+    },
     renderer: {
       async compileAsync(_, camera) {
         compiled.push(camera);
@@ -346,6 +362,7 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
   assert.ok(await world.prepareRace());
   assert.ok(await world.prepareRace());
   assert.deepEqual(compiled, [world.camera]);
+  assert.equal(warmed, 1);
   assert.equal(ghosts, 1);
   assert.equal(sounds, 1);
 });
@@ -380,11 +397,24 @@ test("Only high detail wet starts warm a reflection before racing", () => {
   const presentation = new SeasonalPresentation(selection);
   let passes = 0;
   const world = { miniature: { low: false } };
-  presentation.warmReflections(world);
-  presentation.water = { update: () => passes++ };
-  presentation.warmReflections(world);
+  presentation.warmEffects(world);
+  presentation.water = {
+    update: (_dt, _waves, _renderer, _scene, camera) => {
+      passes++;
+      for (const x of [-85, 85])
+        for (const z of [-80, 80]) {
+          const screen = new T.Vector3(x, 0, z).project(camera);
+          assert.ok(
+            Math.abs(screen.x) < 1 &&
+              Math.abs(screen.y) < 1 &&
+              Math.abs(screen.z) < 1,
+          );
+        }
+    },
+  };
+  presentation.warmEffects(world);
   world.miniature.low = true;
-  presentation.warmReflections(world);
+  presentation.warmEffects(world);
   assert.equal(passes, 1);
 });
 
@@ -541,4 +571,348 @@ test("All four presets keep cars above the actual mesh and limit scenery work ac
   } finally {
     T.TextureLoader.prototype.load = original;
   }
+});
+
+test("Racing wear cuts the apex, widens on entry and exit, and fades into the ground", async () => {
+  const { roadPixels, racingLine } = await load("rally-v2/road");
+  const bend = [];
+  for (let i = -35; i < 0; i++) bend.push(new T.Vector3(0, 0, i));
+  for (let i = 0; i <= 16; i++) {
+    const a = (i * Math.PI) / 32;
+    bend.push(new T.Vector3(10 * (1 - Math.cos(a)), 0, 10 * Math.sin(a)));
+  }
+  for (let i = 1; i <= 35; i++) bend.push(new T.Vector3(10 + i, 0, 10));
+  const line = racingLine(bend);
+  assert.ok(line[43] > 1);
+  assert.ok(Math.min(...line.slice(0, 35)) < -0.4);
+  assert.ok(Math.min(...line.slice(52)) < -0.4);
+  const straight = Array.from(
+    { length: 100 },
+    (_, i) => new T.Vector3(0, 0, i - 50),
+  );
+  assert.ok(racingLine(straight).every((v) => !v));
+  const { pixels } = roadPixels(straight, "forest", false, 512);
+  const alpha = (x) =>
+    pixels[(256 * 512 + Math.round(256 + (x * 512) / 170)) * 4 + 3];
+  assert.equal(alpha(0), 255);
+  assert.ok(alpha(5.6) > 0 && alpha(5.6) < 255);
+  assert.equal(alpha(9), 0);
+  for (const stage of ["forest", "mountain", "desert", "alpine"]) {
+    for (const track of [1, 2, 3]) {
+      const points = stagePoints({ ...selection, stage, track });
+      const forward = roadPixels(points, stage, false, 128).guide;
+      const reverse = roadPixels(
+        points.slice().reverse(),
+        stage,
+        false,
+        128,
+      ).guide.reverse();
+      for (const [i, p] of forward.entries()) {
+        assert.ok(p.distanceTo(points[i]) <= 2.921);
+        assert.ok(p.distanceTo(reverse[i]) < 0.001);
+      }
+    }
+  }
+});
+
+test("Wheel spray follows the material, responds to braking and stops uploading while coasting", () => {
+  const w = {
+    selection: { ...selection, stage: "desert", weather: "clear" },
+    velocity: new T.Vector3(0, 0, 22),
+    vehicle: new T.Group(),
+    mode: "race",
+    selected: 0,
+    miniature: { low: false },
+    angle: 0,
+  };
+  const wake = new WheelWake(w);
+  const { instanceMatrix, material } = wake.mesh;
+  const dt = 1 / 60;
+  wake.update(w, dt, 1, false);
+  const data = instanceMatrix.array,
+    lights = material.uniforms.lamps.value;
+  assert.ok(data[0] < 0 && data[16] > 0 && data[2] < 0 && data[18] < 0);
+  assert.ok(data[12] > data[14], "warm dust");
+  const first = data.slice(0, 16);
+  for (let i = 0; i < 8; i++) wake.update(w, dt, 2, true, true);
+  assert.ok(material.uniforms.lamps.value > lights);
+  assert.deepEqual(data.slice(0, 16), first);
+  assert.ok(data[32 + 14] > data[32 + 12], "cool spray");
+  const version = instanceMatrix.version;
+  wake.update(w, dt, 0, false, false, false, true);
+  assert.equal(instanceMatrix.version, version);
+  w.velocity.setScalar(0);
+  for (let i = 0; i < 210; i++) wake.update(w, dt, 0, false);
+  assert.equal(instanceMatrix.version, version);
+  assert.ok(!wake.mesh.visible);
+  wake.reset();
+  assert.ok(data.every((v) => v === 0));
+  let disposed = 0;
+  material.uniforms.turbulence.value.addEventListener(
+    "dispose",
+    () => disposed++,
+  );
+  releaseVisual(wake.mesh);
+  assert.equal(disposed, 1);
+});
+
+test("Dry tarmac stays clear until a slide or shoulder contact, and water splashes sleep between puddles", async () => {
+  const { SurfaceEffects } = await load("rally/surface-effects");
+  const fx = new SurfaceEffects(selection, stagePoints(selection), false);
+  const p = new T.Vector3(100, 0, 100);
+  const buffer = fx.splashes.instanceMatrix;
+  const start = buffer.version;
+  fx.update(0.03, p, 0, 19, true);
+  assert.equal(buffer.version, start);
+  const pool = fx.puddles[0];
+  fx.update(0.03, p.set(pool.x, 0, pool.z), 0, 19, true);
+  assert.ok(fx.splashes.visible);
+  p.set(100, 0, 100);
+  for (let i = 0; i < 60; i++) fx.update(0.02, p, 0, 19, true);
+  assert.ok(!fx.splashes.visible);
+  const end = buffer.version;
+  fx.update(0.02, p, 0, 19, true);
+  assert.equal(buffer.version, end);
+  releaseVisual(fx.group);
+  const w = {
+    selection: { ...selection, stage: "mountain", weather: "clear" },
+    velocity: new T.Vector3(0, 0, 20),
+    vehicle: new T.Group(),
+    mode: "race",
+    miniature: { low: false },
+    angle: 0,
+  };
+  const wake = new WheelWake(w);
+  wake.update(w, 0.02, 0, false);
+  assert.ok(!wake.mesh.visible);
+  wake.update(w, 0.02, 0, false, false, true);
+  assert.ok(wake.mesh.visible);
+  wake.reset();
+  wake.update(w, 0.02, 4, false);
+  assert.ok(wake.mesh.visible);
+  releaseVisual(wake.mesh);
+});
+
+test("The wet stage clips the mirror to visible water and restores the main render state", async () => {
+  const { TrialWater } = await load("rally/clay-trial-water");
+  const pools = [
+    { x: 6, z: 0, level: 0.078, rx: 4, rz: 5.2 },
+    { x: -120, z: 80, level: 0.078, rx: 4, rz: 5.2 },
+  ];
+  const camera = new T.OrthographicCamera(-44, 44, 31, -31, 0.1, 350);
+  camera.position.set(28, 36, 28);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const scene = new T.Scene(),
+    object = new T.Group();
+  const water = new TrialWater(pools, true);
+  const clip = [],
+    target = null;
+  let active = target,
+    calls = 0;
+  const renderer = {
+    shadowMap: { autoUpdate: true },
+    clippingPlanes: clip,
+    getRenderTarget: () => active,
+    setRenderTarget: (t) => (active = t),
+    clear() {},
+    render(_, mirror) {
+      calls++;
+      assert.equal(active.width, 256);
+      assert.equal(object.visible, false);
+      assert.ok(mirror.right - mirror.left < 14);
+      for (const p of [
+        new T.Vector3(6, 0.078, 5.2),
+        new T.Vector3(2, 0.078, 0),
+        new T.Vector3(10, 0.078, 0),
+      ]) {
+        p.project(mirror);
+        assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
+      }
+    },
+  };
+  for (let i = 0; i < 3; i++)
+    water.update(1 / 60, [], renderer, scene, camera, [object]);
+  assert.equal(calls, 1);
+  assert.equal(active, target);
+  assert.equal(renderer.clippingPlanes, clip);
+  assert.ok(
+    renderer.shadowMap.autoUpdate && object.visible && water.group.visible,
+  );
+  assert.equal(camera.right, 44);
+  water.dispose();
+});
+
+test("V2 deadlines follow the actual display phase without 8/25 ms judder", async () => {
+  const { pacedFrame } = await load("rally/frame-pacing");
+  for (const hz of [59.94, 60, 90, 119.88, 120, 144]) {
+    for (const phase of [0, 6.32, 11, 14.4]) {
+      let previous = 0,
+        last = 0,
+        count = 0;
+      for (let i = 1; i <= hz * 20; i++) {
+        const now = 1000 + phase + (i * 1000) / hz + Math.sin(i) * 0.4;
+        const next = pacedFrame(now, previous, 1000 / 60, true);
+        if (next === null) continue;
+        if (last)
+          assert.ok(
+            now - last < (hz === 90 || hz === 144 ? 23 : 18),
+            hz + " Hz at " + phase,
+          );
+        last = now;
+        previous = next;
+        count++;
+      }
+      assert.ok(count >= 1197 && count <= 1201);
+      assert.equal(
+        pacedFrame(last + 1000, previous, 1000 / 60, true),
+        last + 1000,
+      );
+    }
+  }
+});
+
+test("The eight rally imports roll in vehicle space at 30, 60 and 120 Hz", async () => {
+  for (let i = 0; i < 8; i++) {
+    const { scene } = await parse(
+      await readFile("public/rally/v4/car-" + i + ".glb"),
+    );
+    scene.traverse(
+      (o) =>
+        (o.name = o.name.replace(
+          /^(wheel_(front|rear)_(left|right))[_.]?\d+$/,
+          "$1",
+        )),
+    );
+    scene.rotation.y = 0.82;
+    const v = new SeasonalPresentation(selection);
+    assert.ok(v.finishCar(scene));
+    const gear = v.gear;
+    const world = {
+      vehicle: scene,
+      angle: 0,
+      velocity: new T.Vector3(),
+      selection,
+      atmosphere: { reduced: false },
+      mode: "race",
+    };
+    const { wheels, body } = gear;
+    assert.equal(wheels.length, 4);
+    for (const hz of [30, 60, 120]) {
+      v.recover();
+      for (const w of wheels) w.spin.rotation.x = 0;
+      const circumference = wheels[0].radius * 2 * Math.PI;
+      world.velocity.set(0, 0, circumference);
+      const tick = (steer = 0, lock = false) =>
+        gear.update(world, 1 / hz, steer, lock, false, false);
+      for (let k = 0; k < hz; k++) {
+        tick();
+        for (const w of wheels) {
+          const expected = ((k + 1) * 2 * Math.PI) / hz;
+          const actual = w.sign * w.spin.rotation.x;
+          assert.ok(Math.abs(Math.cos(expected) - Math.cos(actual)) < 0.00001);
+          assert.ok(Math.abs(Math.sin(expected) - Math.sin(actual)) < 0.00001);
+        }
+      }
+      world.velocity.z = -circumference;
+      tick();
+      for (const w of wheels)
+        assert.ok(Math.sin(w.sign * w.spin.rotation.x) < 0);
+      const locked = wheels.filter((w) => !w.front);
+      const phase = locked.map((w) => w.spin.rotation.x);
+      world.velocity.z = 22;
+      tick(1, true);
+      assert.deepEqual(
+        locked.map((w) => w.spin.rotation.x),
+        phase,
+      );
+      assert.ok(
+        wheels.filter((w) => w.front).every((w) => w.blur.value > 0.95),
+      );
+      world.velocity.x = -2;
+      world.velocity.z = 16;
+      tick(1);
+      assert.ok(body.rotation.z < 0 && body.rotation.x > 0);
+      assert.ok(Math.abs(body.rotation.z) < 0.1);
+      const roll = body.rotation.z;
+      gear.update(world, 0, 0, false, false, false);
+      assert.equal(body.rotation.z, roll);
+      v.recover();
+      assert.equal(body.rotation.z, 0);
+      for (const w of wheels) assert.equal(w.pivot.position.y, w.rest);
+      assert.equal(scene.rotation.y, 0.82);
+    }
+    releaseVisual(scene);
+  }
+});
+
+test("Each rear tyre samples its own soil, standing water and asphalt edge", () => {
+  const w = {
+    vehicle: new T.Group(),
+    selection,
+    angle: 0,
+    selected: 0,
+    mode: "race",
+    velocity: new T.Vector3(0, 0, 18),
+    miniature: { low: false },
+    nearest: (x) => ({ distance: x > 0 ? 6.5 : 2 }),
+  };
+  const wake = new WheelWake(w, [
+    { x: -1, z: -1.63, angle: 0, rx: 0.5, rz: 0.6 },
+  ]);
+  wake.update(w, 1 / 60, 1, false);
+  const a = wake.mesh.instanceMatrix.array;
+  assert.ok(a[14] > a[12], "blue standing water");
+  assert.ok(a[28] > a[30], "brown forest shoulder");
+  releaseVisual(wake.mesh);
+  w.selection = { ...selection, stage: "mountain", weather: "clear" };
+  const road = new WheelWake(w, []);
+  road.update(w, 1 / 60, 0, false);
+  const b = road.mesh.instanceMatrix.array;
+  assert.ok(b[0] > 0 && b[7] > 0);
+  assert.equal(b[23], 0, "only the tyre on the shoulder throws dirt");
+  releaseVisual(road.mesh);
+});
+
+test("Flat-road shortcut agrees with the rendered mesh including shoulders and crests", async () => {
+  const { roadRelief } = await load("rally/road-relief");
+  const { selectRamps } = await load("rally/jumps");
+  let probes = 0,
+    skipped = 0;
+  for (const stage of ["forest", "mountain", "alpine", "desert"]) {
+    for (const reverse of [false, true]) {
+      const s = {
+        ...selection,
+        stage,
+        reverse,
+        track: stage === "desert" ? 2 : 1,
+      };
+      const points = stagePoints(s),
+        ramps = selectRamps(points, s);
+      const { road, earth, bounds } = roadRelief(points, ramps);
+      const surface = new T.Mesh(road, new T.MeshStandardMaterial());
+      surface.rotation.x = -Math.PI / 2;
+      surface.position.y = 0.04;
+      surface.updateMatrixWorld(true);
+      const world = Object.create(RallyWorld.prototype);
+      const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0));
+      Object.assign(world, { roadSurface: surface, surfaceRay: ray });
+      for (let j = 0; j < points.length; j += 3)
+        for (const shift of [-7, 0, 7]) {
+          const x = points[j].x + shift,
+            z = points[j].z - shift * 0.3;
+          world.rampBounds = undefined;
+          const baseline = world.playbackHeight(x, z, 0);
+          world.rampBounds = bounds;
+          ray.ray.origin.y = -1;
+          assert.ok(Math.abs(baseline - world.playbackHeight(x, z, 0)) < 1e-6);
+          if (ray.ray.origin.y === -1) skipped++;
+          probes++;
+        }
+      releaseVisual(surface);
+      earth.dispose();
+    }
+  }
+  assert.ok(skipped > probes * 0.5);
+  console.log("Flat-road rays avoided", skipped, "of", probes);
 });

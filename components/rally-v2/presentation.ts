@@ -14,6 +14,9 @@ import {
 } from "./landscape";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
+import { seasonalRoad } from "./road";
+import { RunningGear } from "./running-gear";
+import { ghostOpacity } from "../rally/visual-resources";
 import { WheelWake } from "./wake";
 import { SeasonalSound } from "./sound";
 
@@ -148,8 +151,29 @@ export class SeasonalPresentation {
   private tracks?: WheelTracks;
   private air?: Air;
   private wake?: WheelWake;
-  private lastSpeed = 0;
-  private suspension = 0;
+  private gear?: RunningGear;
+  private signs: { flag: T.Mesh; post: T.Mesh }[] = [];
+  registerSign(flag: T.Mesh, post: T.Mesh) {
+    this.signs.push({ flag, post });
+  }
+  // Shrink the boards only when they are between the player and camera.
+  // Flags share materials and must keep their accepted / missed state.
+  private clearSightline(p: T.Vector3, camera: T.Camera) {
+    const e = camera.matrixWorld.elements;
+    for (const { flag, post } of this.signs) {
+      const x = flag.position.x - p.x,
+        z = flag.position.z - p.z;
+      const along = x * e[8] + z * e[10];
+      const dx = x * e[0] + z * e[2],
+        dy = x * e[4] + z * e[6] + (flag.position.y - p.y - 0.8) * e[5];
+      const scale =
+        along > 0 ? T.MathUtils.smoothstep(dx * dx + dy * dy, 3.8, 13) : 1;
+      if (scale === flag.scale.y) continue;
+      flag.visible = post.visible = scale > 0.02;
+      flag.scale.setScalar(scale);
+      post.scale.setScalar(scale);
+    }
+  }
   private nearPool = new T.Vector3();
   private waterView = new T.Matrix4();
   groundAt(x: number, z: number) {
@@ -168,18 +192,18 @@ export class SeasonalPresentation {
   }
   recover() {
     this.tracks?.disconnect();
-    this.lastSpeed = 0;
-    this.suspension = 0;
+    this.wake?.reset();
+    this.gear?.reset();
   }
   clearTyres() {
     this.tracks?.reset();
+    this.wake?.reset();
   }
   private water?: TrialWater;
   private hidden: T.Object3D[] = [];
   private clock = 0;
   private lightTime = { value: 0 };
   private lastHeight = 0;
-  private wheels: T.Object3D[] = [];
   private motes?: T.Points;
   private sky?: T.Mesh;
   private sun?: T.DirectionalLight;
@@ -194,51 +218,37 @@ export class SeasonalPresentation {
   readonly sound: SeasonalSound;
   ready: Promise<void> = Promise.resolve();
   paint = paintRoad;
+  paintSeasonal(
+    ctx: CanvasRenderingContext2D,
+    points: T.Vector3[],
+    s: StageSelection,
+  ) {
+    if (!isScenic(s.stage)) return false;
+    seasonalRoad(ctx, points, s, s.stage);
+    return true;
+  }
+  get hasWake() {
+    return !!this.wake;
+  }
   constructor(readonly initial: StageSelection) {
     this.sound = new SeasonalSound(initial);
   }
 
   finishCar(model: T.Group) {
     finishMaterials(model);
-    this.wheels = [];
+    this.gear = undefined;
+    const pivots: T.Object3D[] = [];
     model.traverse((o) => {
-      if (/^wheel_(front|rear)_(left|right)$/.test(o.name)) this.wheels.push(o);
+      if (/^wheel_(front|rear)_(left|right)$/.test(o.name)) pivots.push(o);
     });
-    // Tread blocks share one draw per spinning wheel. Keep all original pivot transforms.
-    if (this.wheels.length !== 4) return;
     const hero = !!model.getObjectByName("approved_impreza");
-    if (!hero && !model.children.some((o) => /^vehicle_[1-7]$/.test(o.name)))
-      return;
-    const geo = new T.BoxGeometry(0.31, 0.037, 0.052),
-      mat = new T.MeshStandardMaterial({ color: 0x191c1d, roughness: 0.9 });
-    const dummy = new T.Object3D();
-    const discGeo = new T.CylinderGeometry(0.29, 0.29, 0.04, 24).rotateZ(
-      Math.PI / 2,
-    );
-    const discMat = new T.MeshStandardMaterial({
-      color: 0xa8a8a8,
-      metalness: 0.74,
-      roughness: 0.36,
-    });
-    for (const wheel of this.wheels) {
-      const spin = wheel;
-      const disc = new T.Mesh(discGeo, discMat);
-      disc.position.x = Math.sign(wheel.position.x) * (hero ? 0.19 : 0.13);
-      spin.add(disc);
-      const tread = new T.InstancedMesh(geo, mat, 38);
-      for (let i = 0; i < tread.count; i++) {
-        const a = (i * Math.PI * 2) / tread.count;
-        dummy.position.set(
-          0,
-          Math.cos(a) * (hero ? 0.542 : 0.51),
-          Math.sin(a) * (hero ? 0.542 : 0.51),
-        );
-        dummy.rotation.x = a;
-        dummy.updateMatrix();
-        tread.setMatrixAt(i, dummy.matrix);
-      }
-      spin.add(tread);
-    }
+    if (
+      pivots.length !== 4 ||
+      (!hero && !model.children.some((o) => /^vehicle_[1-7]$/.test(o.name)))
+    )
+      return false;
+    this.gear = new RunningGear(model, pivots, hero);
+    return true;
   }
 
   stage(
@@ -262,21 +272,28 @@ export class SeasonalPresentation {
     roadFinish(road, wet);
     if (isScenic(stage)) {
       const layer = road.material as T.MeshStandardMaterial;
+      layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course");
       layer.onBeforeCompile = (shader) => {
         shader.uniforms.elapsed = this.lightTime;
-        shader.vertexShader =
-          "uniform float elapsed; varying float lightCover;\n" +
-          shader.vertexShader.replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>
-           lightCover=.91+.065*sin(position.x*.087-position.y*.17+elapsed*.24)+.04*cos(position.y*.207+elapsed*.18);`,
-          );
+        // The base plane has only four vertices. Evaluate the same moving
+        // cloud cover as the terrain using continuous world-space road UVs.
         shader.fragmentShader =
-          "varying float lightCover;\n" +
+          "uniform float elapsed;\n" +
           shader.fragmentShader.replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-           diffuseColor.rgb*=lightCover;`,
+            vec2 ground=(vMapUv-.5)*vec2(170.,-160.);
+            float shade=.91+.065*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
+            diffuseColor.rgb*=shade;`,
+          );
+        if (wet)
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <roughnessmap_fragment>",
+            `#include <roughnessmap_fragment>
+            // Darker pockets in the baked gravel catch a broken sky reflection.
+            float film=1.-smoothstep(.031,.095,diffuseColor.g+.055*(texelRoughness.r-.49));
+            roughnessFactor=mix(.72,roughnessFactor*.7,film);
+            totalEmissiveRadiance+=vec3(.068,.093,.129)*film*film*shade;`,
           );
       };
     }
@@ -342,7 +359,7 @@ export class SeasonalPresentation {
     if (!w.atmosphere.reduced) {
       this.air = new Air();
       w.root.add(this.air.mesh);
-      this.wake = new WheelWake(w);
+      this.wake = new WheelWake(w, fx.puddles);
       w.root.add(this.wake.mesh);
     }
     if (!night) {
@@ -404,6 +421,7 @@ export class SeasonalPresentation {
     if (fx.puddles.length) {
       const water = (this.water = new TrialWater(
         fx.puddles.map((p) => ({ ...p, depth: 0.02, level: 0.078 })),
+        true,
       ));
       water.lighting(night, wet);
       water.group.children.forEach(
@@ -424,8 +442,13 @@ export class SeasonalPresentation {
             "float alpha=1.-smoothstep(.90,1.,length(local));",
             "float alpha=1.-smoothstep(.66,1.,length(local)+.075*sin(world.x*4.)+.051*sin(world.z*5.)+.04*sin(world.x*13.+world.z*7.));",
           )
-          .replace("tint*.28", "vec3(.145,.107,.072)")
-          .replace("alpha*.94", "alpha*.71");
+          .replace(
+            "vec2 delta=world.xz-waves[i].xy;",
+            "if(waves[i].z>=1.3)continue; vec2 delta=world.xz-waves[i].xy;",
+          )
+          .replace("pow((d-age*.9)/.11,2.)", "pow(abs(d-age*.9)/.11,2.)")
+          .replace("tint*.28", "vec3(.152,.172,.197)")
+          .replace("alpha*.94", "alpha*.64");
       }
       water.group.visible = false;
       w.root.add(water.group);
@@ -433,8 +456,11 @@ export class SeasonalPresentation {
         road,
         base,
         fx.group,
+        w.atmosphere.group,
+        ...(w.precipitation ? [w.precipitation.object] : []),
         this.tracks.mesh,
         ...(this.air ? [this.air.mesh] : []),
+        ...(this.wake ? [this.wake.mesh] : []),
       ];
     }
     if (!w.atmosphere.reduced && stage !== "alpine") {
@@ -491,23 +517,37 @@ export class SeasonalPresentation {
       });
   }
 
-  warmReflections(w: RallyWorld) {
-    // Allocate the mirror and compile its clipped materials before racing.
-    if (this.water && !w.miniature.low)
-      this.water.update(
-        1 / 15,
-        this.waves,
-        w.renderer,
-        w.scene,
-        w.camera,
-        this.hidden,
-      );
+  warmEffects(w: RallyWorld) {
+    this.wake?.warm(w.renderer);
+    if (!this.water || w.miniature.low) return;
+    // The garage camera only covers the service area. Use the existing
+    // offscreen warm-up to touch the clipped geometry around every puddle.
+    // During driving the mirror still contracts to the visible pools.
+    const preview = new T.OrthographicCamera(-130, 130, 130, -130, 0.1, 350);
+    preview.position.set(92, 118, 92);
+    preview.lookAt(0, 0, 0);
+    preview.updateMatrixWorld();
+    this.water.update(
+      1 / 15,
+      this.waves,
+      w.renderer,
+      w.scene,
+      preview,
+      this.hidden,
+    );
   }
 
   impact(speed: number) {
     this.sound.impact = Math.max(this.sound.impact, Math.min(1, speed / 19));
   }
-  update(w: RallyWorld, camera: T.Camera, dt: number) {
+  update(
+    w: RallyWorld,
+    camera: T.Camera,
+    dt: number,
+    braking = false,
+    steer = 0,
+    hand = false,
+  ) {
     const p = w.vehicle.position,
       low = w.miniature.low,
       reduced = w.atmosphere.reduced;
@@ -515,6 +555,7 @@ export class SeasonalPresentation {
     this.clock += dt;
     this.lightTime.value = reduced ? 0 : this.clock;
     this.sky?.position.copy(camera.position);
+    this.clearSightline(p, camera);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
     if (this.sun) {
       const target = this.sun.target;
@@ -580,11 +621,26 @@ export class SeasonalPresentation {
       w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle),
     );
     sound.slip = slip / 7;
-    sound.shoulder = racing && w.nearest(p.x, p.z).distance > 5.6;
+    const roadDistance = racing ? w.nearest(p.x, p.z).distance : 0;
+    sound.shoulder = roadDistance > 5.6;
     sound.wet =
       racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
-    if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
-    this.wake?.update(w, dt, slip, sound.wet);
+    const airborne =
+      racing &&
+      p.y > 0.26 &&
+      p.y > Math.max(w.roadHeightAt(p.x, p.z), this.groundAt(p.x, p.z)) + 0.22;
+    if (airborne) this.tracks?.disconnect();
+    else if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
+    this.wake?.update(
+      w,
+      dt,
+      slip,
+      sound.wet,
+      braking,
+      sound.shoulder,
+      airborne,
+      roadDistance,
+    );
     this.air?.update(w, this.field, dt);
     let waterDistance = Infinity;
     const across = this.lastCamera
@@ -621,39 +677,17 @@ export class SeasonalPresentation {
     if (racing && p.y < 0.25 && this.lastHeight > 0.36)
       this.impact(speed * 0.55);
     this.lastHeight = p.y;
-    if (dt > 0) {
-      const load =
-        racing && !reduced
-          ? T.MathUtils.clamp((speed - this.lastSpeed) / dt, -14, 12)
-          : 0;
-      this.suspension = T.MathUtils.damp(
-        this.suspension,
-        load * 0.0065,
-        10,
-        dt,
-      );
-      this.lastSpeed = speed;
-      if (w.selected < 8) {
-        const lateral =
-          racing && !reduced
-            ? T.MathUtils.clamp(w.vehicle.rotation.z, -0.05, 0.05)
-            : 0;
-        for (const wheel of this.wheels) {
-          const rest = (wheel.userData.restY ??= wheel.position.y);
-          const chatter =
-            racing && !reduced
-              ? 0.018 *
-                Math.sin(this.clock * 27 + wheel.position.z) *
-                Math.min(1, speed / 14)
-              : 0;
-          wheel.position.y =
-            rest +
-            chatter -
-            this.suspension * Math.sign(wheel.position.z) -
-            lateral * Math.sign(wheel.position.x);
-        }
-        if (racing && !reduced) w.vehicle.rotation.x -= this.suspension * 0.46;
+    this.gear?.update(w, dt, steer, hand, airborne, sound.shoulder);
+    const ghost = w.ghostCar;
+    if (ghost?.visible) {
+      const opacity =
+        0.3 *
+        T.MathUtils.smoothstep(ghost.position.distanceToSquared(p), 0.75, 21);
+      if (ghost.userData.fade !== opacity) {
+        ghostOpacity(ghost, opacity);
+        ghost.userData.fade = opacity;
       }
+      if (!opacity) ghost.visible = false;
     }
     if (this.water && this.fx) {
       this.waterView.multiplyMatrices(
@@ -661,6 +695,8 @@ export class SeasonalPresentation {
         camera.matrixWorldInverse,
       );
       const water = this.water;
+      // Keep old rings from reappearing when a distant puddle comes into view.
+      for (const wave of this.waves) wave.age += dt;
       water.group.visible =
         !low &&
         this.fx.puddles.some((pool) => {
@@ -672,7 +708,6 @@ export class SeasonalPresentation {
         });
       for (const face of this.puddleFaces) face.visible = !water.group.visible;
       if (water.group.visible && dt > 0) {
-        for (const wave of this.waves) wave.age += dt;
         if (!reduced && sound.wet && this.clock > this.nextWave) {
           const wave = this.waves[this.waveIndex++ % 32];
           wave.x = p.x;
@@ -694,6 +729,7 @@ export class SeasonalPresentation {
     this.air = undefined;
     this.tracks = undefined;
     this.wake = undefined;
+    this.signs.length = 0;
     this.gates = [];
     this.contact = undefined;
     this.sun = undefined;
@@ -703,6 +739,6 @@ export class SeasonalPresentation {
     this.sky = undefined;
     this.fx = undefined;
     this.hidden = [];
-    this.wheels = [];
+    this.gear = undefined;
   }
 }

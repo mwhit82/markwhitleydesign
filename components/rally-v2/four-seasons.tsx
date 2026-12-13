@@ -1,4 +1,5 @@
 "use client";
+import { Instruments, PauseGlass } from "./instruments";
 import { RallyGame } from "../rally/rally-game";
 import { SeasonalPresentation } from "./presentation";
 import styles from "./seasons.module.css";
@@ -70,6 +71,8 @@ function SeasonSelect({
 const edition = {
   Presentation: SeasonalPresentation,
   SeasonSelect,
+  Instruments,
+  PauseGlass,
   initial: presets.Spring,
   preview(stage: string) {
     const name = Object.keys(presets).find(

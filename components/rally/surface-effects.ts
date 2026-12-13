@@ -12,6 +12,7 @@ export class SurfaceEffects {
  private travelled=0;private bornDistance=new Float32Array(TRACK_CAP);
  private alpha=new T.InstancedBufferAttribute(new Float32Array(TRACK_CAP),1);
  private life=new Float32Array(SPLASH_CAP);
+ private splashRemaining=0;
  private positions=new Float32Array(SPLASH_CAP*3);
  private velocities=new Float32Array(SPLASH_CAP*3);
  private cursor=0;private splashCursor=0;private clock=0;private splashClock=0;
@@ -45,7 +46,7 @@ export class SurfaceEffects {
   }
   this.reset();
  }
- reset(){this.drag.reset();this.mud=0;this.snow=0;this.clock=0;this.splashClock=0;this.hasPrevious=false;this.age.fill(8);this.travelled=0;this.bornDistance.fill(0);this.alpha.array.fill(0);this.alpha.needsUpdate=true;this.life.fill(0);this.object.scale.setScalar(0);this.object.updateMatrix();for(let i=0;i<TRACK_CAP;i++)this.tracks.setMatrixAt(i,this.object.matrix);for(let i=0;i<SPLASH_CAP;i++)this.splashes.setMatrixAt(i,this.object.matrix);this.tracks.instanceMatrix.needsUpdate=true;this.splashes.instanceMatrix.needsUpdate=true;}
+ reset(){this.splashRemaining=0;this.splashes.visible=false;this.drag.reset();this.mud=0;this.snow=0;this.clock=0;this.splashClock=0;this.hasPrevious=false;this.age.fill(8);this.travelled=0;this.bornDistance.fill(0);this.alpha.array.fill(0);this.alpha.needsUpdate=true;this.life.fill(0);this.object.scale.setScalar(0);this.object.updateMatrix();for(let i=0;i<TRACK_CAP;i++)this.tracks.setMatrixAt(i,this.object.matrix);for(let i=0;i<SPLASH_CAP;i++)this.splashes.setMatrixAt(i,this.object.matrix);this.tracks.instanceMatrix.needsUpdate=true;this.splashes.instanceMatrix.needsUpdate=true;}
  update(dt:number,car:T.Vector3,angle:number,speed:number,racing:boolean){
   if(dt<=0)return;
   this.clock+=dt;this.splashClock-=dt;
@@ -64,7 +65,7 @@ export class SurfaceEffects {
     this.travelled+=distance;this.tracks.instanceMatrix.needsUpdate=true;this.previous.copy(car);this.clock=0;
    }
    if(this.splashClock<=0&&this.puddles.some(p=>(this.selection.stage==='mx'?[0]:[-1,1]).some(side=>insidePuddle(p,car.x+Math.cos(angle)*side,car.z-Math.sin(angle)*side)))){
-    this.splashClock=.12;
+    this.splashClock=.12;this.splashRemaining=.85;
     for(let n=0;n<(this.reduced?4:Math.min(28,10+Math.floor(speed)));n++){
      const i=this.splashCursor++%SPLASH_CAP,j=i*3,side=n%2?1:-1;
      this.life[i]=.85;this.positions.set([car.x+Math.cos(angle)*side*(this.selection.stage==='mx'?.2:1),.2,car.z-Math.sin(angle)*side],j);
@@ -74,6 +75,9 @@ export class SurfaceEffects {
   }
   if(!this.hasPrevious||!racing||distance>=5||speed<=1){this.previous.copy(car);this.hasPrevious=true;}
   if(this.tracks.visible){for(let i=0;i<TRACK_CAP;i++){this.age[i]=Math.min(8,this.age[i]+dt);this.alpha.setX(i,Math.max(0,Math.min(1-this.age[i]/8,1-(this.travelled-this.bornDistance[i])/61.5)));}this.alpha.needsUpdate=true;}
+  // Idle splashes have no geometry to submit or matrices to upload.
+  if(this.splashRemaining<=0)return;
+  this.splashRemaining-=dt;this.splashes.visible=this.splashRemaining>0;
   for(let i=0;i<SPLASH_CAP;i++){
    if(this.life[i]<=0)continue;this.life[i]=Math.max(0,this.life[i]-dt);const j=i*3;this.velocities[j+1]-=dt*8;
    for(let k=0;k<3;k++)this.positions[j+k]+=this.velocities[j+k]*dt;

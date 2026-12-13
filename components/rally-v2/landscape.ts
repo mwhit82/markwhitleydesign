@@ -36,21 +36,9 @@ export function paintRoad(
   selection: StageSelection,
 ) {
   const random = randomSource(1993);
-  const { stage, weather } = selection;
-  const scenic = isScenic(stage);
+  const { weather } = selection;
   p.save();
-  // Restrict every layer to the existing antialiased route mask, including overlaps.
   p.globalCompositeOperation = "source-atop";
-  if (scenic) {
-    p.fillStyle = {
-      forest: "#987b5c",
-      desert: "#dc925c",
-      mountain: "#4e4945",
-      alpine: "#829bae",
-    }[stage];
-    p.globalAlpha = 0.72;
-    p.fillRect(-85, -80, 170, 160);
-  }
   if (weather === "rain") {
     p.fillStyle = "#262e38";
     p.globalAlpha = 0.25;
@@ -59,12 +47,11 @@ export function paintRoad(
   p.lineCap = "round";
   p.lineJoin = "round";
   for (const side of [-1, 1]) {
-    for (let j = 0; j < (scenic ? 27 : 6); j++) {
-      const verge = j >= 14;
-      const base = verge ? 4.62 + random() * 1.34 : 0.76 + random() * 0.85;
-      p.strokeStyle = verge && j % 2 ? "#fff6df" : "#312920";
-      p.lineWidth = 0.055 + random() * (verge ? 0.32 : 0.19);
-      p.globalAlpha = verge ? 0.074 : 0.034;
+    for (let j = 0; j < 6; j++) {
+      const base = 0.76 + random() * 0.85;
+      p.strokeStyle = "#312920";
+      p.lineWidth = 0.055 + random() * 0.19;
+      p.globalAlpha = 0.034;
       p.beginPath();
       points.forEach((pt, i) => {
         const prev = points[Math.max(0, i - 1)],
@@ -74,52 +61,6 @@ export function paintRoad(
         p.lineTo(pt.x + Math.cos(a) * w, pt.z - Math.sin(a) * w);
       });
       p.stroke();
-    }
-  }
-  if (stage === "mountain") {
-    // Patched asphalt and hairline fractures baked into the road at load time.
-    for (let i = 13; i < 630; i += 17) {
-      const point = points[i];
-      let x = point.x + random() * 5 - 2.5,
-        z = point.z + random() * 5 - 2.5;
-      p.fillStyle = "#27242a";
-      p.globalAlpha = 0.13;
-      if (i % 3 === 0)
-        p.fillRect(x - 0.9, z - 0.42, 1.4 + random(), 0.78 + random());
-      p.strokeStyle = "#271c18";
-      p.globalAlpha = 0.36;
-      p.lineWidth = 0.063;
-      p.beginPath();
-      p.moveTo(x, z);
-      for (let j = 0; j < 13; j++) {
-        x += random() * 0.43 - 0.09;
-        z += random() * 0.48 - 0.21;
-        p.lineTo(x, z);
-      }
-      p.stroke();
-    }
-  }
-  if (scenic) {
-    const litter =
-      stage === "mountain"
-        ? ["#ffc441", "#de4d0c", "#713325", "#f18d22"]
-        : ["#524436", "#f9e4ba", "#86715a"];
-    for (let i = 0; i < 42000; i++) {
-      const a = points[i % 650],
-        b = points[(i % 650) + 1],
-        t = Math.atan2(b.x - a.x, b.z - a.z);
-      const d =
-        (random() < 0.5 ? -1 : 1) *
-        (random() < 0.73 ? 4.4 + random() * 2.2 : random() * 5.5);
-      p.fillStyle = litter[i % litter.length];
-      p.globalAlpha = (stage === "mountain" ? 0.72 : 0.28) * random();
-      const w = random() ** 3 * (stage === "mountain" ? 0.29 : 0.16) + 0.04;
-      p.fillRect(
-        a.x + Math.cos(t) * d + random() * 0.64,
-        a.z - Math.sin(t) * d,
-        w,
-        w * 0.67,
-      );
     }
   }
   p.restore();

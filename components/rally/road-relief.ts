@@ -20,5 +20,11 @@ export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps){
   for(let i=0;i<indices.length;i+=3){const [a,b,c]=indices.slice(i,i+3).map(n=>n*3);if((vertices[b]-vertices[a])*(vertices[c+1]-vertices[a+1])-(vertices[b+1]-vertices[a+1])*(vertices[c]-vertices[a])<0)[indices[i+1],indices[i+2]]=[indices[i+2],indices[i+1]];}
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();(earth?earthParts:roadParts).push(geo);
  }
- const road=mergeGeometries(roadParts)!,earth=earthParts.length?mergeGeometries(earthParts)!:new T.BufferGeometry();[...roadParts,...earthParts].forEach(g=>g.dispose());return {road,earth};
+ // Work in plane coordinates (world X, negative world Z). Preserve every
+ // shoulder triangle, even on self-overlapping hairpins.
+ const bounds=roadParts.slice(1).map(part=>{
+   part.computeBoundingBox();
+   return part.boundingBox!.expandByScalar(.0001);
+ });
+ const road=mergeGeometries(roadParts)!,earth=earthParts.length?mergeGeometries(earthParts)!:new T.BufferGeometry();[...roadParts,...earthParts].forEach(g=>g.dispose());return {road,earth,bounds};
 }

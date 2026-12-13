@@ -82,3 +82,386 @@
     font-size: 10px;
   }
 }
+
+/* The race instruments only composite colour. Save backdrop sampling for pause. */
+.preview [data-mode] {
+  --smoke: linear-gradient(120deg, #19342feb, #0b1b19bc 78%, #142521a8);
+  --rim: 1px solid #ffffed40;
+  --glint: inset 0 1px 0 #fffce52b, 0 3px 12px #00100c1f;
+  --readout: #fff8e7;
+}
+.preview [data-mode] [aria-label="Game controls"],
+.preview [data-mode] [data-call],
+.timing {
+  background: var(--smoke);
+  border: var(--rim);
+  border-radius: 12px;
+  box-shadow: var(--glint);
+  color: var(--readout);
+}
+.preview [data-mode] [aria-label="Game controls"] {
+  gap: 0;
+  padding: 2px;
+}
+.preview [data-mode] [aria-label="Game controls"] button {
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  width: 44px;
+  height: 44px;
+  color: var(--readout);
+}
+.preview [data-mode] [aria-label="Game controls"] button[aria-pressed="true"] {
+  color: #ffd385;
+}
+.preview
+  [data-mode]
+  [aria-label="Game controls"]
+  button:is(:hover, :focus-visible),
+.preview .timing button:is(:hover, :focus-visible) {
+  background: #fff7df2a;
+}
+.preview [data-mode] [data-call] {
+  border-radius: 9px;
+  border-left: 3px solid #ffd180;
+  font-style: italic;
+  font-weight: 800;
+}
+.preview [data-mode] [data-call] small {
+  font-style: normal;
+  letter-spacing: 0.16em;
+}
+@media (min-width: 701px) and (min-height: 560px) and (pointer: fine) {
+  .preview [data-mode] [data-call] {
+    bottom: calc(var(--safe-bottom) + 15px);
+    font-size: 18px;
+    padding: 10px 19px;
+  }
+  .preview [data-mode] [data-call] small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .preview [data-mode] [data-call] small svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+.preview [data-mode] [aria-label="Touch driving controls"] button {
+  border: var(--rim);
+  border-radius: 13px;
+  box-shadow: var(--glint);
+}
+.preview
+  [data-mode]
+  [aria-label="Touch driving controls"]
+  button:not([data-held="true"]):not(:active) {
+  background: var(--smoke);
+  color: var(--readout);
+}
+.preview
+  [data-mode]
+  [aria-label="Touch driving controls"]
+  button[aria-label="Accelerate"]:not([data-held="true"]):not(:active) {
+  background: #cc4a27e6;
+}
+.timing {
+  position: absolute;
+  left: var(--safe-left);
+  top: var(--safe-top);
+  z-index: 16;
+  pointer-events: none;
+  width: 225px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #0004;
+}
+.chrono {
+  position: relative;
+  padding: 10px 70px 9px 13px;
+}
+.clockLabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  font-weight: 750;
+  line-height: 1.4;
+}
+.clockLabel b {
+  color: #ffd083;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.chrono strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 31px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-style: italic;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.preview .chrono button {
+  pointer-events: auto;
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 48px;
+  height: 48px;
+  color: var(--readout);
+  border: 1px solid #fff5;
+  background: #ffffff0c;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1px;
+}
+.chrono button svg {
+  width: 18px;
+  height: 18px;
+}
+.routeBar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #fffaec36;
+}
+.routeBar div {
+  height: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg, #ff6e3e, #ffd57b);
+}
+.split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 13px;
+  min-height: 29px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.split span {
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.split b {
+  color: #ffd88a;
+}
+.split .gain {
+  color: #9dffcf;
+}
+.split .loss {
+  color: #ffba9d;
+}
+.dial {
+  width: 156px;
+  aspect-ratio: 150/130;
+  pointer-events: none;
+  position: absolute;
+  z-index: 7;
+  bottom: var(--safe-bottom);
+  right: var(--safe-right);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 19px;
+  color: var(--readout);
+  background: radial-gradient(
+    ellipse 50% 55% at 50% 53%,
+    #091a19e8 10%,
+    #0c201bb8 77%,
+    transparent 100%
+  );
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 4px #041814b0;
+}
+.dial svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.dial strong {
+  font-size: 48px;
+  font-style: italic;
+  font-weight: 950;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.dial span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+.dial small {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffe4ad;
+  letter-spacing: 0.04em;
+  margin-top: 7px;
+}
+
+.preview [data-mode] [data-season-garage],
+.preview [data-mode] [data-season-pause] {
+  background: linear-gradient(132deg, #213e39da, #122421ca 50%, #071918eb);
+  border: var(--rim);
+  box-shadow: var(--glint);
+  border-radius: 18px;
+}
+.preview [data-season-garage] h3 {
+  font-style: italic;
+  letter-spacing: -0.04em;
+}
+.preview [data-season-garage] button {
+  border-radius: 9px;
+}
+.preview [data-season-garage] > div:first-child > button {
+  background: #081c1a73;
+}
+.preview [data-season-garage] > div:first-child > button:hover {
+  background: #ffffff1c;
+}
+.preview [data-season-garage] [data-start-cue],
+.preview [data-season-pause] [data-menu-default] {
+  background: linear-gradient(110deg, #c73e1b, #ef6338);
+  color: white;
+  border: var(--rim);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  font-weight: 900;
+  font-style: italic;
+  border-radius: 9px;
+}
+.preview [data-season-garage] [data-start-cue]:hover,
+.preview [data-season-pause] [data-menu-default]:hover {
+  background: #df522d;
+}
+.preview [data-season-pause] button {
+  border-radius: 9px;
+}
+.preview [data-season-pause] > div:last-child {
+  grid-template-columns: 1fr;
+}
+.preview [data-mode] [data-season-pause] p,
+.preview [data-season-garage] p,
+.preview [data-season-garage] button small {
+  color: #eff5e7;
+}
+@media (min-height: 660px) and (min-width: 701px) {
+  .preview [data-season-garage] > div:first-child {
+    padding: 18px;
+  }
+  .preview [data-season-garage] > div:last-child {
+    padding: 14px 18px 18px;
+    gap: 12px;
+  }
+  .preview [data-season-garage] .seasons button {
+    min-height: 78px;
+  }
+  .preview [data-season-garage] h3 {
+    font-size: 24px;
+  }
+}
+@media (any-pointer: coarse),
+  (max-width: 650px),
+  (orientation: landscape) and (max-height: 550px) {
+  .timing {
+    width: min(
+      198px,
+      calc(100% - var(--safe-left) - var(--safe-right) - 100px)
+    );
+  }
+  .chrono {
+    padding: 7px 56px 8px 9px;
+  }
+  .chrono strong {
+    font-size: 25px;
+  }
+  .clockLabel {
+    font-size: 8px;
+    letter-spacing: 0.09em;
+  }
+  .preview .chrono button {
+    width: 44px;
+    height: 44px;
+    right: 5px;
+    top: 5px;
+  }
+  .split {
+    min-height: 23px;
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+  .split span {
+    font-size: 9px;
+  }
+  .dial {
+    width: 96px;
+    padding-top: 12px;
+    bottom: calc(var(--safe-bottom) + var(--drive-height) + var(--drive-gap));
+  }
+  .dial strong {
+    font-size: 29px;
+  }
+  .dial span {
+    font-size: 8px;
+  }
+  .dial small {
+    display: none;
+  }
+  .preview [data-season-garage] [data-start-cue] {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+}
+@media (max-height: 400px) {
+  .dial {
+    width: 82px;
+  }
+  .dial strong {
+    font-size: 25px;
+  }
+}
+@media (max-width: 340px) {
+  .chrono strong {
+    font-size: 22px;
+  }
+  .clockLabel {
+    letter-spacing: 0;
+  }
+  .chrono {
+    padding-bottom: 12px;
+  }
+}
+@media (min-width: 701px) and (min-height: 551px) and (prefers-reduced-motion: no-preference) {
+  .preview [data-quality="high"] [data-season-pause] {
+    backdrop-filter: blur(6px);
+  }
+  @supports (backdrop-filter: url("#rally-pause-lens") blur(6px)) {
+    .preview [data-quality="high"] [data-season-pause] {
+      backdrop-filter: url("#rally-pause-lens") blur(6px);
+    }
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .preview [data-mode] {
+    --smoke: #10211f;
+    --readout: #fff;
+  }
+  .preview [data-mode] [data-season-pause],
+  .preview [data-mode] [data-season-garage],
+  .dial {
+    backdrop-filter: none;
+    background: #10211f;
+  }
+}

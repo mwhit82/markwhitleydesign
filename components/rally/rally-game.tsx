@@ -20,6 +20,8 @@ import { HudIcon } from "./ui";
 import { reasonText, type CheckpointNotice, type RunReason } from "./checkpoints";
 import type { GhostSource } from "./replay";
 type Edition = {
+  Instruments: typeof import("../rally-v2/instruments").Instruments;
+  PauseGlass: typeof import("../rally-v2/instruments").PauseGlass;
   Presentation: typeof import("../rally-v2/presentation").SeasonalPresentation;
   SeasonSelect: React.ComponentType<{selection:StageSelection;change:(s:StageSelection)=>void}>;
   initial: StageSelection;
@@ -327,6 +329,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         ref={game}
         data-stage={selection.stage}
         data-mode={mode}
+        data-quality={edition?graphics:undefined}
         data-practice={practice.length>0}
         data-time={timeOfDay(selection)}
         data-steering={controls.steering}
@@ -467,7 +470,11 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         {mode === "celebrating" && <div className={styles.arrival} role="status"><strong>{result?.eligible?"STAGE COMPLETE":"PRACTICE FINISH"} · {formatTime(result?.time ?? stats.time)}</strong></div>}
         {(mode === "race" || mode === "countdown") && (
           <>
-            <HudRead store={hud}>{stats=><><div className={styles.raceHudStack}><div className={styles.timer}>
+            {edition?<HudRead store={hud}>{stats=><edition.Instruments
+              stats={stats} best={best??0} laps={lapCount(selection)}
+              practice={practice.length>0} checkpoint={mode==="race"?mobileCheckpoint:undefined}
+              notice={notice} recover={()=>{api.current?.resetPosition();host.current?.focus({preventScroll:true});}}
+            />}</HudRead>:<HudRead store={hud}>{stats=><><div className={styles.raceHudStack}><div className={styles.timer}>
               <small>{isCircuit(selection)?'RACE TIME':'STAGE TIME'}</small>
               <strong>{formatTime(stats.time)}</strong>
               <span className={styles.bestTime}>BEST <b>{best ? formatTime(best) : "—"}</b></span>
@@ -492,7 +499,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
               </div>
               <small>{stats.limited ? "LIMIT" : `${stats.rpm.toLocaleString()} RPM`}</small>
             </div>
-            </>}</HudRead>
+            </>}</HudRead>}
 <div
               className={styles.touchControls}
               aria-label="Touch driving controls"
@@ -517,7 +524,8 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         )}
         {mode === "paused" && (
           <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Pause menu" data-rally-menu="true">
-            <div className={styles.pauseCard}>
+            {edition&&graphics==="high"&&<edition.PauseGlass/>}
+            <div className={styles.pauseCard} data-season-pause={edition?"true":undefined}>
               <span className={styles.tag}>SERVICE BREAK</span>
               <h2>PAUSED<span>.</span></h2>
               <p>{trackName(selection)} · {(isCircuit(selection)?`${lapCount(selection)} laps · ${timeNames[timeOfDay(selection)]}`:timeNames[timeOfDay(selection)])} / {formatTime(stats.time)}</p>
@@ -536,7 +544,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           <div className={styles.resultActions}><button className={styles.start} data-menu-default disabled={Boolean(preparing)} onClick={()=>void api.current?.requestStart()}>Race again <HudIcon name="right"/></button>{!edition&&<button onClick={()=>setLeaderboard(true)}><HudIcon name="list"/>Submit score</button>}<button onClick={mainMenu}><HudIcon name="left"/>Main menu</button></div>
         </div>}
         {(mode==='paused'||mode==='celebrating')&&checkpointHud}
-        {<div className={styles.codriverSubtitle} role="status" style={{visibility:mode==='race'&&subtitle?'visible':'hidden'}}><small><HudIcon name="headset"/> CO-DRIVER</small>{subtitle}</div>}
+        {<div className={styles.codriverSubtitle} data-call={edition?"true":undefined} role="status" style={{visibility:mode==='race'&&subtitle?'visible':'hidden'}}><small><HudIcon name="headset"/> CO-DRIVER</small>{subtitle}</div>}
         {setupPanel&&<div className={styles.optionScrim}><section className={styles.optionPanel} role="dialog" aria-modal="true" aria-label="Race setup" data-rally-menu="true"><header><h2>Race setup</h2><button aria-label="Close race setup" onClick={()=>setSetupPanel(false)}>×</button></header>
               <div className={styles.stageChoices}>
                 <button onClick={e=>openOptions('stage',e.currentTarget)}><small>ENVIRONMENT</small><strong>{stage.name}</strong><span><HudIcon name="next"/></span></button>
