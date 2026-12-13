@@ -323,8 +323,16 @@ test("audio graph has fixed sources, softens the engine under speech and release
     audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
   }
   const volume = audio.engine.gain.value;
+  audio.musicLevel = node();
+  audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
+  const music = audio.musicLevel.gain.value;
+  assert.ok(music > 0);
   audio.mix(soundMix(d, "race", 0), d, "race", 0, true);
   assert.ok(audio.engine.gain.value < volume * 0.55);
+  assert.ok(audio.musicLevel.gain.value < music * 0.4);
+  audio.setMusic(false);
+  audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
+  assert.equal(audio.musicLevel.gain.value, 0);
   assert.equal(sources.length, 8);
   audio.silence();
   audio.dispose();
@@ -998,4 +1006,164 @@ test("Flat-road shortcut agrees with the rendered mesh including shoulders and c
   }
   assert.ok(skipped > probes * 0.5);
   console.log("Flat-road rays avoided", skipped, "of", probes);
+});
+
+test("The verge eases in and an Impreza can pull away and turn even at a dead stop", async () => {
+  const { pace, vergeDrag, steeringAuthority, deflect, edgeTurn } =
+    await load("rally-v2/driving");
+  assert.equal(vergeDrag(5.6, false), 0.12);
+  assert.ok(vergeDrag(5.7, false) < 0.13);
+  assert.ok(vergeDrag(7, false) < vergeDrag(10, false));
+  assert.ok(vergeDrag(20, true) > vergeDrag(20, false));
+  assert.ok(steeringAuthority(0, 0, 0, true) > 0.65);
+  assert.ok(steeringAuthority(0, 0, 1, true) < 0);
+  assert.equal(steeringAuthority(0, 0, 0, false), 0);
+  for (const hz of [30, 60, 120]) {
+    let v = 0;
+    for (let i = 0; i < hz * 5; i++)
+      v = (v + (15 * pace) / hz) * Math.exp(-vergeDrag(12, false) / hz);
+    assert.ok(v > 20 && v < 23);
+    let angle = -Math.PI / 2;
+    for (let i = 0; i < hz; i++) angle += edgeTurn(angle, 1, 0, 1 / hz);
+    assert.ok(Math.sin(angle) >= 0);
+  }
+  const v = new T.Vector3(-10, 0, 14);
+  assert.equal(deflect(v, 1, 0), 10);
+  assert.equal(v.z, 14);
+  assert.ok(v.x > 0);
+  assert.equal(deflect(v, 1, 0), 0);
+  assert.ok(25 * pace < 27);
+});
+
+test("Water spray follows wheel contact, speed and pause with a single fixed batch", async () => {
+  const { Shallows } = await load("rally-v2/water");
+  const face = new T.Mesh(new T.CircleGeometry(1));
+  const pool = [{ x: 0, z: 0, rx: 4, rz: 5.2, angle: 0 }];
+  const water = new Shallows([face], false);
+  const v = new T.Vector3(),
+    car = new T.Vector3();
+  const step = (speed, dt = 1 / 60) =>
+    water.update(dt, false, pool, car, 0, speed, v.set(0, 0, speed));
+  step(0);
+  assert.equal(water.sheets.visible, false);
+  step(4);
+  assert.ok(water.sheets.visible);
+  const m = water.sheets.instanceMatrix;
+  const slow = m.array[5];
+  const clock = water.uniforms.clock.value;
+  step(20, 0);
+  assert.equal(water.uniforms.clock.value, clock);
+  water.reset();
+  step(23);
+  assert.ok(
+    Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => m.array[i * 16 + 5])) >
+      2 * slow,
+  );
+  assert.ok(water.waves.some((w) => w.w > 0.9));
+  car.x = 4.1;
+  water.reset();
+  step(14);
+  const live = Array.from({ length: 64 }, (_, i) => i * 16).filter(
+    (i) => m.array[i + 3] >= 0,
+  );
+  assert.equal(live.length, 2);
+  assert.ok(live.every((i) => m.array[i] < 4 && m.array[i + 4] < 0));
+  car.x = 50;
+  const version = m.version;
+  for (let i = 0; i < 90; i++) step(15);
+  assert.equal(water.sheets.visible, false);
+  assert.equal(m.version, version);
+  water.dispose();
+  releaseVisual(water.sheets);
+  releaseVisual(face);
+});
+
+test("Start preflight draws hidden buffers and restores the scissor, car effects and shadows", () => {
+  const presentation = new SeasonalPresentation(selection);
+  const wake = new T.Mesh(),
+    tracks = new T.Mesh();
+  wake.visible = false;
+  tracks.geometry.setDrawRange(6, 24);
+  presentation.wake = { mesh: wake };
+  presentation.tracks = { mesh: tracks };
+  let region = new T.Vector4(3, 4, 110, 75),
+    scissor = false,
+    draws = 0;
+  const renderer = {
+    shadowMap: { autoUpdate: true },
+    getScissor: (v) => v.copy(region),
+    setScissor: (...args) =>
+      (region = args.length === 1 ? args[0] : new T.Vector4(...args)),
+    getScissorTest: () => scissor,
+    setScissorTest: (value) => (scissor = value),
+    render() {
+      assert.ok(wake.visible && scissor);
+      assert.equal(tracks.geometry.drawRange.count, 12);
+      assert.equal(renderer.shadowMap.autoUpdate, false);
+      draws++;
+    },
+  };
+  presentation.warmStart(
+    { points: stagePoints(selection), renderer, scene: new T.Scene() },
+    { preview: (draw) => draw() },
+  );
+  assert.equal(draws, 1);
+  assert.equal(wake.visible, false);
+  assert.equal(scissor, false);
+  assert.equal(renderer.shadowMap.autoUpdate, true);
+  assert.deepEqual(region.toArray(), [3, 4, 110, 75]);
+  assert.deepEqual(tracks.geometry.drawRange, { start: 6, count: 24 });
+});
+
+test("The original waltz loops, ducks for calls, mutes separately and releases on exit", async (t) => {
+  const bytes = await readFile("public/rally-v2/service-park.m4a");
+  assert.ok(bytes.length > 300000 && bytes.length < 520000);
+  assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
+  const saved = globalThis.window;
+  globalThis.window = {};
+  t.after(() => {
+    if (saved === undefined) delete globalThis.window;
+    else globalThis.window = saved;
+  });
+  t.mock.method(globalThis, "fetch", async (path) => {
+    assert.equal(path, "/rally-v2/service-park.m4a");
+    return { ok: true, arrayBuffer: async () => bytes };
+  });
+  const sound = new SeasonalSound(selection);
+  const level = {
+    gain: {
+      value: 1,
+      cancelScheduledValues() {},
+      setTargetAtTime(x) {
+        this.value = x;
+      },
+    },
+    connect() {},
+    disconnect() {},
+  };
+  const source = {
+    connect: () => level,
+    start() {
+      this.started = true;
+    },
+    stop() {
+      this.stopped = true;
+    },
+    disconnect() {},
+  };
+  sound.context = {
+    decodeAudioData: async (b) => b,
+    createGain: () => level,
+    createBufferSource: () => source,
+  };
+  sound.master = {};
+  await sound.loadMusic();
+  assert.ok(source.started && source.loop);
+  assert.equal(source.buffer, bytes);
+  sound.setMusic(false);
+  assert.equal(sound.musicEnabled, false);
+  sound.silence();
+  assert.equal(level.gain.value, 0);
+  sound.dispose();
+  assert.ok(source.stopped);
 });

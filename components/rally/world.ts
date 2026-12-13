@@ -2,6 +2,7 @@ import {specialVehicle,addHoverLights} from './special-vehicle';
 import {stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
+import {pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {mobileRendering} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -104,13 +105,25 @@ export class RallyWorld {
         try{await this.renderer.compileAsync(this.scene,camera);}finally{cockpit.visible=visible;}
       }
       if(id!==this.preparationId||this.disposed)return false;
+      this.presentation?.warmStart(this, this.checkpointEffects);
       this.renderer.render(this.scene,this.camera);this.rivals.hidePool();this.preparedKey=key;
       return true;
     })().catch(()=>false).finally(()=>{if(id===this.preparationId){this.preparation=null;this.rivals.hidePool();this.callbacks.preparation?.('');}});
     return this.preparation;
   }
   cancelPreparation(){this.preparedKey="";this.preparationId++;this.preparation=null;this.rivals.hidePool();this.callbacks.preparation?.('');}
-  async requestStart(){if(await this.prepareRace())this.start();}
+  async requestStart(){
+    if(!await this.prepareRace())return;
+    // A garage preflight can finish before the first trusted audio gesture.
+    // Start the audio unlock on that gesture, never in the timed driving loop.
+    if(this.presentation && this.audioUnlocked && !this.muted) {
+      const id=this.preparationId;
+      const waiting=this.ensureAudio().catch(()=>this.audioFailed());
+      await Promise.race([waiting,new Promise<void>(resolve=>setTimeout(resolve,650))]);
+      if(this.disposed||id!==this.preparationId||this.mode==='countdown'||this.mode==='race')return;
+    }
+    this.start();
+  }
 
   beginLive(at:number){this.live=true;this.liveStartAt=at;this.liveMenu=false;this.start(true);this.countdown=Math.max(0,(at-Date.now())/1000);}
   leaveLive(){if(!this.roomJoined)this.setRoomDrivers([]);this.live=false;this.liveStartAt=0;this.liveMenu=false;this.rivals.clear();this.onLiveMenu?.(false);this.garage();}
@@ -838,6 +851,8 @@ export class RallyWorld {
     // Playback availability is separate from the player's remembered mute choice.
     if (!this.disposed && !this.muted && this.audioUnlocked) this.callbacks.audioError?.();
   };
+  get musicEnabled(){return this.presentation?.sound.musicEnabled ?? false;}
+  setMusic(enabled:boolean){this.presentation?.sound.setMusic(enabled);}
   private audioUnlocked=false;
   unlockAudio() { this.audioUnlocked=true;void this.ensureAudio().catch(()=>this.audioFailed()); }
   prepareAudio() {
@@ -1001,24 +1016,26 @@ export class RallyWorld {
         this.vehicle.position.z,
       );
       const tuning = handling(speed, steer, c.grip * surfaceGrip(this.selection), hand, road.distance > 5.6);
-      const motor = engine(speed, throttle, this.rpm, this.limited, dt, c.shape === "kart");
+      const seasonal = !!this.presentation && c.shape !== "kart";
+      const paceScale = seasonal ? pace : 1;
+      if(seasonal)tuning.drag = vergeDrag(road.distance,hand);
+      const motor = engine(speed / paceScale, throttle, this.rpm, this.limited, dt, c.shape === "kart");
       this.rpm = motor.rpm;
       this.limited = motor.limited;
       this.angle -=
         steer *
         c.steer *
-        Math.min(Math.abs(speed) / 7, 1) *
-        Math.sign(speed || 1) *
+        (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
       const longitudinal = forward.clone().multiplyScalar(speed);
       this.velocity.lerp(longitudinal, 1 - Math.exp(-tuning.grip * dt));
-      const acceleration = (this.limited ? 0 : throttle * c.power) - brake * (speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8);
+      const acceleration = (this.limited ? 0 : throttle * c.power * paceScale) - brake * (speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8);
       this.velocity.addScaledVector(forward, acceleration * dt);
       if(this.selected!==9)this.velocity.multiplyScalar(this.surfaceEffects.drag.step(dt,this.vehicle.position,this.surfaceEffects.puddles));
       this.velocity.multiplyScalar(
         Math.exp(-tuning.drag * dt),
       );
-      const maxSpeed=c.shape === "kart" ? 28 : 25;
+      const maxSpeed=c.shape === "kart" ? 28 : 25 * paceScale;
       if (this.velocity.length() > maxSpeed) this.velocity.setLength(maxSpeed);
       this.vehicle.position.addScaledVector(this.velocity, dt);
       for (const obstacle of this.obstacles) {
@@ -1030,8 +1047,10 @@ export class RallyWorld {
             obstacle.x + (dx / d) * (obstacle.radius + 1);
           this.vehicle.position.z =
             obstacle.z + (dz / d) * (obstacle.radius + 1);
-          this.presentation?.impact(this.velocity.length());
-          this.velocity.multiplyScalar(0.35);
+          if (this.presentation) {
+            const hit = deflect(this.velocity, dx / d, dz / d);
+            if (hit > 2) this.presentation.impact(hit);
+          } else this.velocity.multiplyScalar(0.35);
         }
       }
       this.vehicle.rotation.y = this.angle;
@@ -1052,7 +1071,18 @@ export class RallyWorld {
           -76,
           76,
         );
-        this.velocity.multiplyScalar(0.3);
+        if (this.presentation) {
+          const { x, z } = this.vehicle.position;
+          const nx = Math.abs(x) === 81 ? -Math.sign(x) : 0;
+          const nz = Math.abs(z) === 76 ? -Math.sign(z) : 0;
+          if(nx)deflect(this.velocity,nx,0);
+          if(nz)deflect(this.velocity,0,nz);
+          if(throttle>0 && Math.abs(steer)<.05 && road.distance>5.6){
+            const length = Math.hypot(nx,nz);
+            this.angle += edgeTurn(this.angle,nx/length,nz/length,dt);
+            this.vehicle.rotation.y=this.angle;
+          }
+        } else this.velocity.multiplyScalar(0.3);
       }
       if(this.selected>=9){const profile=elevationPose(this.routeProgress(this.vehicle.position),this.velocity.length(),this.atmosphere.reduced,this.ramps),shoulder=T.MathUtils.clamp((7.8-this.nearest(this.vehicle.position.x,this.vehicle.position.z).distance)/2.2,0,1);this.vehicle.position.y=this.playbackHeight(this.vehicle.position.x,this.vehicle.position.z,profile.y*shoulder+.08)+(this.selected===9?.85:0);this.vehicle.rotation.x=profile.pitch;this.vehicle.rotation.z=profile.roll+steer*Math.min(.28,this.velocity.length()*.012);}
       if(this.time >= this.traceAt && this.time<=600 && this.trace.length<2599) {

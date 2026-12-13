@@ -10,7 +10,7 @@ const full = 96,
 
 // The texture is a periodic density field, not a picture of a puff. Each eddy
 // samples two moving, differently scaled regions as it rolls and disperses.
-function turbulence() {
+export function turbulence() {
   const n = valueNoise(1427),
     size = 128,
     data = new Uint8Array(size * size);
@@ -379,7 +379,10 @@ export class WheelWake {
             (0.98 + Math.random() * 2.96) * lift * (0.51 + 0.56 * load);
           a[k + 6] = kick * z - throwback * x;
           a[k + 7] = age;
-          a[k + 8] = density * (0.67 + Math.random() * 0.58);
+          a[k + 8] =
+            density *
+            (pool ? 0.38 + load * 0.28 : 1) *
+            (0.67 + Math.random() * 0.58);
           a[k + 9] = spread * (0.66 + Math.random() * 0.61);
           a[k + 10] = seed;
           a[k + 11] = fine ? (mist ? 0.28 : snow ? 0.73 : 1.15) : 0.03;

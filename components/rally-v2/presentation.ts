@@ -1,8 +1,10 @@
 import * as T from "three";
+import { Shallows } from "./water";
 import { TrialWater } from "../rally/clay-trial-water";
 import { insidePuddle } from "../rally/puddles";
 import type { StageSelection } from "../rally/stages";
 import type { SurfaceEffects } from "../rally/surface-effects";
+import type { CheckpointEffects } from "../rally/checkpoint-effects";
 import type { RallyWorld } from "../rally/world";
 import {
   Field,
@@ -192,6 +194,7 @@ export class SeasonalPresentation {
     );
   }
   recover() {
+    this.shallows?.reset();
     this.tracks?.disconnect();
     this.wake?.reset();
     this.gear?.reset();
@@ -211,10 +214,7 @@ export class SeasonalPresentation {
   private sunDirection = new T.Vector3();
   private contact?: T.Mesh;
   private gates: Gantry[] = [];
-  private puddleFaces: T.Object3D[] = [];
-  private waveIndex = 0;
-  private nextWave = 0;
-  private waves = Array.from({ length: 32 }, () => ({ x: 0, z: 0, age: 5 }));
+  private shallows?: Shallows;
   private lastCamera = new T.Vector3();
   readonly sound: SeasonalSound;
   ready: Promise<void> = Promise.resolve();
@@ -268,8 +268,6 @@ export class SeasonalPresentation {
     this.sound.selection = w.selection;
     this.clock = 0;
     this.lastHeight = 0;
-    this.nextWave = 0;
-    this.waves.forEach((wave) => (wave.age = 5));
     roadFinish(road, wet, w.miniature.mobile);
     if (isScenic(stage) && !w.miniature.mobile) {
       const layer = road.material as T.MeshStandardMaterial;
@@ -428,29 +426,6 @@ export class SeasonalPresentation {
       water.group.children.forEach(
         (o, i) => (o.rotation.z = fx.puddles[i].angle),
       );
-      this.puddleFaces = fx.group.children.filter(
-        (o) => o instanceof T.Mesh && o.geometry.type === "CircleGeometry",
-      );
-      for (const face of this.puddleFaces) {
-        const mat = (face as T.Mesh).material as T.MeshStandardMaterial;
-        mat.opacity = 0.33;
-        mat.color.set(0x6e6454);
-      }
-      for (const pool of water.group.children) {
-        const mat = (pool as T.Mesh).material as T.ShaderMaterial;
-        mat.fragmentShader = mat.fragmentShader
-          .replace(
-            "float alpha=1.-smoothstep(.90,1.,length(local));",
-            "float alpha=1.-smoothstep(.66,1.,length(local)+.075*sin(world.x*4.)+.051*sin(world.z*5.)+.04*sin(world.x*13.+world.z*7.));",
-          )
-          .replace(
-            "vec2 delta=world.xz-waves[i].xy;",
-            "if(waves[i].z>=1.3)continue; vec2 delta=world.xz-waves[i].xy;",
-          )
-          .replace("pow((d-age*.9)/.11,2.)", "pow(abs(d-age*.9)/.11,2.)")
-          .replace("tint*.28", "vec3(.152,.172,.197)")
-          .replace("alpha*.94", "alpha*.64");
-      }
       water.group.visible = false;
       w.root.add(water.group);
       this.hidden = [
@@ -463,6 +438,18 @@ export class SeasonalPresentation {
         ...(this.air ? [this.air.mesh] : []),
         ...(this.wake ? [this.wake.mesh] : []),
       ];
+    }
+    if (fx.puddles.length) {
+      const faces = fx.group.children.filter(
+        (o): o is T.Mesh =>
+          o instanceof T.Mesh && o.geometry.type === "CircleGeometry",
+      );
+      const mirror = this.water?.group.children[0] as
+        T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined;
+      this.shallows = new Shallows(faces, night, mirror?.material);
+      fx.useWheelSpray = !w.atmosphere.reduced;
+      w.root.add(this.shallows.sheets);
+      this.hidden.push(this.shallows.sheets);
     }
     if (!w.atmosphere.reduced && !w.miniature.mobile && stage !== "alpine") {
       const pos = new T.BufferAttribute(new Float32Array(180 * 3), 3);
@@ -523,6 +510,44 @@ export class SeasonalPresentation {
       });
   }
 
+  warmStart(w: RallyWorld, checkpoints: CheckpointEffects) {
+    if (!this.tracks || !w.points.length) return;
+    // CompileAsync doesn't upload vertex buffers or issue a draw. Use the
+    // same framebuffer and colour conversion as a race, but shade one tiny
+    // rectangle. The garage redraw immediately afterwards covers it.
+    const r = w.renderer;
+    const camera = new T.OrthographicCamera(-62, 62, 42, -42, 0.1, 350);
+    const focus = w.points[35];
+    camera.position.copy(focus).add(new T.Vector3(28, 36, 28));
+    camera.lookAt(focus);
+    camera.updateMatrixWorld();
+    const effects = [this.wake?.mesh, this.shallows?.sheets].filter(
+      (o): o is T.InstancedMesh => !!o,
+    );
+    const visible = effects.map((o) => o.visible);
+    const tracks = this.tracks.mesh.geometry;
+    const range = { ...tracks.drawRange };
+    const scissor = r.getScissor(new T.Vector4()),
+      test = r.getScissorTest();
+    const shadows = r.shadowMap.autoUpdate;
+    try {
+      r.setScissor(0, 0, 8, 8);
+      r.setScissorTest(true);
+      r.shadowMap.autoUpdate = false;
+      for (const o of effects) o.visible = true;
+      tracks.setDrawRange(0, 12);
+      this.field?.update(focus, w.miniature.low, 0, camera);
+      checkpoints.preview(() => r.render(w.scene, camera));
+    } finally {
+      r.shadowMap.autoUpdate = shadows;
+      r.setScissor(scissor);
+      r.setScissorTest(test);
+      effects.forEach((o, i) => (o.visible = visible[i]));
+      tracks.setDrawRange(range.start, range.count);
+      this.field?.update(w.vehicle.position, w.miniature.low, 0, w.camera);
+    }
+  }
+
   warmEffects(w: RallyWorld) {
     this.wake?.warm(w.renderer);
     if (!this.water || w.miniature.low) return;
@@ -533,14 +558,7 @@ export class SeasonalPresentation {
     preview.position.set(92, 118, 92);
     preview.lookAt(0, 0, 0);
     preview.updateMatrixWorld();
-    this.water.update(
-      1 / 15,
-      this.waves,
-      w.renderer,
-      w.scene,
-      preview,
-      this.hidden,
-    );
+    this.water.update(1 / 15, [], w.renderer, w.scene, preview, this.hidden);
   }
 
   impact(speed: number) {
@@ -695,15 +713,23 @@ export class SeasonalPresentation {
       }
       if (!opacity) ghost.visible = false;
     }
+    if (this.fx)
+      this.shallows?.update(
+        reduced ? 0 : dt,
+        !!this.water && !low,
+        this.fx.puddles,
+        p,
+        w.angle,
+        racing && !airborne ? speed : 0,
+        w.velocity,
+      );
     if (this.water && this.fx) {
       this.waterView.multiplyMatrices(
         camera.projectionMatrix,
         camera.matrixWorldInverse,
       );
       const water = this.water;
-      // Keep old rings from reappearing when a distant puddle comes into view.
-      for (const wave of this.waves) wave.age += dt;
-      water.group.visible =
+      const visible =
         !low &&
         this.fx.puddles.some((pool) => {
           const pt = this.nearPool
@@ -712,16 +738,8 @@ export class SeasonalPresentation {
           const e = camera.projectionMatrix.elements;
           return Math.abs(pt.x) < 1 + 6 * e[0] && Math.abs(pt.y) < 1 + 6 * e[5];
         });
-      for (const face of this.puddleFaces) face.visible = !water.group.visible;
-      if (water.group.visible && dt > 0) {
-        if (!reduced && sound.wet && this.clock > this.nextWave) {
-          const wave = this.waves[this.waveIndex++ % 32];
-          wave.x = p.x;
-          wave.z = p.z;
-          wave.age = 0;
-          this.nextWave = this.clock + 0.055;
-        }
-        water.update(dt, this.waves, w.renderer, w.scene, camera, this.hidden);
+      if (visible && dt > 0) {
+        water.update(dt, [], w.renderer, w.scene, camera, this.hidden);
       }
     }
   }
@@ -739,7 +757,8 @@ export class SeasonalPresentation {
     this.gates = [];
     this.contact = undefined;
     this.sun = undefined;
-    this.puddleFaces = [];
+    this.shallows?.dispose();
+    this.shallows = undefined;
     this.field = undefined;
     this.motes = undefined;
     this.sky = undefined;

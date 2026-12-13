@@ -29,6 +29,20 @@ export class CheckpointEffects {
  warm(renderer:T.WebGLRenderer){
   for(const material of Object.values(this.materials))if(material.map)renderer.initTexture(material.map);
  }
+ // Submit the two sign material variants and particle buffer once while
+ // the garage is still displayed. Preserve flags when starting from a replay.
+ preview(draw:()=>void){
+  const pair=this.flags[0];
+  const original=pair.map(f=>f.mesh.material),visible=this.particles.visible;
+  try{
+   pair.forEach((f,i)=>f.mesh.material=i?this.materials.missed:this.materials.accepted);
+   this.particles.visible=true;
+   draw();
+  }finally{
+   pair.forEach((f,i)=>f.mesh.material=original[i]);
+   this.particles.visible=visible;
+  }
+ }
  register(index:number,mesh:T.Mesh){this.flags[index].push({mesh,original:mesh.material});}
  emit(events:CheckpointEvent[]){
   for(const event of events){

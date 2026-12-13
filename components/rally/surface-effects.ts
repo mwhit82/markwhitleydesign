@@ -12,6 +12,7 @@ export class SurfaceEffects {
  private travelled=0;private bornDistance=new Float32Array(TRACK_CAP);
  private alpha=new T.InstancedBufferAttribute(new Float32Array(TRACK_CAP),1);
  private life=new Float32Array(SPLASH_CAP);
+ useWheelSpray=false;
  private splashRemaining=0;
  private positions=new Float32Array(SPLASH_CAP*3);
  private velocities=new Float32Array(SPLASH_CAP*3);
@@ -64,7 +65,7 @@ export class SurfaceEffects {
     }
     this.travelled+=distance;this.tracks.instanceMatrix.needsUpdate=true;this.previous.copy(car);this.clock=0;
    }
-   if(this.splashClock<=0&&this.puddles.some(p=>(this.selection.stage==='mx'?[0]:[-1,1]).some(side=>insidePuddle(p,car.x+Math.cos(angle)*side,car.z-Math.sin(angle)*side)))){
+   if(!this.useWheelSpray&&this.splashClock<=0&&this.puddles.some(p=>(this.selection.stage==='mx'?[0]:[-1,1]).some(side=>insidePuddle(p,car.x+Math.cos(angle)*side,car.z-Math.sin(angle)*side)))){
     this.splashClock=.12;this.splashRemaining=.85;
     for(let n=0;n<(this.reduced?4:Math.min(28,10+Math.floor(speed)));n++){
      const i=this.splashCursor++%SPLASH_CAP,j=i*3,side=n%2?1:-1;

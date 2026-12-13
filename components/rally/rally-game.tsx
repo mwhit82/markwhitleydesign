@@ -50,6 +50,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [installHelp, setInstallHelp] = useState(false);
   const [standalone, setStandalone] = useState(false);
   const [audioPlaying,setAudioPlaying]=useState(false);
+  const [music,setMusic]=useState(true);
   const [audioBusy, setAudioBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const api = useRef<import("./world").RallyWorld | null>(null);
@@ -139,6 +140,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         setCodriver(api.current.codriverEnabled);setDriverView(api.current.driverCamera?.enabled??false);
         setMuted(api.current.muted);setReplayEnabled(api.current.replayEnabled);
         setGraphics(api.current.miniature.graphics);
+        setMusic(api.current.musicEnabled);
         setReady(true);
       })
       .catch(() =>
@@ -566,6 +568,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         {settingsPanel&&<div className={styles.optionScrim}><div className={styles.optionPanel} role="dialog" aria-modal="true" aria-label="Control" data-rally-menu="true"><header><h2>Control</h2><button aria-label="Close control" onClick={()=>setSettingsPanel(false)}>×</button></header><div className={styles.stageChoices}>
                 {!edition&&<button onClick={toggleCamera} aria-pressed={driverView}><small><HudIcon name="wheel"/> CAMERA</small><strong>{driverView?"Driver seat":"Isometric"}</strong></button>}
                 <button aria-pressed={codriver} disabled={stageVehicle(selection.stage)!==null} onClick={toggleCodriver}><small><HudIcon name="headset"/> CO-DRIVER</small><strong>{!hasCodriver(selection.stage)?'Rally only':codriver?'On':'Off'}</strong></button>
+                {edition&&<button aria-pressed={music} onClick={()=>{api.current?.setMusic(!music);setMusic(!music);}}><small><HudIcon name="sound"/> MUSIC</small><strong>{music?"On":"Off"}</strong></button>}
                 <button onClick={changeGraphics} aria-label={`Graphics: ${graphics}. Change quality`}><small><HudIcon name="screen"/> GRAPHICS</small><strong>{graphics==='auto'?'Auto':graphics==='high'?'High':'Low'}</strong></button>
                 <button aria-pressed={screenWeather} onClick={toggleScreenWeather}><small><HudIcon name="screen"/> SCREEN WEATHER</small><strong>{screenWeather?"On":"Off"}</strong></button>
               </div><div className={styles.secondaryTiles}><button data-sound-toggle onClick={toggleSound}><HudIcon name={muted?'muted':'sound'}/>{muted?'Sound off':'Sound on'}</button><button onClick={()=>{api.current?.toggleReplay();setReplayEnabled(Boolean(api.current?.replayEnabled));}}><HudIcon name="replay"/>Replay {replayEnabled?'on':'off'}</button><button onClick={toggleFullscreen}><HudIcon name={nativeFullscreen?'contract':'expand'}/>{nativeFullscreen?'Exit fullscreen':'Fullscreen'}</button></div><section className={styles.controlFeedback} aria-label="Steering and feedback">

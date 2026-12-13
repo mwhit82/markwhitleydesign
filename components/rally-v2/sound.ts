@@ -55,12 +55,70 @@ export class SeasonalSound {
   private lastWet = false;
   private nextImpact = 0;
   private lastThrottle = 0;
+  musicEnabled = true;
+  private music?: AudioBufferSourceNode;
+  private musicLevel?: GainNode;
+  private musicAbort = new AbortController();
+  private musicLoading = false;
+  private master?: GainNode;
+  setMusic(enabled: boolean) {
+    this.musicEnabled = enabled;
+    try {
+      localStorage.setItem("rally2:music", enabled ? "on" : "off");
+    } catch {}
+    if (enabled) void this.loadMusic();
+  }
+
+  // Decode once, independently of the engine and pace notes. The existing
+  // audio context owns unlock, transport, interruption handling and mute.
+  private async loadMusic() {
+    const ctx = this.context,
+      master = this.master;
+    const { signal } = this.musicAbort;
+    if (
+      !ctx ||
+      !master ||
+      !this.musicEnabled ||
+      this.music ||
+      this.musicLoading ||
+      signal.aborted ||
+      typeof window === "undefined"
+    )
+      return;
+    this.musicLoading = true;
+    try {
+      const response = await fetch("/rally-v2/service-park.m4a", { signal });
+      if (!response.ok) return;
+      const data = await response.arrayBuffer();
+      if (signal.aborted) return;
+      const buffer = await ctx.decodeAudioData(data);
+      if (signal.aborted) return;
+      const source = ctx.createBufferSource(),
+        level = ctx.createGain();
+      this.music = source;
+      this.musicLevel = level;
+      level.gain.value = 0;
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(level).connect(master);
+      source.start();
+    } catch (error) {
+      if (!signal.aborted) console.warn("Rally music unavailable", error);
+    } finally {
+      this.musicLoading = false;
+    }
+  }
   constructor(initial: StageSelection) {
     this.selection = initial;
+    try {
+      this.musicEnabled = localStorage.getItem("rally2:music") !== "off";
+    } catch {}
   }
 
   connect(ctx: AudioContext, master: GainNode) {
     this.context = ctx;
+    this.master = master;
+    void this.loadMusic();
     this.engine = ctx.createGain();
     this.engine.connect(master);
     this.crowd = ctx.createStereoPanner();
@@ -126,6 +184,12 @@ export class SeasonalSound {
     this.lastThrottle = pedal;
     const target = (param: AudioParam, v: number, tau = 0.07) =>
       param.setTargetAtTime(v, t, tau);
+    if (this.musicLevel)
+      target(
+        this.musicLevel.gain,
+        this.musicEnabled ? (race ? 0.34 : 0.46) * (speaking ? 0.32 : 1) : 0,
+        speaking || !this.musicEnabled ? 0.038 : 0.23,
+      );
     target(this.engine.gain, duck * 0.97, 0.047);
     target(this.crowd.pan, this.pan, 0.18);
     const r = (d.rpm ?? 950) / 60;
@@ -222,7 +286,13 @@ export class SeasonalSound {
       a.cancelScheduledValues(t);
       a.setValueAtTime(0, t);
       a.linearRampToValueAtTime(
-        (wet ? 0.36 : shift ? 0.25 : lift ? 0.08 : this.impact * 0.71) * duck,
+        (wet
+          ? 0.04 + speedFactor * 0.35
+          : shift
+            ? 0.25
+            : lift
+              ? 0.08
+              : this.impact * 0.71) * duck,
         t + 0.009,
       );
       a.exponentialRampToValueAtTime(0.0001, t + (wet ? 0.38 : 0.16));
@@ -231,7 +301,11 @@ export class SeasonalSound {
     this.impact = 0;
   }
   silence() {
-    for (const node of [...this.layers.map((l) => l.level), this.note]) {
+    for (const node of [
+      ...this.layers.map((l) => l.level),
+      this.note,
+      this.musicLevel,
+    ]) {
       if (!node) continue;
       node.gain.cancelScheduledValues(0);
       node.gain.value = 0;
@@ -241,6 +315,13 @@ export class SeasonalSound {
     this.impact = 0;
   }
   dispose() {
+    this.musicAbort.abort();
+    this.music?.stop();
+    this.music?.disconnect();
+    this.musicLevel?.disconnect();
+    this.music = undefined;
+    this.musicLevel = undefined;
+    this.master = undefined;
     for (const l of this.layers) {
       l.source.stop();
       l.source.disconnect();
