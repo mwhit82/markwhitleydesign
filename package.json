@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:hallowseve26": "node --test scripts/test-hallowseve26.mjs scripts/test-hallowseve-audio.mjs",
+    "test:mine": "node --test scripts/test-mine.mjs",
     "test:deader": "node scripts/test-deader.mjs",
     "dev:coop": "node scripts/dev-anomalous-multiplayer.mjs",
     "test:coop": "node scripts/test-anomalous-multiplayer.mjs",

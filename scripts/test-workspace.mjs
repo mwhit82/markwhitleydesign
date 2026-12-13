@@ -53,7 +53,7 @@ assert.doesNotMatch(moments, /Still making things that make people smile/);
 const games = await page('/?view=games');
 assert.doesNotMatch(games, /Still making things that make people smile/);
 assert.match(games, /<title>Games \| Mark Whitley<\/title>/);
-assert.equal((games.match(/data-build-card=/g) || []).length, 5);
+assert.equal((games.match(/data-build-card=/g) || []).length, 6);
 for (const path of [...new Set([...games.matchAll(/href="(\/playground\/[^"?]+)"/g)].map(match => match[1]))]) {
   const html = await page(path);
   if (path.endsWith('/pocket-racers-vr')) assert.match(html, /Meta Quest — Coming soon/);

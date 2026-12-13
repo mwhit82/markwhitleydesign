@@ -1,0 +1,239 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { moduleUrl } from './rally-test-loader.mjs';
+const {
+  start,
+  levels,
+  readSave,
+  dt,
+  tick,
+  idle,
+  solid,
+  centre,
+  floor,
+  capacity,
+  coreQuota,
+  objective,
+  buy,
+  cost,
+  retry,
+  value,
+} = await import(await moduleUrl(resolve('lib/mine/simulation.ts')));
+function advance(g, s, frames, input = {}) {
+  for (let j = 0; j < frames; j++) tick(g, s, { ...idle, ...input });
+}
+function place(g, n) {
+  Object.assign(g, { x: n.x, z: n.z, y: floor(g.i, n.z), vx: 0, vy: 0, vz: 0, ground: true });
+}
+test('movement, slide momentum, jump, release, landing and diagonal limit', () => {
+  const walk = start(0),
+    slide = start(0),
+    diag = start(0),
+    s = readSave(null);
+  for (const g of [walk, slide, diag])
+    advance(g, s, 35, { forward: 1, slide: g === slide, right: g === diag ? 1 : 0 });
+  assert(walk.z > 3 && slide.z > walk.z + 1);
+  assert(Math.hypot(diag.x, diag.z) <= walk.z + 0.01);
+  const v = slide.vz;
+  advance(slide, s, 1, { slide: true, jump: true, forward: 1 });
+  assert(slide.y > 0 && slide.vz >= v - 0.1);
+  advance(slide, s, 65, { jump: true });
+  assert(slide.ground);
+});
+test('walls, pillars and low clearances respect player size', () => {
+  const g = start(1),
+    p = g.rock[0],
+    z = g.gates[0];
+  assert(solid(g, 45, 0, 0, true));
+  assert(solid(g, p.x, p.z, 0, true));
+  assert(solid(g, centre(1, z), z, floor(1, z), false));
+  assert(!solid(g, centre(1, z), z, floor(1, z), true));
+});
+test('fall returns to safe ground and keeps ore', () => {
+  const g = start(2),
+    s = readSave(null);
+  g.bag = [1];
+  const z = g.gaps[0].z;
+  place(g, { x: centre(2, z), z });
+  advance(g, s, 36);
+  assert.equal(g.falls, 1);
+  assert.equal(g.z, 0);
+  assert.deepEqual(g.bag, [1]);
+});
+test('deposit rewards only once and a rare ore replaces cheaper ore when full', () => {
+  const g = start(0),
+    s = readSave(null);
+  place(g, g.nodes[0]);
+  advance(g, s, 180, { mine: true });
+  assert.deepEqual(g.bag, [0]);
+  g.bag = Array(capacity(g, s)).fill(0);
+  place(g, g.nodes.at(-1));
+  const before = value(g);
+  advance(g, s, 180, { mine: true });
+  assert(value(g) > before);
+  assert.equal(g.bag.length, capacity(g, s));
+  assert(g.bag.includes(2));
+});
+test('versions, malformed storage, costs and upgrade maximum', () => {
+  const s = readSave('}');
+  assert.deepEqual(readSave('{"version":2}'), s);
+  assert.deepEqual(
+    readSave(JSON.stringify({ version: 1, mods: [90, -1], book: ['Gold', 'Gold', 'Alien'] })).book,
+    ['Gold'],
+  );
+  assert(!buy(s, 0));
+  s.cash = 1000;
+  for (let j = 0; j < 3; j++) {
+    const cash = s.cash;
+    assert(buy(s, 1));
+    assert.equal(s.cash, cash - cost(j));
+  }
+  assert(!buy(s, 1));
+  assert.equal(capacity(start(1), s), 11);
+  assert.deepEqual(readSave(JSON.stringify(s)), s);
+});
+for (const [i, l] of levels.entries())
+  test(l.name + ' requires a quota, wakes, catches, retries and banks once', () => {
+    const s = readSave(null),
+      g = start(i);
+    place(g, g.bell);
+    advance(g, s, 1, { use: true });
+    assert.equal(g.phase, 'dig');
+    for (const n of g.nodes.slice(0, l.need)) {
+      place(g, n);
+      advance(g, s, 120, { mine: true });
+    }
+    assert.equal(g.bag.length, l.need);
+    place(g, g.bell);
+    advance(g, s, 1, { use: true });
+    assert.equal(g.phase, 'dig');
+    for (const r of g.rooms.slice(0, coreQuota(i))) {
+      place(g, { x: r.origin + 8 * r.dir, z: r.z });
+      advance(g, s, 720, { right: r.dir, mine: true });
+      assert(r.found);
+    }
+    place(g, g.bell);
+    advance(g, s, 1, { use: true });
+    assert.equal(g.phase, 'chase');
+    advance(g, s, 5 / dt);
+    assert.equal(g.phase, 'caught');
+    assert.equal(s.cash, 0);
+    assert.deepEqual(s.charted, []);
+    retry(g);
+    assert.equal(g.phase, 'chase');
+    assert.equal(g.bag.length, capacity(g, s));
+    assert.equal(g.tries, 1);
+    place(g, { x: 0, z: 1 });
+    advance(g, s, 90);
+    assert.equal(g.phase, 'clear');
+    assert.equal(s.cash, value(g));
+    assert.equal(s.unlocked, Math.min(2, i + 1));
+    assert(s.best[i] > 0);
+    assert.equal(s.book.length, 2);
+    assert.deepEqual(
+      readSave(JSON.stringify(s)).charted,
+      g.rooms.slice(0, coreQuota(i)).map((r) => r.name),
+    );
+  });
+test('all original GLB pieces include vertex pigments', async () => {
+  const b = await readFile('public/mine/crew.glb'),
+    j = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+  for (const name of ['Buddy', 'Head', 'Knocker', 'Skitter', 'Maw', 'Gem', 'Basalt0'])
+    assert(j.meshes.some((m) => m.name === name && 'COLOR_0' in m.primitives[0].attributes));
+});
+test('timed slide jumps trigger a launch boost, unlike a missed jump', () => {
+  const s = readSave(null),
+    g = start(0),
+    z = g.gaps[0].z;
+  place(g, { x: centre(0, z), z: z - 3.8 });
+  advance(g, s, 1, { forward: 1, jump: true, slide: true });
+  assert(g.boost > 0);
+  assert(g.sounds.includes('spring'));
+  advance(g, s, 56, { forward: 1, slide: true });
+  assert(g.z > z + 2);
+  assert.equal(g.falls, 0);
+});
+test('fast slides cannot snap upwards onto the far side of a ravine', () => {
+  const s = readSave(null),
+    g = start(2),
+    z = g.gaps[0].z;
+  place(g, { x: centre(2, z), z: z - 6 });
+  g.last = { x: g.x, z: g.z };
+  advance(g, s, 65, { forward: 1, slide: true });
+  assert.equal(g.falls, 1);
+});
+test('roll carries the player through a beam after the movement button is released', () => {
+  for (const forward of [1, -1]) {
+    const g = start(0),
+      s = readSave(null),
+      z = g.gates[0];
+    place(g, { z: z - forward * 3, x: centre(0, z) });
+    advance(g, s, 1, { forward });
+    assert(g.roll > 0);
+    advance(g, s, 60);
+    assert.equal(g.roll, 0);
+    assert((g.z - z) * forward > 3);
+  }
+});
+test('all side galleries block passage until mined, keep the hole open and give one core even with a full pack', () => {
+  for (const i of [0, 1, 2])
+    for (const [index, r] of start(i).rooms.entries()) {
+      const g = start(i),
+        s = readSave(null);
+      g.bag = Array(capacity(g, s)).fill(1);
+      place(g, { x: r.origin + r.dir * 8, z: r.z });
+      advance(g, s, 100, { right: r.dir, jump: true });
+      assert((g.x - r.origin) * r.dir < 10.3);
+      advance(g, s, 680, { right: r.dir, mine: true });
+      assert.equal(g.cores, 1);
+      assert(g.rooms[index].found);
+      assert.equal(g.tiles.filter((n) => n.index === index && !n.hp).length, r.rows);
+      advance(g, s, 240, { right: -r.dir });
+      assert((g.x - r.origin) * r.dir < 10.3);
+      assert.equal(g.cores, 1);
+    }
+});
+test('core gates block shortcuts from the far side, then open across ravines without a jump', () => {
+  for (const i of [0, 1, 2]) {
+    const g = start(i),
+      s = readSave(null);
+    for (const r of g.rooms.filter((r) => r.exit)) {
+      place(g, { x: r.x, z: r.exit });
+      advance(g, s, 135, { forward: -1 });
+      assert(!r.found && g.z > r.z + 5);
+      place(g, r);
+      advance(g, s, 1);
+      assert(r.found);
+      advance(g, s, 126, { forward: 1 });
+      assert(Math.abs(g.z - r.exit) < 1);
+      advance(g, s, 190, { right: -r.dir });
+      assert((g.x - r.origin) * r.dir < 10);
+      assert.equal(g.falls, 0);
+    }
+  }
+});
+test('a deliberate turn inside the wall reveals a rare seam', () => {
+  const g = start(0),
+    s = readSave(null),
+    r = g.rooms[0];
+  place(g, { x: r.origin + 8, z: r.z });
+  for (let j = 0; j < 210 && g.x - r.origin < 14.1; j++) advance(g, s, 1, { right: 1, mine: true });
+  advance(g, s, 150, { forward: 1, mine: true });
+  assert(g.bag.includes(2));
+  assert(g.z > r.z + 1.85);
+});
+test('pinning a later gallery overrides the nearest ore until the core is picked up', () => {
+  const s = readSave('{"version":1,"charted":["Crater","Crater","unknown"]}'),
+    g = start(0);
+  assert.deepEqual(s.charted, ['Crater']);
+  const r = g.rooms.at(-1);
+  g.waypoint = r.name;
+  assert.equal(objective(g).label, r.name);
+  place(g, { x: r.origin + 9, z: r.z });
+  assert.equal(objective(g).label, 'Core');
+  advance(g, s, 420, { right: 1, mine: true });
+  assert.equal(g.waypoint, '');
+  assert.equal(g.cores, 1);
+});

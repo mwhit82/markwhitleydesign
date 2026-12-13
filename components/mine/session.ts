@@ -1,0 +1,415 @@
+import {
+  clamp,
+  dt,
+  idle,
+  levels,
+  readSave,
+  retry,
+  start,
+  tick,
+  type Input,
+} from '@/lib/mine/simulation';
+import { MineAudio } from './sound';
+
+export type Panel =
+  'title' | 'lift' | 'gear' | 'book' | 'settings' | 'help' | 'play' | 'paused' | 'caught' | 'clear';
+export const storageKey = 'mw.mine.v1';
+export const deadzone = (v = 0) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.84, 0, 1);
+type Contact = { kind: string; x: number; y: number; radius: number };
+type Device = 'touch' | 'keyboard' | 'pad';
+export function padInput(p: Gamepad): Input {
+  return {
+    forward: -deadzone(p.axes[1]),
+    right: deadzone(p.axes[0]),
+    jump: p.buttons[0]?.pressed,
+    slide: p.buttons[1]?.pressed,
+    mine: p.buttons[7]?.pressed,
+    use: p.buttons[2]?.pressed,
+  };
+}
+export class Session {
+  save = readSave(null);
+  g = start(0);
+  menu = true;
+  panel: Panel = 'title';
+  previous: Panel = 'title';
+  audio = new MineAudio();
+  keys = new Set<string>();
+  attack = false;
+  device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard';
+  get controller() {
+    return this.device === 'pad';
+  }
+  contacts = new Map<number, Contact>();
+  touch = { ...idle };
+  jumpQueued = false;
+  useQueued = false;
+  padIndex = -1;
+  acceptHeld = false;
+  navDirection = 0;
+  container?: HTMLElement;
+  down = new Set<number>();
+  buffer = 0;
+  ttl = 0;
+  death = 0;
+  ready = false;
+  persistent = true;
+  stats = { fps: 0, p95: 0, calls: 0, triangles: 0, width: 0, height: 0 };
+  frames: number[] = [];
+  low = false;
+  scale = 1;
+  motion = matchMedia('(prefers-reduced-motion: reduce)');
+  get reduced() {
+    return this.save.reduced || this.motion.matches;
+  }
+  constructor(public refresh: () => void) {
+    try {
+      this.save = readSave(localStorage.getItem(storageKey));
+    } catch {
+      this.persistent = false;
+    }
+    this.audio.mix(this.save.volume, this.save.music);
+  }
+  persist() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(this.save));
+    } catch {
+      this.persistent = false;
+    }
+    this.audio.mix(this.save.volume, this.save.music);
+    this.refresh();
+  }
+  switchTo(device: Device) {
+    if (device === this.device) return;
+    this.reset();
+    this.device = device;
+    this.refresh();
+  }
+  reset() {
+    this.keys.clear();
+    this.attack = false;
+    this.contacts.clear();
+    this.touch = { ...idle };
+    this.jumpQueued = this.useQueued = false;
+    this.buffer = 0;
+  }
+  open(panel: Panel) {
+    if (['gear', 'book', 'settings', 'help'].includes(panel)) this.previous = this.panel;
+    this.reset();
+    this.panel = panel;
+    if (panel !== 'play')
+      this.audio.score(this.menu || panel === 'title' || panel === 'lift' ? 'lift' : 'quiet', 0);
+    this.acceptHeld = this.down.has(0);
+    if (panel === 'title' || panel === 'lift') {
+      if (!this.menu) {
+        this.g = start(0);
+        this.ready = false;
+      }
+      this.menu = true;
+    }
+    this.refresh();
+  }
+  back() {
+    if (this.panel === 'play') {
+      if (this.g.phase !== 'caught') this.open('paused');
+    } else if (this.panel === 'paused') this.open('play');
+    else if (this.panel !== 'title' && this.panel !== 'caught' && this.panel !== 'clear')
+      this.open(this.panel === 'lift' ? 'title' : this.previous);
+  }
+  launch(i: number) {
+    if (i > this.save.unlocked) return;
+    this.audio.open();
+    this.g = start(i);
+    this.ready = false;
+    this.menu = false;
+    this.death = 0;
+    this.frames = [];
+    this.open('play');
+  }
+  resume() {
+    retry(this.g);
+    this.death = 0;
+    this.open('play');
+  }
+  look(x: number, y: number) {
+    this.g.yaw += x;
+    this.g.pitch = clamp(this.g.pitch + y, -0.12, 0.84);
+  }
+  attach(el: HTMLElement) {
+    this.container = el;
+    const unlock = () => {
+      this.audio.open();
+      this.audio.mix(this.save.volume, this.save.music);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.type === 'keydown') {
+        if (!e.repeat) unlock();
+        this.switchTo('keyboard');
+      }
+      if (e.code === 'Escape' && e.type === 'keydown' && !e.repeat) {
+        e.preventDefault();
+        this.back();
+        return;
+      }
+      if (this.panel !== 'play') return;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
+        e.preventDefault();
+      if (e.type === 'keydown') {
+        if (!e.repeat && e.code === 'Space') this.jumpQueued = true;
+        if (!e.repeat && e.code === 'KeyE') this.useQueued = true;
+        this.keys.add(e.code);
+      } else this.keys.delete(e.code);
+    };
+    const updateStick = (p: Contact, e: PointerEvent) => {
+      const x = e.clientX - p.x,
+        y = e.clientY - p.y,
+        len = Math.hypot(x, y);
+      const gain = deadzone(len / p.radius) / Math.max(1, len);
+      this.touch.right = x * gain;
+      this.touch.forward = -y * gain;
+    };
+    const pointer = (e: PointerEvent) => {
+      unlock();
+      const touch = e.pointerType !== 'mouse';
+      this.switchTo(touch ? 'touch' : 'keyboard');
+      if (this.panel !== 'play' || !(e.target instanceof Element)) return;
+      const control = e.target.closest<HTMLElement>('[data-control]');
+      const kind = control?.dataset.control || (e.target instanceof HTMLCanvasElement ? 'look' : '');
+      if (!kind || Array.from(this.contacts.values()).some((c) => c.kind === kind)) return;
+      e.preventDefault();
+      const rect = control?.getBoundingClientRect();
+      const p = {
+        kind,
+        x: rect ? rect.left + rect.width / 2 : e.clientX,
+        y: rect ? rect.top + rect.height / 2 : e.clientY,
+        radius: rect ? rect.width * 0.36 : 1,
+      };
+      this.contacts.set(e.pointerId, p);
+      el.setPointerCapture(e.pointerId);
+      switch (kind) {
+        case 'look':
+          this.attack = !touch && e.button === 0;
+          break;
+        case 'stick':
+          updateStick(p, e);
+          break;
+        case 'jump':
+          this.jumpQueued = true;
+          this.touch.jump = true;
+          break;
+        case 'ride':
+          this.touch.slide = !this.touch.slide;
+          break;
+        case 'mine':
+          this.touch.mine = true;
+          break;
+        case 'alarm':
+          this.useQueued = true;
+          break;
+      }
+      if (control) this.refresh();
+    };
+    const move = (e: PointerEvent) => {
+      const p = this.contacts.get(e.pointerId);
+      if (!p) return;
+      if (p.kind === 'stick') updateStick(p, e);
+      if (p.kind === 'look') {
+        this.look(
+          (e.clientX - p.x) * (e.pointerType === 'touch' ? 0.009 : 0.006),
+          (e.clientY - p.y) * 0.004,
+        );
+        p.x = e.clientX;
+        p.y = e.clientY;
+      }
+    };
+    const wheel = (e: WheelEvent) => {
+      if (this.panel === 'play') {
+        e.preventDefault();
+        this.look(e.deltaX * 0.004, e.deltaY * 0.003);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const p = this.contacts.get(e.pointerId);
+      if (!p) return;
+      this.contacts.delete(e.pointerId);
+      if (p.kind === 'look') this.attack = false;
+      if (p.kind === 'stick') this.touch.forward = this.touch.right = 0;
+      if (p.kind === 'jump') this.touch.jump = false;
+      if (p.kind === 'mine') this.touch.mine = false;
+      if (e.type === 'pointercancel') this.touch.slide = false;
+    };
+    const blur = () => {
+      if (this.panel === 'play' && this.g.phase !== 'caught') this.open('paused');
+      this.reset();
+      this.audio.score('quiet', 0);
+    };
+    const hide = () => {
+      if (document.hidden) blur();
+    };
+    const context = (e: Event) => {
+      if (this.panel === 'play') e.preventDefault();
+    };
+    const ac = new AbortController(),
+      opt = { signal: ac.signal };
+    window.addEventListener('keydown', key, opt);
+    window.addEventListener('keyup', key, opt);
+    window.addEventListener('blur', blur, opt);
+    document.addEventListener('visibilitychange', hide, opt);
+    el.addEventListener('pointerdown', pointer, opt);
+    el.addEventListener('contextmenu', context, opt);
+    el.addEventListener('wheel', wheel, { ...opt, passive: false });
+    el.addEventListener('pointermove', move, opt);
+    el.addEventListener('pointerup', up, opt);
+    el.addEventListener('pointercancel', up, opt);
+    el.addEventListener('lostpointercapture', up, opt);
+    return () => {
+      ac.abort();
+      this.audio.close();
+    };
+  }
+  gamepad() {
+    const pads = Array.from(navigator.getGamepads?.() || []).filter(
+      (p): p is Gamepad => !!p && p.mapping === 'standard',
+    );
+    const active = pads.find(
+      (p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.22),
+    );
+    const p = active || pads.find((p) => p.index === this.padIndex);
+    if (!p) {
+      if (this.controller) {
+        this.switchTo(matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard');
+        if (this.panel === 'play') this.back();
+      }
+      this.down.clear();
+      this.navDirection = 0;
+      this.padIndex = -1;
+      return;
+    }
+    if (!active && !this.controller) return;
+    if (this.padIndex !== p.index) this.down.clear();
+    this.padIndex = p.index;
+    this.switchTo('pad');
+    const press = (n: number) => p.buttons[n]?.pressed && !this.down.has(n);
+    const next = new Set(p.buttons.flatMap((b, i) => (b.pressed ? [i] : [])));
+    const nav = Math.abs(p.axes[1]) > 0.58 ? Math.sign(p.axes[1]) : 0;
+    const vertical = press(12) ? -1 : press(13) ? 1 : nav !== this.navDirection ? nav : 0;
+    this.navDirection = nav;
+    const playing = this.panel === 'play';
+    if (!playing) {
+      const items = Array.from(
+        this.container?.querySelectorAll<HTMLElement>('[data-mine-panel] :is(button:enabled,input,a)') ||
+          [],
+      );
+      const focused = items.indexOf(document.activeElement as HTMLElement);
+      let j =
+        focused === -1
+          ? Math.max(
+              0,
+              items.findIndex((i) => i.matches('button')),
+            )
+          : focused;
+      const range = items[j] instanceof HTMLInputElement;
+      if (range && (press(14) || press(15))) {
+        const input = items[j] as HTMLInputElement;
+        const key = input.name === 'music' ? 'music' : 'volume';
+        this.save[key] = clamp(this.save[key] + (press(14) ? -5 : 5), 0, 100);
+        this.persist();
+      }
+      const direction = vertical || (!range ? (press(14) ? -1 : press(15) ? 1 : 0) : 0);
+      if (direction || focused === -1) {
+        j = (j + direction + items.length) % items.length;
+        items[j]?.focus();
+      }
+      if (press(0) && this.ready) items[j]?.click();
+      if (press(1)) this.back();
+    }
+    if (press(9)) {
+      if (this.panel === 'title' && this.ready) {
+        this.audio.open();
+        this.open('lift');
+      } else this.back();
+    }
+    if (!playing && next.has(0)) this.acceptHeld = true;
+    if (!next.has(0)) this.acceptHeld = false;
+    if (playing && press(0) && !this.acceptHeld) this.jumpQueued = true;
+    if (playing && press(2)) this.useQueued = true;
+    this.down = next;
+    return p;
+  }
+  frame(d: number) {
+    const pad = this.gamepad(),
+      g = this.g;
+    this.audio.score(
+      this.menu
+        ? 'lift'
+        : this.panel === 'play' && (g.phase === 'dig' || g.phase === 'chase')
+          ? g.phase
+          : 'quiet',
+      g.i,
+    );
+    this.audio.schedule();
+    if (this.panel !== 'play') return;
+    if (g.phase === 'caught') {
+      this.death += d;
+      if (this.death > 0.82) this.open('caught');
+      return;
+    }
+    const held = (code: string) => this.keys.has(code);
+    const input = pad ? padInput(pad) : { ...this.touch };
+    input.forward += Number(held('KeyW')) - Number(held('KeyS'));
+    input.right += Number(held('KeyD')) - Number(held('KeyA'));
+    input.slide ||= held('ShiftLeft') || held('ShiftRight') || !!pad?.buttons[4]?.pressed;
+    input.jump = this.jumpQueued || (!this.acceptHeld && input.jump) || held('Space');
+    input.use ||= held('KeyE') || this.useQueued;
+    input.mine ||= held('KeyF') || this.attack;
+    this.look(
+      (Number(held('ArrowRight')) - Number(held('ArrowLeft')) + deadzone(pad?.axes[2])) * d * 2.6,
+      (Number(held('ArrowDown')) - Number(held('ArrowUp')) + deadzone(pad?.axes[3])) * d * 1.6,
+    );
+    this.buffer += d;
+    while (this.buffer >= dt) {
+      tick(g, this.save, input);
+      this.jumpQueued = this.useQueued = false;
+      this.buffer -= dt;
+    }
+    for (const sound of g.sounds)
+      this.audio.play(
+        sound,
+        this.reduced || this.save.gentle,
+        g.i,
+        g.nodes[g.mined]?.kind ?? g.tiles[g.chipped]?.kind,
+      );
+    g.sounds.length = 0;
+    if (g.phase === 'clear') {
+      this.persist();
+      this.open('clear');
+    }
+    this.ttl -= d;
+    if (this.ttl <= 0) {
+      this.ttl = 0.08;
+      this.refresh();
+    }
+  }
+  sample(delta: number, calls: number, triangles: number, width: number, height: number) {
+    this.frames.push(delta * 1000);
+    if (this.frames.length < 60) return;
+    const fps = 60000 / this.frames.reduce((a, b) => a + b);
+    this.stats = {
+      fps: Math.round(fps),
+      p95: Math.round(this.frames.sort((a, b) => a - b)[56] * 10) / 10,
+      calls,
+      triangles,
+      width,
+      height,
+    };
+    if (this.save.quality === 'Auto' && this.panel === 'play') {
+      this.scale = clamp(this.scale + (fps < 53 ? -0.1 : fps > 58 ? 0.04 : 0), 0.64, 1);
+      this.low = this.scale < 0.82;
+    }
+    this.frames = [];
+    this.refresh();
+  }
+  get label() {
+    return levels[this.g.i].name;
+  }
+}
