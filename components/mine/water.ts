@@ -4,9 +4,11 @@ import { centre, floor, levels, waters, type Run } from '@/lib/mine/simulation';
 // One shared material for all cascades and meandering shallow runs.
 // The second UV channel flags falling water. V follows the direction of flow.
 export function streams(root: T.Group, g: Run, glow: T.Texture) {
+  const lava = g.i === 2,
+    pool = g.i === 1 || g.i === 4;
   const t = { value: 0 };
   const mat = new T.ShaderMaterial({
-    uniforms: { t },
+    uniforms: { t, lava: { value: lava } },
     transparent: true,
     side: T.DoubleSide,
     depthWrite: false,
@@ -22,9 +24,9 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
   gl_Position=projectionMatrix*v;
  }`,
     fragmentShader: `
- varying vec2 st;varying float fall;varying float depth;uniform float t;
+ varying vec2 st;varying float fall;varying float depth;uniform float t;uniform bool lava;
  void main(){
- float x=st.x,y=st.y-t*(1.6+3.6*fall);
+ float x=st.x,y=st.y-t*(lava?.32:1.6+3.6*fall);
  float a=sin(y*6.3+sin(x*31.+y*.44)+2.*sin(x*18.));
  float b=sin(y*13.5+sin(x*17.5+y*.15)*3.6+sin(x*44.+y*.91));
  float f=sin(68.*x+sin(x*11.+y)*.76+sin(y*.53)*1.4);
@@ -33,6 +35,10 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
  vec3 col=mix(vec3(.012,.087,.15),vec3(.024,.56,.57),.4+.27*a+.18*f+.16*fall);
  col+=vec3(.27,.61,.77)*crest+fall*(.28+.17*f);
  col+=smoothstep(.81,1.,edge+.065*b)*vec3(.42,.62,.67);
+ // Rippling reflections of the strip lights and the cave mouth.
+ float ribbon=pow(max(0.,sin(37.*x+.23*a+.51*b)),14.)*smoothstep(.25,1.,sin(st.y*1.8+f*.22));
+ col+=vec3(.39,.62,.72)*ribbon*(1.-fall);
+ if(lava)col=mix(vec3(.22,.012,.009),vec3(1.,.22,.008),smoothstep(-1.,1.,a+f*.63))+vec3(1.,.45,.05)*crest;
  float alpha=(.85-.29*edge+.14*crest)*(1.-smoothstep(.92,1.,edge))*(1.-smoothstep(14.,43.,depth));
  gl_FragColor=vec4(col,alpha);
  #include <tonemapping_fragment>
@@ -40,7 +46,7 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
  }`,
   });
   const spray = new T.PointsMaterial({
-    color: 0xafffff,
+    color: lava ? 0xff9636 : 0xafffff,
     size: 0.061,
     transparent: true,
     opacity: 0.76,
@@ -73,17 +79,18 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
             flow.push(fall, 0, 0);
           }
       }
-      strip(30, 1, (f, u) => [
-        -0.68 + f * 0.6 + 0.1 * Math.sin(f * 3),
-        5.9 * (1 - f),
-        (u - 0.5) * (1.28 + f * f * 0.67),
-      ]);
+      if (index > 0 || g.i === 4)
+        strip(30, 1, (f, u) => [
+          -0.68 + f * 0.6 + 0.1 * Math.sin(f * 3),
+          5.9 * (1 - f),
+          (u - 0.5) * (1.28 + f * f * 0.67),
+        ]);
       strip(64, 0, (f, u) => {
-        const offset = f * 10 - 2;
+        const offset = f * (pool ? 15 : 10) - 2;
         return [
           Math.sin(f * 6.3) * 0.6 +
-            0.32 +
-            (u - 0.5) * (2.85 + 0.5 * Math.sin(f * 14)) * Math.min(1, f * 8, (1 - f) * 7),
+            (pool ? 2.3 : 0.32) +
+            (u - 0.5) * ((pool ? 12 : 2.85) + 0.5 * Math.sin(f * 14)) * Math.min(1, f * 8, (1 - f) * 7),
           floor(g.i, z - offset) - y + 0.127,
           offset,
         ];
@@ -111,15 +118,15 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
       const drops = new T.Points(dots, spray);
       drops.frustumCulled = false;
       group.add(drops);
-      return { z, index, group, positions, mist };
+      return { z, index, group, positions, mist, drops };
     });
   return (time: number, low: boolean) => {
     t.value = time;
-    for (const { z, index, group, positions, mist } of falls) {
+    for (const { z, index, group, positions, mist, drops } of falls) {
       group.visible = Math.abs(g.z - z) < (low ? 24 : 45);
       if (!group.visible) continue;
       mist.material.opacity = 0.39 + 0.082 * Math.sin(time * 3);
-      for (let j = 0; j < positions.count; j++) {
+      for (let j = 0; j < (low ? 25 : positions.count); j++) {
         const a = (j * 0.618 + time * (0.85 + (j % 4) * 0.22)) % 1;
         positions.setXYZ(
           j,
@@ -128,6 +135,7 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
           Math.cos(j * 43 + index) * (0.87 + 0.31 * a),
         );
       }
+      drops.geometry.setDrawRange(0, low ? 25 : positions.count);
       positions.needsUpdate = true;
     }
   };

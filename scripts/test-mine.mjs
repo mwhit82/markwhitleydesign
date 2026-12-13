@@ -15,6 +15,11 @@ const {
   dist,
   quote,
   premium,
+  rushBonus,
+  dress,
+  scan,
+  scanRange,
+  relics,
   market,
   sell,
   levels,
@@ -140,10 +145,11 @@ for (const [i, l] of levels.entries())
     place(g, { x: 0, z: 1 });
     advance(g, s, 90);
     assert.equal(g.phase, 'clear');
-    assert.equal(s.cash, value(g));
+    assert.equal(s.cash, quote(g) + Math.ceil(quote(g) * 0.25));
+    assert.equal(s.cash, g.banked);
     assert.equal(s.unlocked, Math.min(2, i + 1));
     assert(s.best[i] > 0);
-    assert.equal(s.book.length, 2);
+    assert.deepEqual(new Set(s.book), new Set(g.bag.map((n) => l.ores[n])));
     assert.deepEqual(
       readSave(JSON.stringify(s)).charted,
       g.rooms.slice(0, coreQuota(i)).map((r) => r.name),
@@ -201,8 +207,8 @@ test('all side galleries block passage until mined, keep the hole open and give 
       advance(g, s, 680, { right: r.dir, mine: true });
       assert.equal(g.cores, 1);
       assert(g.rooms[index].found);
-      assert.equal(g.tiles.filter((n) => n.index === index && !n.hp).length, r.rows);
-      advance(g, s, 240, { right: -r.dir });
+      assert.equal(g.tiles.filter((n) => n.index === index && !n.deep && !n.hp).length, r.rows);
+      advance(g, s, 460, { right: -r.dir });
       assert((g.x - r.origin) * r.dir < 10.3);
       assert.equal(g.cores, 1);
     }
@@ -267,7 +273,7 @@ test('the shop refreshes all caves, saves the sale once and renews seams indefin
       assert(!sell(g, s));
       assert.equal(s.cash, cash + price);
       assert.equal(value(g), 0);
-      assert(g.tiles.every((n) => n.hp === n.full && Number.isFinite(n.x)));
+      assert(g.tiles.every((n) => n.hp === (n.pocket ? 0 : n.full) && Number.isFinite(n.x)));
       assert(g.nodes.every((n) => n.hp === n.full));
       if (!j)
         assert.notDeepEqual(
@@ -351,7 +357,7 @@ test('older saves keep equipment, records and unlocks. XP and first visits contr
   assert.deepEqual(old.visited, [0, 1]);
   assert.equal(limit(old), 4);
   assert.equal(old.best[0], 1120);
-  assert.deepEqual(old.mods, [3, 2, 1]);
+  assert.deepEqual(old.mods, [3, 2, 1, 0]);
   const s = readSave(null);
   assert(!discover(s, 3));
   assert(!wear(s, 4));
@@ -365,13 +371,20 @@ test('older saves keep equipment, records and unlocks. XP and first visits contr
     market(g);
     assert(sell(g, s));
     market(g);
-    if (j === 1) {
-      assert(rank(s) >= access[3]);
-      assert(discover(s, 3));
-      assert.equal(limit(s), 4);
-      assert(wear(s, 4));
-    }
   }
+  assert(rank(s) < access[3]);
+  assert(!discover(s, 3));
+  for (const r of g.rooms) {
+    place(g, r);
+    advance(g, s, 2);
+    g.bag = [0, 1, 2];
+    market(g);
+    assert(sell(g, s));
+    market(g);
+  }
+  assert(discover(s, 3));
+  assert.equal(limit(s), 4);
+  assert(wear(s, 4));
   assert(discover(s, 4));
   assert(discover(s, 1));
   assert(discover(s, 2));
@@ -468,4 +481,76 @@ test('gliding out of range ends a pursuit in the open without using a sanctuary'
   assert(dist(w, g) > 21);
   assert.equal(g.falls, 0);
   assert.equal(g.msg, 'Warden lost you');
+});
+
+test('rush retains the quoted order and adds 25 percent exactly once after a retry', () => {
+  for (const kind of [0, 1]) {
+    const g = start(2),
+      s = readSave(null);
+    g.bag = Array(10).fill(kind);
+    g.cores = 3;
+    const amount = quote(g);
+    assert.equal(amount, value(g) + (kind === 1 ? 90 : 0));
+    place(g, g.bell);
+    advance(g, s, 1, { use: true });
+    advance(g, s, 240);
+    retry(g);
+    place(g, { x: 0, z: 1 });
+    advance(g, s, 120);
+    assert.equal(s.cash, amount + rushBonus(g));
+    assert.equal(s.orders, kind);
+    assert.equal(s.sales, 1);
+  }
+});
+test('deep pockets move and relics are diggable, bankable and wearable on every shift', () => {
+  for (const i of levels.keys()) {
+    const g = start(i),
+      s = readSave(null),
+      r = g.rooms[0];
+    const deep = g.tiles.find((n) => n.index === 0 && n.relic);
+    const old = deep.z;
+    assert(!dress(s, 2));
+    place(g, { x: r.x, z: old });
+    g.tool = 1;
+    advance(g, s, 420, { right: r.dir, mine: true });
+    assert.equal(g.finds, 1);
+    assert.equal(deep.hp, 0);
+    market(g);
+    assert(sell(g, s));
+    assert.deepEqual(s.relics, [relics[i]]);
+    assert.notEqual(old, g.tiles.find((n) => n.index === 0 && n.relic).z);
+    assert.equal(g.finds, 0);
+    assert(dress(s, 2));
+    assert.equal(readSave(JSON.stringify(s)).outfit, 2);
+  }
+});
+test('scanner has a cooldown and respects shop and upgrade limits', () => {
+  const g = start(0),
+    s = readSave(null);
+  s.cash = 100;
+  assert(buy(s, 3));
+  assert.equal(scanRange(s), 21);
+  place(g, { x: 0, z: 11 });
+  scan(g, s);
+  assert(g.rooms[0].seen);
+  advance(g, s, 150);
+  scan(g, s);
+  assert(g.scan < 4 && g.scan > 3);
+  market(g);
+  advance(g, s, 900);
+  scan(g, s);
+  assert.equal(g.scan, 0);
+});
+test('a Warden can investigate a drill behind its back before seeing the player', () => {
+  const g = start(0),
+    s = readSave(null),
+    w = g.walkers[0];
+  place(g, g.nodes[0]);
+  g.tool = 1;
+  w.yaw = 0;
+  assert(!sees(g, w));
+  advance(g, s, 1, { mine: true });
+  assert(!w.hunting && w.investigate > 0);
+  market(g);
+  assert(!w.investigate && !w.search);
 });

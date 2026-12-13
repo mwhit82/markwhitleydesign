@@ -59,11 +59,43 @@ async function sale() {
   await key('e');
   await p.getByText(/Sold for/i).waitFor();
 }
+async function excavate(dir, z) {
+  await walk('w', 2, 1, z - 0.63);
+  await key('2');
+  await p.mouse.move(700, 410);
+  await p.mouse.wheel((dir * Math.PI) / 2 / 0.004, 0);
+  await wait(300);
+  await snap('seam' + dir);
+  await p.keyboard.down('w');
+  await p.keyboard.down('f');
+  await p.waitForFunction(() => document.body.innerText.includes('Cores 1/'), null, { timeout: 15000 });
+  await key('c');
+  await snap('relic-scan' + dir);
+  await p.waitForFunction(
+    ([dir]) =>
+      dir * Number(document.querySelector('output').dataset.position.split(',')[0]) >=
+      (dir === 1 ? 39 : 40),
+    [dir],
+    { timeout: 15000 },
+  );
+  await p.keyboard.up('w');
+  await p.keyboard.up('f');
+  await snap('vault' + dir);
+  await key('Escape');
+  await click('Mine map');
+  await snap('map' + dir);
+  await click('Back');
+  await click('Resume');
+  await key('r');
+  await key('e');
+  await p.getByText(/Sold for/i).waitFor();
+}
 try {
   await p.goto((process.env.SITE_URL || 'http://127.0.0.1:3048') + '/playground/untitled-mine-game');
   await btn(/^Play$/i).waitFor();
   await click('Settings');
-  await click('Performance display');
+  await click('Display');
+  await p.getByRole('switch', { name: 'Performance display' }).click();
   await click('Back');
   await click(/^Play$/i);
   assert(await btn(/Spore Gardens/).isDisabled());
@@ -87,16 +119,28 @@ try {
   await key('r');
   await snap('wall');
   await key('r');
-  await sale();
-  await key('r');
-  await sale();
+  for (let n = 0; n < 6; n++) {
+    await sale();
+    await key('r');
+  }
+  await snap('entrance');
+  assert.match(await body(), /Lv 1/i);
+  await excavate(1, 22);
   await snap('level2');
   await key('e');
+  await click('Colours');
   await click(/Blue raspberry/);
+  await click('Hats');
+  await click(/Star crown/);
+  await click('Patterns');
+  await click(/Ripples/);
+  await click('Gear');
+  await click(/Echo scanner/);
+  await btn(/Swift swing/).scrollIntoViewIfNeeded();
   await snap('cosmetics');
   await click('Back');
   await key('Escape');
-  await click('Choose depth');
+  await click('Change mine');
   assert(await btn(/Spore Gardens/).isEnabled());
   await click(/Spore Gardens/);
   await wait(1100);
@@ -104,15 +148,13 @@ try {
   await key('Escape');
   await click('Workshop');
   assert.match(await body(), /4 upgrade tiers/i);
+  await click('Colours');
   await click(/Glow moss/);
   await click('Back');
   await click('Resume');
-  for (let j = 0; j < 4; j++) {
-    await sale();
-    if (j < 3) await key('r');
-  }
+  await excavate(-1, 24);
   await key('Escape');
-  await click('Choose depth');
+  await click('Change mine');
   await snap('level4');
   await click(/Sunken Ruins/);
   await wait(900);
@@ -120,7 +162,9 @@ try {
   await key('Escape');
   await click('Workshop');
   assert.match(await body(), /5 upgrade tiers/i);
+  await click('Colours');
   await click(/Royal jelly/);
+  await click('Gear');
   await click(/Swift swing/);
   await snap('workshop');
   await click('Back');
@@ -132,7 +176,17 @@ try {
   await snap('reload');
   await click('Workshop');
   assert.match(await body(), /1\/5/);
+  await click('Colours');
   assert.equal(await btn(/Royal jelly/).getAttribute('aria-pressed'), 'true');
+  await click('Patterns');
+  assert.equal(await btn(/Ripples/).getAttribute('aria-pressed'), 'true');
+  await click('Hats');
+  assert.equal(await btn(/Star crown/).getAttribute('aria-pressed'), 'true');
+  await click('Back');
+  await click(/^Play$/i);
+  await click(/Crystal Depths/);
+  await wait(1100);
+  await snap('crystal');
   assert.deepEqual(errors, []);
   console.log('Patrol, immunity, safe zone, XP, places, cosmetics, tiers and reload passed.');
 } catch (e) {

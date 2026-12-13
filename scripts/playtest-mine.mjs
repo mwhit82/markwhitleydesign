@@ -9,7 +9,10 @@ const { chromium } = createRequire(import.meta.url)(process.env.MINE_PLAYWRIGHT 
 const { levels, layout, centre, floor, coreQuota } = await import(
   await moduleUrl(resolve('lib/mine/simulation.ts'))
 );
-const survey = process.argv.includes('--survey');
+const hollow = process.argv.includes('--hollow');
+const survey = hollow || process.argv.includes('--survey');
+const first = hollow ? 2 : 0;
+const end = hollow ? 3 : levels.length;
 const rare = !process.argv.includes('--recovery'),
   port = Number(process.env.PORT || 3047);
 const out = fs.mkdtempSync(join(tmpdir(), 'mine-play-'));
@@ -56,12 +59,13 @@ const log = (...items) => {
     await sleep(1400);
     await snap('title');
     await click('Settings');
-    await click('Performance display');
+    await click('Display');
+    await p.getByRole('switch', { name: 'Performance display' }).click();
     await click('Back');
     await click('Play');
-    await click(/Old Works/);
+    await click(hollow ? /The Hollow/ : /Old Works/);
     await sleep(1200);
-    for (let i = 0; i < levels.length; i++) {
+    for (let i = first; i < end; i++) {
       const g = layout(i),
         l = levels[i];
       log('Starting', l.name);
@@ -123,7 +127,7 @@ const log = (...items) => {
             }
             return 'done';
           }
-          if (!chase && (y < floor(i, z) - 0.92 || text.includes('side path')) && !fall) {
+          if (!chase && (y < floor(i, z) - 0.92 || text.includes('Jump or go around')) && !fall) {
             fall = true;
             miss = false;
             log('fell at', z);
@@ -251,6 +255,7 @@ const log = (...items) => {
       for (const room of rooms) {
         if (survey) {
           await p.keyboard.press('Escape');
+          await click('Mine map');
           await snap('survey' + i + room.name);
           await click(new RegExp(room.name, 'i'));
           await sleep(290);
@@ -272,6 +277,8 @@ const log = (...items) => {
       }
       await travel(g.bell);
       await snap('alarm' + i);
+      const quote = (await sense()).text.match(/Pack [\d/]+ · (\d+) cr/i);
+      assert(quote, 'Expected the shop price before the alarm');
       await p.keyboard.down('e');
       await sleep(180);
       await p.keyboard.up('e');
@@ -290,13 +297,18 @@ const log = (...items) => {
         await click('Retry escape');
       }
       await snap('finish' + i);
+      const receipt = (await sense()).text;
+      assert(
+        receipt.includes('+' + Math.ceil(Number(quote[1]) * 1.25) + ' credits'),
+        'Wrong rush payout',
+      );
       log((await sense()).text.replaceAll('\n', ' '));
-      if (i !== levels.length - 1) {
+      if (i !== end - 1) {
         await click('Next depth');
         await sleep(750);
       }
     }
-    log('CAMPAIGN COMPLETE');
+    log(hollow ? 'HOLLOW COMPLETE' : 'CAMPAIGN COMPLETE');
     await click('Workshop');
     await click('Swift swing');
     await click('Slime glide');
@@ -305,14 +317,20 @@ const log = (...items) => {
     await click('Back');
     await click('Main menu');
     await click('Minerals');
+    if (survey) {
+      await click('Next mine');
+      await click('Next mine');
+    }
     await snap('book');
     log('book', await p.locator('body').innerText());
     if (survey) assert.match(await p.locator('body').innerText(), /3\/5 galleries/i);
-    if (rare) assert.match(await p.locator('body').innerText(), /15 of 15/);
+    if (rare) assert.match(await p.locator('body').innerText(), hollow ? /3 of 15/ : /15 of 15/);
     await p.reload();
     await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
     if (survey) {
       await click('Minerals');
+      await click('Next mine');
+      await click('Next mine');
       assert.match(await p.locator('body').innerText(), /3\/5 galleries/i);
       await click('Back');
     }
@@ -320,7 +338,7 @@ const log = (...items) => {
     await snap('reload');
     log('reload', await p.locator('body').innerText());
     assert(await p.getByRole('button', { name: /The Hollow/ }).isEnabled());
-    assert.equal(await p.getByText(/Best /i).count(), levels.length);
+    assert.equal(await p.getByText(/Best /i).count(), end - first);
   } catch (e) {
     log(e.stack?.slice(0, 900));
     await snap('failed');

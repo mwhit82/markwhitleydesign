@@ -1,5 +1,5 @@
 'use client';
-import { Canvas, useFrame, useLoader } from '@react-three/fiber';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as T from 'three';
 import {
@@ -7,6 +7,7 @@ import {
   Suspense,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -24,9 +25,30 @@ import {
   GemIcon,
   AlarmClockIcon,
   SkiIcon,
+  PlayIcon,
+  LockIcon,
+  Tick02Icon,
+  Backpack01Icon,
+  MapsIcon,
+  Store01Icon,
+  Coins01Icon,
+  ScanIcon,
+  Radar01Icon,
+  Exchange01Icon,
+  FastWindIcon,
+  Mining01Icon,
+  ToolsIcon,
+  Location01Icon,
 } from '@hugeicons/core-free-icons';
 import {
   levels,
+  rushBonus,
+  outfits,
+  dress,
+  canDress,
+  relics,
+  scanRange,
+  type Save,
   rank,
   limit,
   access,
@@ -57,12 +79,129 @@ import {
   vault,
   side,
 } from '@/lib/mine/simulation';
-import { createScene } from './scene';
+import { createScene, dye } from './scene';
 import { Session, type Panel } from './session';
 import styles from './mine.module.css';
 
+const modelUrl = '/mine/slime.glb?v=excavation';
+useLoader.preload(GLTFLoader, modelUrl);
+
+function Showcase({ save, reduced }: { save: Save; reduced: boolean }) {
+  const { scene } = useLoader(GLTFLoader, modelUrl);
+  const group = useRef<T.Group>(null);
+  const body = useMemo(() => {
+    const source = (scene.getObjectByName('Slime') as T.Mesh).geometry;
+    const clone = source.clone();
+    dye(clone, source, save.skin, save.pattern);
+    return clone;
+  }, [scene, save.skin, save.pattern]);
+  useEffect(() => () => body.dispose(), [body]);
+  useFrame(({ clock }) => {
+    if (group.current) group.current.rotation.y = reduced ? -0.23 : clock.elapsedTime * 0.86 - 0.4;
+  });
+  const hat = scene.getObjectByName(['', 'Hardhat', 'Crown', 'Cap'][save.outfit]) as T.Mesh;
+  return (
+    <>
+      <ambientLight intensity={1.65} />
+      <directionalLight position={[-3, 6, 4]} intensity={3.5} />
+      <group ref={group} position={[0, -0.16, 0]}>
+        <mesh geometry={body}>
+          <meshPhysicalMaterial vertexColors roughness={0.24} clearcoat={0.7} />
+        </mesh>
+        {save.outfit > 0 && (
+          <mesh geometry={hat.geometry}>
+            <meshStandardMaterial vertexColors />
+          </mesh>
+        )}
+        <mesh position={[0, 0, -0.47]} scale={[0.62, 0.59 + 0.036 * save.mods[1], 0.25]}>
+          <boxGeometry />
+          <meshStandardMaterial color="#773c28" />
+        </mesh>
+        <mesh position={[0, 0.07, -0.62]} scale={[0.64, 0.09, 0.07]}>
+          <boxGeometry />
+          <meshStandardMaterial color="#ffbd38" />
+        </mesh>
+      </group>
+    </>
+  );
+}
+function Mineral({ index, colour }: { index: number; colour: string }) {
+  return (
+    <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden style={{ color: colour }}>
+      <g transform={'rotate(' + [20, -14, 0][index] + ' 20 20)'}>
+        <path fill="currentColor" d="M20 2 32 12 29 31 18 38 7 29 9 12Z" />
+        <path fill="#fff" opacity=".56" d="M20 2 17 14 9 12Z M17 14 18 38 11 27Z" />
+        <path fill="#102039" opacity=".41" d="M32 12 22 16 18 38 29 31Z" />
+        {index === 2 && <path fill="white" d="M29 1 31 8 38 10 31 12 29 19 27 12 20 10 27 8Z" />}
+      </g>
+    </svg>
+  );
+}
+function Chart({ s }: { s: Session }) {
+  const g = s.g,
+    l = levels[g.i];
+  const at = (z: number) => 14 + (Math.max(0, z) / l.depth) * 292;
+  return (
+    <div className={styles.chart}>
+      <small>
+        Shift {g.cycle + 1} · {Math.round(g.furthest)}m explored
+      </small>
+      <svg
+        viewBox="0 0 320 72"
+        role="img"
+        aria-label="Shaft map. Yellow marks you, teal marks explored routes and dotted tunnels are uncharted."
+      >
+        <path d="M14 36H306" stroke="#5b6771" strokeDasharray="3 4" strokeWidth={4} />
+        <path d={'M14 36 H' + at(g.furthest)} stroke="#6de6d2" strokeWidth={4} />
+        {g.rooms.map((r, i) => {
+          const seen = r.seen || s.save.charted.includes(r.name),
+            y = 36 + r.dir * 23,
+            x = at(r.z);
+          return (
+            <g key={r.name}>
+              <path
+                d={'M' + x + ' 36V' + y + (r.exit && seen ? 'H' + at(r.exit) + 'V36' : '')}
+                stroke={seen ? '#6de6d2' : '#909ca4'}
+                strokeWidth={2}
+                strokeDasharray={seen ? '' : '2 3'}
+                fill="none"
+              />
+              <circle
+                cx={x}
+                cy={y}
+                r={10}
+                fill={r.found ? '#18766c' : '#263543'}
+                stroke={g.waypoint === r.name ? '#ffda35' : '#adb4bd'}
+              />
+              <text x={x} y={y + 4} textAnchor="middle" fill="white" fontSize="11">
+                {seen ? i + 1 : '?'}
+              </text>
+            </g>
+          );
+        })}
+        <circle cx={at(g.z)} cy={36} r="5" fill="#ffda35" stroke="#171a20" />
+      </svg>
+      <div className={styles.cargo}>
+        {l.ores.map((o, j) => (
+          <span key={o}>
+            <Mineral index={j} colour={l.colors[j]} />
+            {o} × {g.bag.filter((n) => n === j).length}
+          </span>
+        ))}
+      </div>
+      {g.finds > 0 && (
+        <small>
+          {relics[g.i]} × {g.finds}
+        </small>
+      )}
+    </div>
+  );
+}
 function World({ s }: { s: Session }) {
-  const { scene } = useLoader(GLTFLoader, '/mine/slime.glb');
+  const { scene } = useLoader(GLTFLoader, modelUrl);
+  const gl = useThree((state) => state.gl),
+    camera = useThree((state) => state.camera),
+    stage = useThree((state) => state.scene);
   const group = useRef<T.Group>(null),
     world = useRef<ReturnType<typeof createScene> | null>(null);
   const g = s.g,
@@ -76,6 +215,11 @@ function World({ s }: { s: Session }) {
       parent = group.current!;
     world.current = next;
     parent.add(next.root);
+    // Compile the new level while the lift overlay is still up.
+    if (!menu)
+      void gl.compileAsync(parent, camera, stage).catch(() => {
+        /* Normal rendering compiles on demand. */
+      });
     s.ready = true;
     s.refresh();
     return () => {
@@ -83,7 +227,7 @@ function World({ s }: { s: Session }) {
       next.dispose();
       world.current = null;
     };
-  }, [scene, g, s, menu]);
+  }, [scene, g, s, menu, gl, camera, stage]);
   useFrame(({ camera, gl, size, setDpr, viewport }, delta) => {
     if (document.hidden || !world.current) return;
     const d = Math.min(0.08, delta);
@@ -150,110 +294,102 @@ function HUD({ s }: { s: Session }) {
   const fork = g.rooms.find(
     (r) => Math.abs(g.z - r.z) < 5 && !r.found && (!g.waypoint || g.waypoint === r.name),
   );
-  const mine = touch ? 'Hold Mine' : k ? 'Hold RT' : 'Hold click or F';
-  let prompt = '';
+  const mine = touch ? 'Hold Mine' : k ? 'Hold RT' : 'Hold F or click';
   if (g.phase === 'caught') return null;
   const shop = inShop(g),
     trade = counter(g),
-    magic = g.tool > 1,
-    shortcut = touch ? 'Tap Shop' : k ? 'Y' : 'R';
-  if (shop)
-    prompt = trade
-      ? value(g)
-        ? (touch ? 'Tap Sell' : k ? 'X' : 'E') + '  /  Sell for ' + quote(g) + ' credits'
-        : (touch ? 'Tap Gear' : k ? 'X' : 'E') +
-          ' / Workshop   ·   ' +
-          (touch ? 'Return' : k ? 'Y' : 'R') +
-          ' / Mine'
-      : 'Walk up to the counter';
-  else if (w && magic && !g.hunter) prompt = 'Wardens resist magic · Glide away';
-  else if (g.hunter > 0)
-    prompt = g.ice > 0 ? 'Use the echo bell for bonus credits' : l.foe + ' · Use frost or echo!';
-  else if (!chase && magic && (tile || j >= 0)) prompt = 'Switch to pickaxe or drill';
-  else if (!chase && tile && j < 0)
-    prompt =
-      mine + ' / ' + (l.ores[tile.kind] || 'Shale') + '  ' + (tile.full - tile.hp) + ' / ' + tile.full;
-  else if (!chase && j >= 0)
-    prompt =
-      mine +
-      '   /   ' +
-      l.ores[g.nodes[j].kind] +
-      '   ' +
-      (g.nodes[j].full - g.nodes[j].hp) +
-      ' / ' +
-      g.nodes[j].full;
-  else if (!chase && room)
-    prompt = room.found
-      ? room.exit
-        ? 'Teal arrows lead to the bypass'
-        : 'Follow your tunnel back'
-      : 'Move forward while mining';
-  else if (!chase && fork) prompt = fork.name + '  /  Follow the yellow arrows';
-  else if (alarm) prompt = (touch ? 'Tap Alarm' : k ? 'X' : 'E') + '   /   Wake ' + l.foe + ' and run';
-  else if (gap && Math.abs(g.x - centre(g.i, g.z)) < 4)
-    prompt = touch ? 'Jump the gap' : (k ? 'A' : 'Space') + '   /   Jump';
-  else if (gate && !g.slide && Math.abs(g.x - centre(g.i, gate)) < 5)
-    prompt = 'Keep moving to roll under';
-  else if (!chase && Math.abs(vault(g.i) - g.z) < 7 && g.nodes.at(-1)?.hp && !g.bag.includes(2))
-    prompt = 'Rare signal   /   Check the ' + (side(g.i) === 1 ? 'right' : 'left') + ' wall';
-  else if (!chase && g.bag.length > 0 && g.time < 22)
-    prompt = shortcut + '  /  Sell your haul at any time';
-  else if (!w && g.time < 7)
-    prompt = touch
-      ? 'Stick to move  /  Swipe to look'
-      : k
-        ? 'Left stick to move   /   Right stick to look'
-        : 'WASD to move   /   Drag or L to look   /   Shift to glide';
-  else if (g.alert > 0) prompt = 'Something heard you…';
-
+    magic = g.tool > 1;
   const safe = !chase && sheltered(g);
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
+  const ore = j >= 0 ? g.nodes[j] : tile;
+  const scanning =
+    room &&
+    g.tiles.some((n) => n.relic && n.hp && g.rooms[n.index] === room && dist(g, n) <= scanRange(s.save));
+  const use = touch ? '' : k ? 'X · ' : 'E · ';
+  let prompt = '';
+  if (w) prompt = magic ? 'Wardens resist magic' : '';
+  else if (shop && g.ttl > 0 && g.receipt > 0) prompt = g.msg;
+  else if (shop)
+    prompt = trade
+      ? value(g)
+        ? use + 'Sell for ' + quote(g) + ' credits'
+        : touch
+          ? ''
+          : use + 'Workshop'
+      : 'Walk to the counter';
+  else if (alarm) prompt = use + 'Escape for ' + (quote(g) + rushBonus(g)) + ' credits';
+  else if (gap && Math.abs(g.x - centre(g.i, g.z)) < 4)
+    prompt = touch ? 'Jump' : k ? 'A · Jump' : 'Space · Jump';
+  else if (gate && !g.slide && Math.abs(g.x - centre(g.i, gate)) < 5) prompt = 'Keep moving to roll';
+  else if (g.findTime > 0) prompt = relics[g.i] + ' · +' + 100 * (g.i + 1) + ' credits';
+  else if (g.ttl > 0) prompt = g.msg;
+  else if (!chase && g.hunter > 0)
+    prompt = g.ice > 0 ? 'Ring the echo bell' : l.foe + ' · Frost or echo';
+  else if (!chase && g.scan > 0 && scanning) prompt = 'Gold marks the relic';
+  else if (!chase && ore)
+    prompt = magic
+      ? 'Switch to pickaxe or drill'
+      : g.hit
+        ? ''
+        : mine + ' · ' + (l.ores[ore.kind] || 'Shale');
+  else if (!chase && room?.found && !room.unearthed && (g.x - room.x) * room.dir > -2)
+    prompt = 'Scan beyond the core';
+  else if (!chase && fork && !room) prompt = 'Drill into ' + fork.name;
+  else if (!chase && Math.abs(vault(g.i) - g.z) < 7 && g.nodes.at(-1)?.hp && !g.bag.includes(2))
+    prompt = 'Rare ore on the ' + (side(g.i) === 1 ? 'right' : 'left');
+  else if (!chase && g.time < 5 && !g.bag.length)
+    prompt = touch ? 'Swipe to look' : k ? 'Right stick to look' : 'WASD to move · Drag to look';
+
   return (
     <div className={styles.hud}>
       <div className={styles.info}>
-        <small>
-          {shop ? 'Ore exchange' : l.name} · {s.save.cash} cr
-        </small>
-        <strong>
-          {chase
-            ? 'Escape ' + timeString(g.clock)
-            : `Pack ${g.bag.length}/${capacity(g, s.save)} · ${quote(g)} cr`}
-        </strong>
-        <span>
-          <b className={styles.rank}>Lv {rank(s.save)}</b> ·{' '}
-          {shop
-            ? 'Sales ' + s.save.sales
-            : ready(g)
-              ? 'Optional rush ready'
-              : 'Cores ' + g.cores + '/' + coreQuota(g.i)}
-        </span>
+        {chase ? (
+          <b>{timeString(g.clock)}</b>
+        ) : (
+          <>
+            <span>
+              <b>Lv {rank(s.save)}</b>{' '}
+              <strong>
+                Pack {g.bag.length}/{capacity(g, s.save)} · {quote(g)} cr
+              </strong>
+            </span>
+            <progress
+              className={styles.xp}
+              value={s.save.xp % 100}
+              max={100}
+              aria-label="Level progress"
+            />
+            <span>
+              {shop
+                ? s.save.cash + ' credits'
+                : ready(g)
+                  ? 'Rush ready'
+                  : 'Cores ' + g.cores + '/' + coreQuota(g.i)}
+              {w && g.waypoint ? <em>{g.waypoint}</em> : safe ? <em>Safe zone</em> : null}
+            </span>
+          </>
+        )}
       </div>
       {w && (
         <div className={styles.danger} role="status">
           <b>Warden · {Math.ceil(dist(g, w))} m</b>
-          {w.lost > 0
-            ? 'Stay hidden'
-            : w.notice > 0
-              ? 'Spotted! Glide away'
-              : 'Hide or follow the arrow'}
+          {w.lost > 0 ? 'Stay hidden' : 'Glide away'}
         </div>
       )}
-      {safe && <div className={styles.safe}>Safe zone</div>}
-      {!chase && !room && (
+      {shop && (
         <div className={styles.order}>
-          <small>{g.bag.includes(g.order) ? 'Order filled' : 'Shop order'}</small>
-          {l.ores[g.order]} · +{premium(g)} cr
+          {g.bag.includes(g.order) ? 'Order filled' : 'Order'} · {l.ores[g.order]} +{premium(g)} cr
         </div>
       )}
-      {room && !chase && (
+      {room && !chase && !w && (
         <div className={styles.survey}>
           <small>{room.name}</small>
           <svg
-            viewBox={room.dir > 0 ? '-1 -6 36 12' : '-35 -6 36 12'}
+            viewBox={room.dir > 0 ? '-1 -6 53 12' : '-52 -6 53 12'}
             role="img"
             aria-label="Tunnel survey. Yellow dot is you. White diamond marks the core."
           >
-            <rect x={room.dir > 0 ? 0 : -34} y="-4.4" width="34" height="8.8" fill="#536174" />
+            <rect x={room.dir > 0 ? 0 : -51} y="-4.4" width="51" height="8.8" fill="#536174" />
             <path stroke="#ffda40" strokeDasharray="1 1" d="M0 -6 V6" />
             {g.tiles.map((n, k) =>
               n.hp && g.rooms[n.index] === room ? (
@@ -263,7 +399,15 @@ function HUD({ s }: { s: Session }) {
                   y={room.z - n.z - 1.28}
                   width="2.56"
                   height="2.56"
-                  fill={l.colors[n.kind] || '#222530'}
+                  fill={
+                    dist(n, g) > 5 && !(g.scan > 0 && dist(n, g) <= scanRange(s.save))
+                      ? '#293544'
+                      : n.relic
+                        ? '#ffe426'
+                        : l.colors[n.kind] || '#222530'
+                  }
+                  stroke={n.relic && g.scan > 0 && dist(n, g) <= scanRange(s.save) ? '#fff' : 'none'}
+                  strokeWidth={0.5}
                 />
               ) : null,
             )}
@@ -285,10 +429,12 @@ function HUD({ s }: { s: Session }) {
           </svg>
         </div>
       )}
-      <div className={styles.target} data-refuge={!!w}>
-        <i style={{ transform: 'rotate(' + angle + 'rad)' }} />
-        {target.label} &nbsp; {Math.round(dist(g, target))}m
-      </div>
+      {!shop && (
+        <div className={styles.target} data-refuge={!!w}>
+          <i style={{ transform: 'rotate(' + angle + 'rad)' }} />
+          {target.label} &nbsp; {Math.round(dist(g, target))}m
+        </div>
+      )}
       <button className={styles.pause} aria-label="Pause" onClick={() => s.open('paused')}>
         <Icon icon={PauseIcon} />
       </button>
@@ -298,19 +444,29 @@ function HUD({ s }: { s: Session }) {
           <div style={{ width: heat * 100 + '%' }} />
         </div>
       )}
+      {!w && !shop && !chase && !magic && (tile || j >= 0) && (
+        <progress
+          className={styles.fracture}
+          aria-label="Mining progress"
+          max={1}
+          value={j >= 0 ? 1 - g.nodes[j].hp / g.nodes[j].full : 1 - tile.hp / tile.full}
+        />
+      )}
       <i className={styles.reticle} data-ready={j >= 0 || !!tile || trade} />
       {!touch && (
         <div className={styles.belt}>
-          {gear.map((item, i) => (
-            <span key={item} data-active={i === g.tool}>
-              {k ? '' : i + 1 + ' '}
-              {item}
-              {i === g.tool && magic && g.cool > 0 && !(g.ice && g.hunter && i === 3)
-                ? ' ' + g.cool.toFixed(1)
-                : ''}
+          {!shop && (
+            <span data-active="true">
+              {gear[g.tool]} {magic && g.cool > 0 ? g.cool.toFixed(1) : ''}
             </span>
-          ))}
-          <b>{k ? 'RB' : 'Q'} · Switch</b>
+          )}
+          {!shop && <b>{k ? 'RB' : 'Q'} · Switch</b>}
+          {!shop && !chase && (
+            <b>
+              {k ? 'View' : 'C'} · <Icon icon={ScanIcon} />
+              {g.recharge > 0 ? Math.ceil(g.recharge) + 's' : 'Scan'}
+            </b>
+          )}
           {!chase && (
             <b>
               {k ? 'Y' : 'R'} · {shop ? 'Mine' : 'Shop'}
@@ -335,12 +491,25 @@ function HUD({ s }: { s: Session }) {
             <Icon icon={ArrowUpDoubleIcon} size={24} />
             Jump
           </button>
-          {!chase && <button data-control="market">{shop ? 'Return' : 'Shop'}</button>}
-          <button data-control="tool">
-            {gear[g.tool]}
-            <small>Switch</small>
-          </button>
-          {(!chase || magic) && (
+          {!chase && (
+            <button data-control="market">
+              <Icon icon={shop ? ArrowLeft01Icon : Store01Icon} />
+              {shop ? 'Return' : 'Shop'}
+            </button>
+          )}
+          {!chase && !shop && (
+            <button data-control="scan" aria-label="Scan" disabled={g.recharge > 0}>
+              <Icon icon={ScanIcon} />
+              {g.recharge > 0 ? Math.ceil(g.recharge) + 's' : 'Scan'}
+            </button>
+          )}
+          {!shop && (
+            <button data-control="tool" aria-label={'Switch · ' + gear[g.tool]}>
+              <Icon icon={Exchange01Icon} />
+              {gear[g.tool]}
+            </button>
+          )}
+          {(!chase || magic) && (!shop || trade) && (
             <button
               data-control={alarm || trade ? 'alarm' : 'mine'}
               data-ready={trade || alarm || j >= 0 || !!tile}
@@ -351,241 +520,287 @@ function HUD({ s }: { s: Session }) {
           )}
         </div>
       )}
-      <div className={styles.prompt}>
-        {shop && g.bag.length > 0 && (
-          <strong>
-            {l.ores
-              .map((name, i) => [name, g.bag.filter((n) => n === i).length])
-              .filter(([, n]) => n)
-              .map(([name, n]) => name + ' × ' + n)
-              .join(' · ')}
-          </strong>
-        )}
-        {g.ttl > 0 && <strong>{g.msg}</strong>}
-        {shop && g.receipt > 0 && (
-          <span>
-            +{g.earned} XP {g.levelUp ? ' · Level ' + rank(s.save) + ' reached!' : ''}
-          </span>
-        )}
-        {prompt && <span>{prompt}</span>}
-      </div>
+      {prompt && (
+        <div className={styles.prompt} data-reward={g.findTime > 0 || (shop && g.receipt > 0)}>
+          <strong>{prompt}</strong>
+          {shop && g.receipt > 0 && (
+            <span>
+              +{g.earned} XP {g.levelUp ? ' · Level ' + rank(s.save) : ''}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 const labels: Partial<Record<Panel, string>> = {
-  lift: 'Choose depth',
+  lift: 'Choose a mine',
   gear: 'Workshop',
-  book: 'Mineral book',
-  help: 'How to play',
+  book: 'Minerals',
+  help: 'Controls',
   paused: 'Paused',
+  map: 'Mine map',
   settings: 'Settings',
   caught: 'Caught!',
   clear: 'Haul secured',
+  leave: 'Leave this mine?',
 };
-function Overlay({ s }: { s: Session }) {
-  const p = s.panel,
-    save = s.save,
-    g = s.g;
-  const btn = (text: string, go: () => void, accent = false, disabled = false) => (
-    <button disabled={disabled} className={accent ? styles.gold : ''} onClick={go}>
-      {text}
-      <Icon icon={ArrowRight01Icon} />
-    </button>
-  );
-  const settings = (
-    <>
-      <button onClick={() => s.open('help')}>
-        <Icon icon={GameController01Icon} />
-        Controls
-      </button>
-      <button onClick={() => s.open('settings')}>
-        <Icon icon={Settings02Icon} />
-        Settings
-      </button>
-    </>
-  );
-  const toggle = (key: 'reduced' | 'gentle' | 'stats', text: string) => (
-    <button
-      aria-pressed={save[key]}
-      onClick={() => {
-        save[key] = !save[key];
-        s.persist();
-      }}
-    >
-      {text}
-      <b>{save[key] || (key === 'reduced' && s.reduced) ? 'On' : 'Off'}</b>
-    </button>
-  );
-  if (p === 'play') return <HUD s={s} />;
-  if (p === 'title')
-    return (
-      <div className={styles.title} data-mine-panel>
-        <Link href="/?view=games" className={styles.exit}>
-          <Icon icon={ArrowLeft01Icon} /> Games
-        </Link>
-        <div className={styles.brand}>
-          <h1>
-            <span>Untitled</span>
-            <span>Mine</span>
-            <span>Game</span>
-          </h1>
-          <div className={styles.actions}>
-            {btn(
-              s.ready ? 'Play' : 'Loading…',
-              () => {
-                s.audio.open();
-                s.open('lift');
-              },
-              true,
-              !s.ready,
-            )}
-            <div>
-              {btn('Workshop', () => s.open('gear'))}
-              {btn('Minerals', () => s.open('book'))}
-            </div>
-          </div>
-        </div>
-        <div className={styles.tools}>{settings}</div>
-        <div className={styles.depth}>
-          Level {rank(save)} &nbsp; / &nbsp; {save.xp % 100} of 100 XP
-        </div>
-      </div>
-    );
+
+function Choices({
+  items,
+  active,
+  choose,
+}: {
+  items: string[];
+  active: number;
+  choose: (i: number) => void;
+}) {
   return (
-    <div className={styles.scrim}>
-      <section className={styles.panel} data-mine-panel aria-label={labels[p]}>
-        <div className={styles.rankHeader}>
+    <div className={styles.choices} role="group" aria-label="Section">
+      {items.map((name, i) => (
+        <button key={name} aria-pressed={active === i} onClick={() => choose(i)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Level({ save }: { save: Save }) {
+  return (
+    <div className={styles.level}>
+      <b>Level {rank(save)}</b>
+      <progress value={save.xp % 100} max={100} aria-label="Level progress" />
+      <span>{save.xp % 100}/100 XP</span>
+    </div>
+  );
+}
+function SceneArt({ index }: { index: number }) {
+  return (
+    <i
+      className={styles.art}
+      aria-hidden
+      style={{ backgroundImage: 'url(/mine/shaft-' + index + '.jpg)' }}
+    />
+  );
+}
+
+function Workshop({ s }: { s: Session }) {
+  const [category, setCategory] = useState(0);
+  const { save } = s;
+  const lockedLabel = (locked: string, active: boolean) =>
+    locked ? (
+      <small>
+        <Icon icon={LockIcon} size={13} />
+        {locked}
+      </small>
+    ) : active ? (
+      <Icon icon={Tick02Icon} size={18} />
+    ) : null;
+  return (
+    <>
+      <Choices items={['Gear', 'Colours', 'Hats', 'Patterns']} active={category} choose={setCategory} />
+      <div className={styles.bench}>
+        <div className={styles.preview}>
+          <Canvas
+            dpr={1}
+            camera={{ position: [0, 0.12, 3.3], fov: 33 }}
+            frameloop={s.reduced ? 'demand' : 'always'}
+          >
+            <Suspense fallback={null}>
+              <Showcase save={save} reduced={s.reduced} />
+            </Suspense>
+          </Canvas>
+          <b>{looks[save.skin].name}</b>
           <small>
-            Level {rank(save)} · {save.xp % 100}/100 XP
+            {
+              [
+                limit(save) + ' upgrade tiers',
+                save.visited.length + ' mines visited',
+                save.orders + ' orders · ' + save.relics.length + ' relics',
+                save.charted.length + ' galleries charted',
+              ][category]
+            }
           </small>
-          <small>{save.cash} credits</small>
-          <progress aria-label="XP to next level" max={100} value={save.xp % 100} />
         </div>
-        <h2>{labels[p]}</h2>
-        {p === 'lift' && (
-          <>
-            {levels.map((l, i) => (
-              <button key={l.name} disabled={rank(save) < access[i]} onClick={() => s.launch(i)}>
-                <b style={{ color: l.tint }}>0{i + 1}</b>
-                <span>
-                  {l.name}
-                  <small>
-                    {rank(save) < access[i] ? 'Unlock at level ' + access[i] : l.ores.join(' · ')}
-                    {save.best[i] ? ' · Best ' + timeString(save.best[i] / 1000) : ''}
-                  </small>
-                </span>
-                {rank(save) < access[i] ? <b>Lv {access[i]}</b> : <Icon icon={ArrowRight01Icon} />}
-              </button>
-            ))}
-            <p>
-              Sell ore to earn XP. Every new mine unlocks a skin. From your second mine on, each
-              discovery adds an upgrade tier.
-            </p>
-            <p>
-              Contains jump scares.{' '}
-              <button className={styles.inline} onClick={() => s.open('settings')}>
-                Adjust intensity
-              </button>
-            </p>
-          </>
-        )}
-        {p === 'gear' && (
-          <>
-            {upgrades.map((u, i) => (
+        <div className={styles.rack} key={category}>
+          {category === 0 &&
+            upgrades.map((u, i) => {
+              const full = save.mods[i] >= limit(save);
+              return (
+                <button
+                  key={u}
+                  disabled={full || save.cash < cost(save.mods[i])}
+                  onClick={() => {
+                    buy(save, i);
+                    s.persist();
+                  }}
+                >
+                  <Icon icon={[Mining01Icon, Backpack01Icon, FastWindIcon, Radar01Icon][i]} size={24} />
+                  <span>
+                    {u}{' '}
+                    <em>
+                      {save.mods[i]}/{limit(save)}
+                    </em>
+                    <small>
+                      {['Faster mining', '+1 space', 'Faster glide', scanRange(save) + ' m range'][i]}
+                    </small>
+                  </span>
+                  <b>{full ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
+                </button>
+              );
+            })}
+          {category === 1 &&
+            looks.map((look, i) => {
+              const locked = i !== 0 && !save.visited.includes(look.mine);
+              return (
+                <button
+                  key={look.name}
+                  aria-pressed={i === save.skin}
+                  disabled={locked}
+                  onClick={() => {
+                    if (wear(save, i)) s.persist();
+                  }}
+                >
+                  <i className={styles.swatch} style={{ backgroundColor: look.color }} />
+                  <span>{look.name}</span>
+                  {lockedLabel(locked ? levels[look.mine].name : '', i === save.skin)}
+                </button>
+              );
+            })}
+          {category === 2 &&
+            outfits.map((name, i) => (
               <button
-                key={u}
-                disabled={save.mods[i] >= limit(save) || save.cash < cost(save.mods[i])}
+                key={name}
+                aria-pressed={i === save.outfit}
+                disabled={!canDress(save, i)}
                 onClick={() => {
-                  buy(save, i);
+                  dress(save, i);
                   s.persist();
                 }}
               >
-                <span>
-                  {u} · {save.mods[i]}/{limit(save)}
-                  <small>{['Strike faster', 'Carry an extra deposit', 'Slide faster'][i]}</small>
-                </span>
-                <b>{save.mods[i] === limit(save) ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
+                <span>{i ? name : 'No hat'}</span>
+                {lockedLabel(
+                  canDress(save, i) ? '' : ['', '1 order', '1 relic', '3 orders'][i],
+                  i === save.outfit,
+                )}
               </button>
             ))}
-            <p>
-              {save.visited.length} of {levels.length} mines visited · {limit(save)} upgrade tiers.{' '}
-              {save.visited.length < levels.length
-                ? 'Visit different mines to unlock more.'
-                : 'All tiers unlocked.'}
-            </p>
-            <small>Cosmetics · {looks[save.skin].name}</small>
-            <div className={styles.looks}>
-              {looks.map((look, i) => {
-                const locked = i !== 0 && !save.visited.includes(look.mine);
-                return (
-                  <button
-                    key={look.name}
-                    disabled={locked}
-                    aria-pressed={save.skin === i}
-                    onClick={() => {
-                      if (wear(save, i)) s.persist();
-                    }}
-                  >
-                    <i style={{ backgroundColor: look.color }} />
-                    <span>
-                      {look.name}
-                      <small>
-                        {locked
-                          ? 'Visit ' + levels[look.mine].name
-                          : save.skin === i
-                            ? 'Equipped'
-                            : 'Equip'}
-                      </small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
-        {p === 'book' && (
-          <>
-            {levels.map((l, i) => (
-              <div key={l.name} className={styles.book}>
-                <small>
-                  {l.name} · {sites[i].filter((r) => save.charted.includes(r.name)).length}/
-                  {sites[i].length} galleries
-                </small>
-                {l.ores.map((o, j) => (
-                  <span key={o} style={{ color: save.book.includes(o) ? l.colors[j] : '#aaacb0' }}>
-                    {save.book.includes(o) ? o : '???'}
-                  </span>
-                ))}
-              </div>
+          {category === 3 &&
+            ['Plain', 'Ripples', 'Stardust'].map((pattern, i) => (
+              <button
+                key={pattern}
+                disabled={save.charted.length < i}
+                aria-pressed={i === save.pattern}
+                onClick={() => {
+                  save.pattern = i;
+                  s.persist();
+                }}
+              >
+                <span>{pattern}</span>
+                {lockedLabel(
+                  save.charted.length < i ? (i === 1 ? '1 gallery' : '2 galleries') : '',
+                  save.pattern === i,
+                )}
+              </button>
             ))}
-            <p>
-              {save.book.length} of {levels.length * 3} recovered. Look for hidden chambers near the
-              alarm.
-            </p>
-          </>
-        )}
-        {p === 'settings' && (
+        </div>
+      </div>
+    </>
+  );
+}
+function Collection({ s }: { s: Session }) {
+  const { save } = s;
+  const [index, select] = useState(s.menu ? 0 : s.g.i);
+  const l = levels[index];
+  const step = (by: number) => select((i) => (i + by + levels.length) % levels.length);
+  return (
+    <div className={styles.collection}>
+      <div className={styles.pager}>
+        <button aria-label="Previous mine" onClick={() => step(-1)}>
+          <Icon icon={ArrowLeft01Icon} />
+        </button>
+        <span>
+          {l.name}
+          <small>
+            {sites[index].filter((r) => save.charted.includes(r.name)).length}/{sites[index].length}{' '}
+            galleries
+          </small>
+        </span>
+        <button aria-label="Next mine" onClick={() => step(1)}>
+          <Icon icon={ArrowRight01Icon} />
+        </button>
+      </div>
+      <div className={styles.minerals}>
+        {l.ores.map((name, i) => {
+          const found = save.book.includes(name);
+          return (
+            <div key={name}>
+              <Mineral index={i} colour={found ? l.colors[i] : '#525b6a'} />
+              {found ? name : '?'}
+              <small>{['Common', 'Rich', 'Rare'][i]}</small>
+            </div>
+          );
+        })}
+      </div>
+      <div className={styles.relic}>
+        <Icon icon={GemIcon} />
+        {save.relics.includes(relics[index]) ? relics[index] : 'Hidden relic'}
+        <small>{save.relics.length}/5 relics</small>
+      </div>
+    </div>
+  );
+}
+function Settings({ s }: { s: Session }) {
+  const { save } = s;
+  const [page, select] = useState(0);
+  const toggle = (key: 'gentle' | 'reduced' | 'stats', name: string) => {
+    const forced = key === 'reduced' && s.motion.matches;
+    return (
+      <button
+        role="switch"
+        aria-checked={forced || save[key]}
+        disabled={forced}
+        onClick={() => {
+          save[key] = !save[key];
+          s.persist();
+        }}
+      >
+        {name}
+        {forced && <small>System</small>}
+        <i />
+      </button>
+    );
+  };
+  return (
+    <>
+      <Choices items={['Game', 'Sound', 'Display']} active={page} choose={select} />
+      <div className={styles.prefs}>
+        {page === 0 && (
           <>
             {toggle('gentle', 'Gentle scares')}
             {toggle('reduced', 'Reduced motion')}
-            {(['volume', 'music'] as const).map((key) => (
-              <label key={key}>
-                {key === 'volume' ? 'Master' : 'Music'}
-                <input
-                  name={key}
-                  aria-label={key === 'volume' ? 'Master volume' : 'Music volume'}
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={save[key]}
-                  onChange={(e) => {
-                    save[key] = Number(e.target.value);
-                    s.persist();
-                  }}
-                />
-                <b>{save[key]}%</b>
-              </label>
-            ))}
+          </>
+        )}
+        {page === 1 &&
+          (['volume', 'music'] as const).map((key) => (
+            <label key={key}>
+              {key === 'volume' ? 'Volume' : 'Music'}
+              <input
+                type="range"
+                name={key}
+                min="0"
+                max="100"
+                value={save[key]}
+                onChange={(e) => {
+                  save[key] = Number(e.target.value);
+                  s.persist();
+                }}
+              />
+              <b>{save[key]}%</b>
+            </label>
+          ))}
+        {page === 2 && (
+          <>
             <button
               onClick={() => {
                 save.quality =
@@ -598,121 +813,299 @@ function Overlay({ s }: { s: Session }) {
               }}
             >
               Graphics <b>{save.quality}</b>
+              <Icon icon={Exchange01Icon} size={17} />
             </button>
             {toggle('stats', 'Performance display')}
-            <p>
-              Gentle scares soften the sound and remove close-up lunges. System reduced motion also
-              applies.
-            </p>
           </>
         )}
-        {p === 'help' && (
-          <>
-            {[
-              ['Move', 'WASD', 'Left stick'],
-              ['Look', 'Drag / arrows / L', 'Right stick'],
-              ['Glide', 'Hold Shift', 'LB / B'],
-              ['Jump / rebound', 'Space', 'A'],
-              ['Mine / cast', 'Hold click or F', 'RT'],
-              ['Switch tool', '1–4 or Q', 'RB'],
-              ['Shop / mine', 'R', 'Y'],
-              ['Sell / alarm', 'E', 'X'],
-              ['Pause', 'Esc', 'Start'],
-            ].map((r) => (
-              <div className={styles.row} key={r[0]}>
-                {r.map((t) => (
-                  <span key={t}>{t}</span>
-                ))}
+      </div>
+    </>
+  );
+}
+function Guide({ s }: { s: Session }) {
+  const devices = ['keyboard', 'touch', 'pad'];
+  const [device, setDevice] = useState(devices.indexOf(s.device));
+  const [page, select] = useState(0);
+  const actions = [
+    [
+      ['Move', 'WASD', 'Stick', 'Left stick'],
+      ['Look', 'Drag or arrows', 'Swipe', 'Right stick'],
+      ['Jump', 'Space', 'Jump', 'A'],
+      ['Glide', 'Shift', 'Glide', 'LB or B'],
+      ['Pause', 'Esc', 'Pause', 'Start'],
+    ],
+    [
+      ['Mine or cast', 'Click or F', 'Hold Mine', 'RT'],
+      ['Change tool', 'Q or 1–4', 'Tap tool', 'RB'],
+      ['Scan', 'C', 'Scan', 'View'],
+      ['Shop', 'R', 'Shop', 'Y'],
+      ['Sell or alarm', 'E', 'Sell or Alarm', 'X'],
+    ],
+  ];
+  return (
+    <>
+      <Choices items={['Move', 'Tools', 'Tips']} active={page} choose={select} />
+      {page === 2 ? (
+        <div className={styles.tips}>
+          <p>Use the pickaxe on crystals and the drill on walls.</p>
+          <p>Scan past a core to find a relic.</p>
+          <p>Hide from Wardens in mint circles.</p>
+          <p>Freeze floating monsters, then ring the bell.</p>
+          <p>Escape for 25% more credits.</p>
+        </div>
+      ) : (
+        <>
+          <div className={styles.guide}>
+            {actions[page].map((row) => (
+              <div key={row[0]}>
+                {row[0]}
+                <b>{row[device + 1]}</b>
               </div>
             ))}
-            <p>
-              Swipe to look. Tap Glide to slide and Switch to cycle tools. Use the pickaxe on crystals
-              and the drill on walls. Freeze a floating monster and ring the echo bell for credits.
-              Walking Wardens resist both tools. Break sight, glide away or reach a mint safe zone. Tap
-              Shop and Sell to bank your haul.
-            </p>
+          </div>
+          <button className={styles.link} onClick={() => setDevice((device + 1) % 3)}>
+            {['Keyboard', 'Touch', 'Controller'][device]} <Icon icon={Exchange01Icon} size={17} />
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+function MineMap({ s }: { s: Session }) {
+  const { g } = s;
+  return (
+    <div className={styles.map}>
+      <div>
+        <Chart s={s} />
+        <p>
+          Order · {levels[g.i].ores[g.order]} <b>+{premium(g)} cr</b>
+        </p>
+        <p>
+          Rush · {levels[g.i].need} ore, {coreQuota(g.i)} cores
+        </p>
+      </div>
+      <div className={styles.gallery}>
+        {g.rooms.map((r, i) => (
+          <button
+            key={r.name}
+            disabled={r.found}
+            aria-pressed={r.name === g.waypoint}
+            onClick={() => {
+              g.waypoint = g.waypoint === r.name ? '' : r.name;
+              s.open('play');
+            }}
+          >
+            <em>{i + 1}</em>
+            <span>{r.name}</span>
+            {r.found ? (
+              <Icon icon={Tick02Icon} />
+            ) : g.waypoint === r.name ? (
+              'Unpin'
+            ) : (
+              <>
+                <small>{r.z} m</small>
+                <Icon icon={Location01Icon} size={16} />
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+function Overlay({ s }: { s: Session }) {
+  const { panel: p, save, g } = s;
+  const action = (text: string, go: () => void, primary = false, disabled = false) => (
+    <button disabled={disabled} className={primary ? styles.gold : undefined} onClick={go}>
+      {text}
+      <Icon icon={primary && p !== 'clear' ? PlayIcon : ArrowRight01Icon} />
+    </button>
+  );
+  const shortcuts = (
+    <div className={styles.tools}>
+      <button aria-label="Controls" title="Controls" onClick={() => s.open('help')}>
+        <Icon icon={GameController01Icon} size={24} />
+      </button>
+      <button aria-label="Settings" title="Settings" onClick={() => s.open('settings')}>
+        <Icon icon={Settings02Icon} size={23} />
+      </button>
+    </div>
+  );
+  if (p === 'play') return <HUD s={s} />;
+  if (p === 'title')
+    return (
+      <div className={styles.title} data-mine-panel>
+        <Link href="/?view=games" className={styles.exit}>
+          <Icon icon={ArrowLeft01Icon} />
+          Games
+        </Link>
+        <div className={styles.brand}>
+          <h1>
+            <span>Untitled</span> Mine Game
+          </h1>
+          <div className={styles.actions}>
+            {action(
+              s.ready ? 'Play' : 'Loading…',
+              () => {
+                s.audio.open();
+                s.open('lift');
+              },
+              true,
+              !s.ready,
+            )}
+            <div>
+              <button onClick={() => s.open('gear')}>
+                <Icon icon={ToolsIcon} />
+                Workshop
+              </button>
+              <button onClick={() => s.open('book')}>
+                <Icon icon={GemIcon} />
+                Minerals
+              </button>
+            </div>
+          </div>
+        </div>
+        {shortcuts}
+        <div className={styles.depth}>
+          <Level save={save} />
+        </div>
+      </div>
+    );
+  return (
+    <div className={styles.scrim} key={p}>
+      <section
+        className={styles.panel}
+        data-screen={p}
+        data-mine-panel
+        role="dialog"
+        aria-modal="true"
+        aria-label={labels[p]}
+      >
+        <header>
+          {!['paused', 'caught', 'clear'].includes(p) && (
+            <button aria-label="Back" className={styles.back} onClick={() => s.back()}>
+              <Icon icon={ArrowLeft01Icon} size={24} />
+            </button>
+          )}
+          <h2>{labels[p]}</h2>
+          {p === 'gear' && (
+            <b className={styles.cash}>
+              <Icon icon={Coins01Icon} />
+              {save.cash} cr
+            </b>
+          )}
+          {p === 'book' && <b>{save.book.length} of 15</b>}
+          {p === 'paused' && shortcuts}
+          {p === 'lift' && <b>Level {rank(save)}</b>}
+        </header>
+        {p === 'lift' && (
+          <>
+            <div className={styles.mines}>
+              {levels.map((l, i) => {
+                const locked = rank(save) < access[i];
+                return (
+                  <button key={l.name} disabled={locked} onClick={() => s.launch(i)}>
+                    <SceneArt index={i} />
+                    <span>
+                      {l.name}
+                      {save.best[i] > 0 && <small>Best {timeString(save.best[i] / 1000)}</small>}
+                    </span>
+                    {locked ? (
+                      <small>
+                        <Icon icon={LockIcon} size={16} /> Level {access[i]}
+                      </small>
+                    ) : (
+                      <>
+                        <div className={styles.gems} aria-label={l.ores.join(', ')}>
+                          {l.colors.map((colour, j) => (
+                            <Mineral key={colour} index={j} colour={colour} />
+                          ))}
+                        </div>
+                        <Icon icon={ArrowRight01Icon} />
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <button className={styles.link} onClick={() => s.open('settings')}>
+              Jump scares · {save.gentle ? 'Gentle' : 'Standard'}
+              <Icon icon={Settings02Icon} size={17} />
+            </button>
           </>
         )}
+        {p === 'gear' && <Workshop s={s} />}
+        {p === 'book' && <Collection s={s} />}
+        {p === 'map' && <MineMap s={s} />}
+        {p === 'settings' && <Settings s={s} />}
+        {p === 'help' && <Guide s={s} />}
         {p === 'paused' && (
           <>
-            {btn('Resume', () => s.open('play'), true)}
-            {settings}
-            {g.phase === 'dig' && g.cores < g.rooms.length && (
-              <>
-                <small>Choose a gallery · Pin to compass</small>
-                <div className={styles.gallery}>
-                  {g.rooms.map((r) => (
-                    <button
-                      key={r.name}
-                      disabled={r.found}
-                      aria-pressed={g.waypoint === r.name}
-                      onClick={() => {
-                        g.waypoint = g.waypoint === r.name ? '' : r.name;
-                        s.open('play');
-                      }}
-                    >
-                      <span>
-                        {r.name}
-                        <small>
-                          {r.found
-                            ? 'Core secured'
-                            : g.waypoint === r.name
-                              ? 'Unpin'
-                              : save.charted.includes(r.name)
-                                ? 'Charted'
-                                : 'Uncharted'}
-                        </small>
-                      </span>
-                      <b>
-                        {r.dir > 0 ? '→' : '←'} {r.z}m
-                      </b>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {g.phase === 'dig' && (
-              <>
-                <p>
-                  Optional rush · Collect {levels[g.i].need} ore and {coreQuota(g.i)} cores, then ring
-                  the alarm and race back to the lift.
-                </p>
-                {btn('Workshop', () => s.open('gear'))}
-              </>
-            )}
-            {btn(value(g) ? 'Abandon haul' : 'Choose depth', () => s.open('lift'))}
+            <div className={styles.location}>
+              <SceneArt index={g.i} />
+              <span>
+                {levels[g.i].name}
+                <Level save={save} />
+              </span>
+            </div>
+            <div className={styles.pauseMenu}>
+              {action('Resume', () => s.open('play'), true)}
+              {g.phase === 'dig' && (
+                <>
+                  <button onClick={() => s.open('map')}>
+                    <Icon icon={MapsIcon} />
+                    Mine map
+                  </button>
+                  <button onClick={() => s.open('gear')}>
+                    <Icon icon={ToolsIcon} />
+                    Workshop
+                  </button>
+                  <button onClick={() => s.open('book')}>
+                    <Icon icon={GemIcon} />
+                    Minerals
+                  </button>
+                </>
+              )}
+              <button onClick={() => s.open(value(g) ? 'leave' : 'lift')}>
+                <Icon icon={ArrowLeft01Icon} />
+                Change mine
+              </button>
+            </div>
+          </>
+        )}
+        {p === 'leave' && (
+          <>
+            <p>Your unsold haul is worth {quote(g)} credits.</p>
+            {action('Keep playing', () => s.open('play'), true)}
+            {action('Leave without selling', () => s.open('lift'))}
           </>
         )}
         {p === 'caught' && (
           <>
-            <p>
-              {levels[g.i].foe} caught up. Your ore is safe. Slide downhill and jump before the gaps.
-            </p>
-            {btn('Retry escape', () => s.resume(), true)}
-            {btn('Return to lift', () => s.open('lift'))}
+            <p>Your ore is safe.</p>
+            {action('Retry escape', () => s.resume(), true)}
+            {action('Return to lift', () => s.open('lift'))}
           </>
         )}
         {p === 'clear' && (
           <>
             <p>
-              {s.label} &nbsp; / &nbsp; {timeString(g.clock)} {g.record ? ' · Personal best' : ''}
+              {s.label} · {timeString(g.clock)} {g.record ? ' · Personal best' : ''}
             </p>
-            <p>
-              {g.bag.length} ore · {g.cores} cores · +{g.banked} credits · +{g.earned} XP
-              <br />
-              {Array.from(new Set(g.bag.map((k) => levels[g.i].ores[k]))).join(' · ')}
-            </p>
-            {btn(
-              !levels[g.i + 1] || rank(save) < access[g.i + 1] ? 'Choose depth' : 'Next depth',
-              () =>
-                !levels[g.i + 1] || rank(save) < access[g.i + 1] ? s.open('lift') : s.launch(g.i + 1),
-              true,
-            )}
-            {btn('Workshop', () => s.open('gear'))}
-            {btn('Main menu', () => s.open('title'))}
+            <div className={styles.receipt}>
+              <strong>+{g.banked} credits</strong> <b>+{g.earned} XP</b>
+              <p>
+                {g.bag.length} ore · {g.cores} cores · Rush +{rushBonus(g)}{' '}
+                {g.contract ? ' · Order +' + premium(g) : ''}
+              </p>
+            </div>
+            {levels[g.i + 1] && rank(save) >= access[g.i + 1]
+              ? action('Next depth', () => s.launch(g.i + 1), true)
+              : action('Change mine', () => s.open('lift'), true)}
+            {action('Workshop', () => s.open('gear'))}
+            {action('Main menu', () => s.open('title'))}
           </>
         )}
-        {!['caught', 'clear', 'paused'].includes(p) && btn('Back', () => s.back())}
       </section>
     </div>
   );
@@ -740,16 +1133,30 @@ export default function Mine() {
   const [s] = useState(() => new Session(refresh)),
     el = useRef<HTMLDivElement>(null);
   useEffect(() => s.attach(el.current!), [s]);
-  useEffect(() => {
-    if (s.panel === 'play') el.current?.focus();
-    else if (s.panel !== 'title')
-      el.current
-        ?.querySelector<HTMLButtonElement>('[data-mine-panel] button:enabled')
-        ?.focus({ preventScroll: true });
-  }, [s.panel]);
+  useLayoutEffect(() => {
+    const panel = el.current?.querySelector<HTMLElement>('[data-mine-panel]');
+    if (s.panel === 'play') {
+      s.restoreFocus = '';
+      el.current?.focus({ preventScroll: true });
+    }
+    if (!panel) return;
+    const buttons = Array.from(panel.querySelectorAll<HTMLButtonElement>('button:enabled'));
+    const restored =
+      s.restoreFocus &&
+      buttons.find(
+        (button) => (button.getAttribute('aria-label') || button.textContent) === s.restoreFocus,
+      );
+    s.restoreFocus = '';
+    const target =
+      restored ||
+      buttons.find((button) => button.classList.contains(styles.gold)) ||
+      buttons.find((button) => !button.classList.contains(styles.back)) ||
+      buttons[0];
+    if (s.panel !== 'title' || restored) target?.focus({ preventScroll: true });
+  }, [s.panel, s]);
   const a = s.stats;
   return (
-    <div className={styles.game} data-device={s.device} tabIndex={-1} ref={el}>
+    <div className={styles.game} data-reduced={s.reduced} data-device={s.device} tabIndex={-1} ref={el}>
       <Boundary>
         <Canvas
           shadows="percentage"

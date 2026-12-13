@@ -2,7 +2,6 @@ import {
   clamp,
   discover,
   looks,
-  limit,
   pursuing,
   gear,
   market,
@@ -14,6 +13,7 @@ import {
   levels,
   readSave,
   retry,
+  scan,
   start,
   tick,
   type Input,
@@ -21,7 +21,18 @@ import {
 import { MineAudio } from './sound';
 
 export type Panel =
-  'title' | 'lift' | 'gear' | 'book' | 'settings' | 'help' | 'play' | 'paused' | 'caught' | 'clear';
+  | 'title'
+  | 'map'
+  | 'leave'
+  | 'lift'
+  | 'gear'
+  | 'book'
+  | 'settings'
+  | 'help'
+  | 'play'
+  | 'paused'
+  | 'caught'
+  | 'clear';
 export const storageKey = 'mw.mine.v1';
 export const deadzone = (v = 0) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.84, 0, 1);
 type Contact = { kind: string; x: number; y: number; radius: number };
@@ -42,6 +53,8 @@ export class Session {
   menu = true;
   panel: Panel = 'title';
   previous: Panel = 'title';
+  private opener = '';
+  restoreFocus = '';
   audio = new MineAudio();
   keys = new Set<string>();
   attack = false;
@@ -67,6 +80,7 @@ export class Session {
   frames: number[] = [];
   low = false;
   scale = 1;
+  warmup = 0;
   motion = matchMedia('(prefers-reduced-motion: reduce)');
   get reduced() {
     return this.save.reduced || this.motion.matches;
@@ -103,7 +117,11 @@ export class Session {
     this.buffer = 0;
   }
   open(panel: Panel) {
-    if (['gear', 'book', 'settings', 'help'].includes(panel)) this.previous = this.panel;
+    if (['gear', 'book', 'settings', 'help', 'map', 'leave'].includes(panel)) {
+      this.previous = this.panel;
+      const active = document.activeElement;
+      this.opener = active?.getAttribute('aria-label') || active?.textContent || '';
+    }
     this.reset();
     this.panel = panel;
     if (panel !== 'play' && document.pointerLockElement === this.container) document.exitPointerLock();
@@ -123,8 +141,13 @@ export class Session {
     if (this.panel === 'play') {
       if (this.g.phase !== 'caught') this.open('paused');
     } else if (this.panel === 'paused') this.open('play');
-    else if (this.panel !== 'title' && this.panel !== 'caught' && this.panel !== 'clear')
-      this.open(this.panel === 'lift' ? 'title' : this.previous);
+    else if (this.panel === 'lift') {
+      this.restoreFocus = 'Play';
+      this.open('title');
+    } else if (this.panel !== 'title' && this.panel !== 'caught' && this.panel !== 'clear') {
+      this.restoreFocus = this.opener;
+      this.open(this.previous);
+    }
   }
   launch(i: number) {
     const first = !this.save.visited.includes(i);
@@ -134,12 +157,13 @@ export class Session {
     this.g = start(i, this.save.sales);
     if (first) {
       this.g.ttl = 3.2;
-      this.g.msg = looks[i + 1].name + ' unlocked · Workshop tier ' + limit(this.save);
+      this.g.msg = looks[i + 1].name + ' unlocked';
     }
     this.ready = false;
     this.menu = false;
     this.death = 0;
     this.frames = [];
+    this.warmup = 15;
     this.open('play');
   }
   resume() {
@@ -178,7 +202,29 @@ export class Session {
         this.back();
         return;
       }
-      if (this.panel !== 'play') return;
+      if (this.panel !== 'play') {
+        if (e.type === 'keydown' && e.code === 'Tab' && this.panel !== 'title') {
+          const controls = this.container?.querySelectorAll<HTMLElement>(
+            '[data-mine-panel] :is(button:enabled,input,a)',
+          );
+          if (controls?.length) {
+            const first = controls[0],
+              last = controls[controls.length - 1];
+            if (
+              document.activeElement === (e.shiftKey ? first : last) ||
+              !this.container?.contains(document.activeElement)
+            ) {
+              e.preventDefault();
+              (e.shiftKey ? last : first).focus();
+            }
+          }
+        }
+        return;
+      }
+      if (!e.repeat && e.type === 'keydown' && e.code === 'KeyM' && this.g.phase === 'dig') {
+        this.open('map');
+        return;
+      }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code))
         e.preventDefault();
       if (e.type === 'keydown') {
@@ -187,6 +233,7 @@ export class Session {
         if (!e.repeat) {
           if (/^Digit[1-4]$/.test(e.code)) this.equip(Number(e.code.slice(-1)) - 1);
           if (e.code === 'KeyQ') this.equip();
+          if (e.code === 'KeyC') scan(this.g, this.save);
           if (e.code === 'KeyR') this.travel();
           if (e.code === 'KeyL' && el.requestPointerLock && !document.pointerLockElement)
             Promise.resolve(el.requestPointerLock()).catch(() => {});
@@ -243,6 +290,9 @@ export class Session {
           break;
         case 'tool':
           this.equip();
+          break;
+        case 'scan':
+          scan(this.g, this.save);
           break;
         case 'market':
           this.travel();
@@ -390,6 +440,7 @@ export class Session {
     if (playing && press(0) && !this.acceptHeld) this.jumpQueued = true;
     if (playing && press(2)) this.useQueued = true;
     if (playing && press(5)) this.equip();
+    if (playing && press(8)) scan(this.g, this.save);
     if (playing && press(3)) this.travel();
     this.down = next;
     return p;
@@ -462,6 +513,10 @@ export class Session {
     }
   }
   sample(delta: number, calls: number, triangles: number, width: number, height: number) {
+    if (this.warmup > 0) {
+      this.warmup--;
+      return;
+    }
     this.frames.push(delta * 1000);
     if (this.frames.length < 60) return;
     const fps = 60000 / this.frames.reduce((a, b) => a + b);

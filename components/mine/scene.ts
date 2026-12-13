@@ -4,6 +4,32 @@ import { streams } from './water';
 import { dist, floor, inShop, levels, looks, type Run, type Save } from '@/lib/mine/simulation';
 import { cave, dispose, random, type Models } from './world';
 
+export function dye(target: T.BufferGeometry, base: T.BufferGeometry, id: number, pattern: number) {
+  const from = base.getAttribute('color'),
+    to = target.getAttribute('color');
+  const dye = new T.Color(looks[id].color);
+  const pos = base.getAttribute('position');
+  const scale = pos.count < 1500 ? 5 : 1;
+  for (let j = 0; j < from.count; j++) {
+    const r = from.getX(j),
+      b = from.getZ(j),
+      y = from.getY(j);
+    if ((id || pattern) && r > 0.4 && b < 0.16 && y > 0.42) {
+      const x = pos.getX(j) * scale,
+        z = pos.getZ(j) * scale,
+        v = pos.getY(j) * scale;
+      const shine =
+        pattern === 1
+          ? Math.max(0, Math.sin(13 * v + 3 * Math.cos(x * 6))) ** 4 * 0.38
+          : pattern === 2
+            ? Math.max(0, Math.sin(x * 19) * Math.cos(v * 20) * Math.cos(z * 16)) ** 2 * 0.85
+            : 0;
+      to.setXYZ(j, dye.r * r + shine * 0.73, dye.g * r + shine * 0.91, dye.b * r + shine);
+    } else to.setXYZ(j, r, y, b);
+  }
+  to.needsUpdate = true;
+}
+
 export function createScene(game: Run, models: Models, menu: boolean) {
   const { survey, root, glow, motes, obstacles, cut } = cave(game, models, menu),
     level = levels[game.i],
@@ -75,21 +101,14 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   const paw = models.Paw.clone();
   const hands = [-0.5, 0.5].map(() => mesh(paw, jelly, foreground));
   if (menu) slime.geometry = models.Slime.clone();
+  jelly.transparent = true;
+  jelly.opacity = 0.925;
+  const hats = menu ? ['Hardhat', 'Crown', 'Cap'].map((name) => mesh(models[name], skin, slime)) : [];
+  const trails = Array.from({ length: 8 }, () =>
+    mesh(models.Gem, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), foreground),
+  );
   let equipped = -1;
-  const walkers = menu ? null : wardens(root, game);
-  function dye(target: T.BufferGeometry, base: T.BufferGeometry, id: number) {
-    const from = base.getAttribute('color'),
-      to = target.getAttribute('color');
-    const dye = new T.Color(looks[id].color);
-    for (let j = 0; j < from.count; j++) {
-      const r = from.getX(j),
-        b = from.getZ(j),
-        y = from.getY(j);
-      if (id && r > 0.4 && b < 0.16 && y > 0.42) to.setXYZ(j, dye.r * r, dye.g * r, dye.b * r);
-      else to.setXYZ(j, r, y, b);
-    }
-    to.needsUpdate = true;
-  }
+  const walkers = menu ? null : wardens(root, game, models.Carapace);
   const tool = new T.Group();
   foreground.add(tool);
   const items = [mesh(models.Pick, metal, tool), new T.Group(), new T.Group(), new T.Group()];
@@ -128,6 +147,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   }
   const rotor = new T.Group();
   items[1].add(rotor);
+  mesh(models.DrillRig, metal, rotor);
   mesh(new T.CylinderGeometry(0.12, 0.1, 0.26, 12), copper, rotor, 0, 0.28);
   mesh(new T.ConeGeometry(0.105, 0.31, 9), steel, rotor, 0, 0.57);
   for (let j = 0; j < 6; j++)
@@ -149,6 +169,19 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     new T.TorusGeometry(1, 0.036, 7, 56),
     new T.MeshBasicMaterial({ transparent: true, color: '#87fbff', depthWrite: false }),
     foreground,
+  );
+  const bands = [0, 1].flatMap((idx) =>
+    [0, 1, 2].map((j) => {
+      const band = mesh(
+        new T.TorusGeometry(idx ? 0.14 : 0.063, 0.009, 5, 16),
+        mint,
+        items[idx],
+        0,
+        idx ? 0.22 + 0.044 * j : 0.108 + j * 0.038,
+      );
+      band.rotation.x = Math.PI / 2;
+      return { band, j };
+    }),
   );
   const water = menu ? null : streams(root, game, glow);
   const debris = ['#bf9c83', ...level.colors].map(
@@ -239,13 +272,28 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     const y = g.y,
       move = Math.min(1, Math.hypot(g.vx, g.vz) / 7);
     const hit = g.hit / g.swingPeriod;
-    if (s.skin !== equipped) {
-      equipped = s.skin;
-      if (menu) dye(slime.geometry, models.Slime, equipped);
-      else dye(paw, models.Paw, equipped);
+    hats.forEach((hat, j) => (hat.visible = j + 1 === s.outfit));
+    for (const { band, j } of bands) band.visible = j < Math.ceil(s.mods[0] / 2);
+    trails.forEach((p, j) => {
+      p.visible = !menu && !!(s.outfit || s.mods[2]) && !reduced && (slide > 0.1 || g.scan > 0);
+      if (!p.visible) return;
+      const phase = (t * 1.4 + j / 8) % 1;
+      p.position.set(
+        (j % 2 ? 1 : -1) * (0.35 + 0.26 * phase),
+        -0.21 - 0.17 * phase + 0.034 * Math.sin(j * 7),
+        -0.83 + 0.2 * phase,
+      );
+      p.scale.set(0.008, 0.008, 0.022);
+      p.material.color.set(['#ffffff', '#ffaa27', '#fff07e', '#ff72d7'][s.outfit]);
+      p.material.opacity = 1 - phase;
+    });
+    if (s.skin + 10 * s.pattern !== equipped) {
+      equipped = s.skin + 10 * s.pattern;
+      if (menu) dye(slime.geometry, models.Slime, s.skin, s.pattern);
+      else dye(paw, models.Paw, s.skin, s.pattern);
     }
     walkers?.();
-    survey(t);
+    survey(t, low, reduced);
     water?.(reduced ? t * 0.4 : t, low);
     const aspect = camera.aspect,
       narrow = aspect < 0.86;
@@ -304,16 +352,27 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       const push = g.tool === 0 ? swing : g.tool === 1 ? swing * 0.2 : cast * 0.38;
       const dip = (reduced ? 0 : swap * 0.18) + tuck * 0.15;
       const x = (narrow ? 0.207 : 0.49) + 0.022 * sway * Math.sin(walk * 0.5);
-      const dy = (narrow ? -0.345 : -0.277) + 0.02 * sway * Math.cos(walk) - dip;
+      const dy = (narrow ? -0.384 : -0.3) + 0.02 * sway * Math.cos(walk) - dip;
       hands[0].position.set(-x, dy - 0.052 - 0.04 * sway * Math.cos(walk), -0.59);
       hands[1].position.set(x - 0.31 * push, dy + 0.15 * push, -0.61 - 0.14 * push);
       for (const hand of hands)
         hand.scale
-          .set(1 + 0.22 * slide, 1 - 0.22 * slide + 0.04 * bounceY, 1.1 + 0.2 * slide)
+          .set(
+            1 + 0.22 * slide,
+            1 - 0.22 * slide + 0.04 * bounceY,
+            1.1 + 0.2 * slide + 0.32 * push + (reduced ? 0 : Math.abs(g.vy) * 0.012),
+          )
           .multiplyScalar(narrow ? 0.72 : 1);
       tool.position.copy(hands[1].position);
       tool.rotation.set(-0.4 - push * 1.05 - 0.24 * slide, -0.39, 0.18 + push * 0.27);
-      tool.scale.setScalar(narrow ? 0.61 : 0.89);
+      tool.scale.setScalar(narrow ? 0.55 : 0.84);
+      if (g.tool === 1 && g.chipped >= 0 && hit > 0) {
+        const contact = Math.min(1, hit * 5);
+        tool.rotation.x -= 0.52 * contact;
+        hands[1].position.x *= 1 - 0.44 * contact;
+        hands[1].position.y += 0.035 * contact;
+        tool.position.copy(hands[1].position);
+      }
       rotor.rotation.y = t * (g.hit > 0 ? 36 : 1);
       items[2].rotation.y = t * 0.95;
       items.forEach((item, j) => (item.visible = j === selected));
@@ -338,11 +397,15 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       .copy(camera.position)
       .addScaledVector(camera.getWorldDirection(look), menu ? 0 : -1.15);
     spot.target.position.copy(camera.position).addScaledVector(camera.getWorldDirection(look), 7);
-    spot.intensity = menu ? 39 : shop ? 76 : 107;
+    const drilling = g.rooms.some((r) => Math.abs(g.z - r.z) < 5 && (g.x - r.origin) * r.dir > 7);
+    spot.intensity = menu ? 39 : shop ? 64 : drilling ? 14 : 64;
+    bounce.intensity = drilling ? 12 : shop ? 38 : 24;
+    fill.intensity = menu ? 1.52 : 1.1;
+    key.intensity = menu ? 2.32 : 1.85;
     motes.position.set(actor.position.x, y + Math.sin(t * 0.51), actor.position.z);
     motes.rotation.y = t * 0.022;
     for (const { group, beacon, marker, shards, mat, n } of nodes) {
-      group.visible = n.hp > 0 && dist(n, g) < 48;
+      group.visible = n.hp > 0 && dist(n, g) < (low ? 24 : 37);
       if (!group.visible) continue;
       const hue = level.colors[n.kind];
       mat.color.set(hue);
@@ -354,9 +417,12 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       beacon.material.opacity = 0.37 + 0.14 * Math.sin(t * 3 + n.z);
 
       marker.rotation.y = t;
+      marker.visible = !near;
+      marker.scale.setScalar(g.scan > 0 ? 0.36 : 0.14);
+      if (g.scan > 0) beacon.material.opacity = 0.95;
       const damage = n.full - n.hp;
       for (let j = 0; j < shards.length; j++) {
-        shards[j].visible = j >= damage;
+        shards[j].visible = j >= damage && (j < 3 || dist(g, n) < (low ? 14 : 22));
         shards[j].position.y = 0.47 - damage * 0.056;
       }
       mat.emissiveIntensity = g.nodes[g.mined] === n ? 0.32 + hit ** 5 : 0.32;
@@ -421,6 +487,10 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         monster.lookAt(camera.position);
         monster.scale.setScalar(warning ? size * Math.min(1, g.hunter * 2) : size);
         if (wall) monster.rotateZ(Math.sin(t * 2.6) * 1.44);
+      }
+      if (!gentle && !g.ice) {
+        monster.scale.y *= 1 + 0.046 * Math.sin(t * 6);
+        monster.rotateZ(0.083 * Math.sin(t * 4.5));
       }
       skin.emissive.set(g.ice > 0 ? '#1689ae' : '#000000');
       claws.forEach((c, j) => (c.rotation.z = g.ice > 0 ? 0.3 : Math.sin(time * 10 + j * 2) * 0.75));

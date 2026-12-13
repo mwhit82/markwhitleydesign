@@ -1,6 +1,26 @@
 # Slime build playtest · 13 December 2026
 
-## Five mines and walking Wardens
+## Beyond the core · local production preview
+
+I replayed three routes with fresh Chrome profiles after tuning the scanner, rock clearance and HUD. The scripts used keyboard, mouse, emulated touch and simulated standard gamepad inputs. The routes were automated. Times measure the scripted routes only.
+
+1. **Progression.** Six entrance sales in the Old Works earned 38 XP and 130 credits. The player was still level 1. Collecting the Foundry core and a Spiral Fossil in one trip added 167 XP and 316 credits. Exploring Firefly Grove opened Sunken Ruins. I checked that the cosmetic choices and upgrades survived reload, then visited Crystal Depths.
+2. **Controls.** I reached the Foundry core, opened the bypass and sold for 124 credits. The controller run covered scanning, tool changes, selling, movement, settings and disconnect. The starter scanner originally reached only nine metres. It now covers the distance from a core to its relic at 17 metres.
+3. **Escape.** I excavated Fault, Crater and Ash pit, used two bypasses and escaped The Maw in 1 minute 27 seconds overall. The receipt showed 10 ore, 3 cores, 395 XP and 1,688 credits including the 90-credit Ruby order and a 338-credit rush bonus. The previous build paid 1,260 for the same 1,350-credit quote.
+
+On the M4 Pro, all 18 chase samples reported 60 FPS at 1920 × 1080. The game’s 60-frame windows reported 95th-percentile times of 18.0–18.6 ms, up slightly from 17.1–18.3 ms on the earlier live run. Peak sampled calls fell from 147 to 122 and triangles from 338,544 to 182,268. The overlay omits the first 15 frames of a level during warmup. Load transitions can still hitch. These are browser samples with automated inputs and screenshots, not an M1 or physical mobile benchmark.
+
+The strongest decision is whether to bank a core or follow the next signal into the rock. Main shafts still have familiar routes and the workshop takes several scrolls on a phone. Try finding a relic without coaching before adding more prompts.
+
+To rerun against a production preview with Playwright and Chrome installed, use the preview port in these commands.
+
+```sh
+SITE_URL=http://127.0.0.1:3157 node scripts/playtest-mine-wardens.mjs
+PORT=3157 node scripts/test-mine-inputs.mjs
+PORT=3157 node scripts/playtest-mine.mjs --hollow
+```
+
+## Earlier build · Five mines and walking Wardens
 
 I started with an empty profile in Chrome, sold ore, reached levels 2 and 4, visited both new mines, equipped three skins and bought an upgrade. The level, equipped colour and purchase survived a reload. The exchange now has a continuous brick back wall and a closed surround at the entrance.
 

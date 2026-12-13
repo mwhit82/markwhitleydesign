@@ -2,7 +2,7 @@ import * as T from 'three';
 import { dist, floor, type Run } from '@/lib/mine/simulation';
 
 // All wardens share the same three batches, including the animated limbs.
-export function wardens(root: T.Group, g: Run) {
+export function wardens(root: T.Group, g: Run, armour: T.BufferGeometry) {
   const rock = new T.MeshStandardMaterial({ roughness: 0.57, metalness: 0.24, flatShading: true });
   const stone = new T.InstancedMesh(new T.DodecahedronGeometry(1), rock, 32 * g.walkers.length);
   const band = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 12), rock, 20 * g.walkers.length);
@@ -11,7 +11,12 @@ export function wardens(root: T.Group, g: Run) {
     new T.MeshBasicMaterial(),
     12 * g.walkers.length,
   );
-  const batches = [stone, band, glow];
+  const shell = new T.InstancedMesh(
+    armour,
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.21 }),
+    g.walkers.length,
+  );
+  const batches = [stone, band, glow, shell];
   for (const batch of batches) {
     batch.frustumCulled = false;
     root.add(batch);
@@ -50,20 +55,29 @@ export function wardens(root: T.Group, g: Run) {
           ? w.notice > 0 && Math.sin(w.notice * 6) > 0
             ? '#fff9aa'
             : '#ff2816'
-          : '#ffb43c',
+          : w.investigate > 0 || w.search > 0
+            ? '#61dbff'
+            : '#ffb43c',
         stride = Math.sin(w.stride),
         bob = 0.064 * Math.abs(stride);
       body.position.set(w.x, floor(g.i, w.z), -w.z);
-      body.rotation.set(w.hunting ? 0.105 : 0, Math.PI - w.yaw, 0.03 * stride, 'YXZ');
+      body.rotation.set(
+        w.hunting ? 0.18 : 0.045 * Math.sin(g.time * 2),
+        Math.PI - w.yaw,
+        0.03 * stride,
+        'YXZ',
+      );
       body.updateMatrix();
+      add(shell, '#ffffff', 0, bob, 0, 1, 1, 1);
+      const blink = Math.sin(g.time * 2 + w.home) > 0.99 && !w.hunting ? 0.04 : 0.255;
       add(stone, coal, 0, 1.31 + bob, 0, 0.63, 0.64, 0.45);
       add(stone, slate, 0, 1.72 + bob, 0, 0.85, 0.61, 0.53);
       add(band, gold, 0, 1.1 + bob, 0, 0.57, 0.16, 0.45);
       add(stone, coal, 0, 2.15 + bob, 0.14, 0.64, 0.56, 0.51);
       add(band, gold, 0, 2.2 + bob, 0.52, 0.347, 0.2, 0.347, Math.PI / 2);
       add(band, coal, 0, 2.2 + bob, 0.635, 0.308, 0.08, 0.308, Math.PI / 2);
-      add(glow, pulse, 0, 2.2 + bob, 0.67, 0.255, 0.255, 0.092);
-      add(stone, coal, 0, 2.2 + bob, 0.754, 0.054, 0.175, 0.033);
+      add(glow, pulse, 0, 2.2 + bob, 0.67, 0.255, blink, 0.092);
+      add(stone, coal, 0, 2.2 + bob, 0.754, 0.054, blink * 0.68, 0.033);
       add(glow, '#ffffe7', -0.108, 2.28 + bob, 0.755, 0.047, 0.047, 0.021);
       for (const k of [-1, 1]) {
         const swing = k * stride,

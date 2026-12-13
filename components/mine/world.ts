@@ -29,7 +29,9 @@ export function glowTexture() {
   ctx.fillRect(0, 0, 128, 128);
   return new T.CanvasTexture(canvas);
 }
-function stone() {
+let cachedStone: HTMLCanvasElement | undefined;
+function stoneCanvas() {
+  if (cachedStone) return cachedStone;
   const rand = random(36),
     n = 512,
     canvas = document.createElement('canvas');
@@ -53,11 +55,15 @@ function stone() {
       }
   }
   for (let j = 0; j < n * n; j++) {
-    const v = clamp(158 + heights[j] * 210, 50, 255);
+    const v = clamp(153 + heights[j] * 184 - 26 * Math.exp(-Math.abs(heights[j] - 0.02) * 60), 50, 255);
     pixels.data.set([v, v, v, 255], 4 * j);
   }
   c.putImageData(pixels, 0, 0);
-  const map = new T.CanvasTexture(canvas);
+  cachedStone = canvas;
+  return canvas;
+}
+function stone() {
+  const map = new T.CanvasTexture(stoneCanvas());
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.anisotropy = 4;
   return map;
@@ -88,7 +94,8 @@ export function cave(g: Run, models: Models, menu: boolean) {
   const stoneMat = new T.MeshStandardMaterial({
     map,
     bumpMap: map,
-    bumpScale: 0.27,
+    bumpScale: 0.48,
+    roughnessMap: map,
     roughness: 0.65,
     vertexColors: true,
     flatShading: true,
@@ -162,7 +169,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     rx = 0,
     ry = 0,
   ) {
-    const key = [section.uuid, geo.uuid, mat.uuid, Math.floor(z / 36)].join('/');
+    const key = [section.uuid, geo.uuid, mat.uuid, Math.floor(z / 24)].join('/');
     if (!batches.has(key)) batches.set(key, { geo, mat, parent: section, transforms: [], colors: [] });
     const batch = batches.get(key)!;
     helper.position.set(x, y, -z);
@@ -172,6 +179,8 @@ export function cave(g: Run, models: Models, menu: boolean) {
     batch.transforms.push(helper.matrix.clone());
     batch.colors.push(new T.Color(col));
   }
+  const sections: { mesh: T.InstancedMesh; z: number; detail: boolean }[] = [];
+  const ornaments: T.Object3D[] = [];
   const lampMats = new Map<string, T.SpriteMaterial>();
   function halo(x: number, y: number, z: number, color: string, size: number) {
     if (!lampMats.has(color))
@@ -190,6 +199,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     s.position.set(x, y, -z);
     s.scale.setScalar(size);
     section.add(s);
+    ornaments.push(s);
   }
   function sign(
     text: string,
@@ -219,6 +229,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     if (!menu) s.material.onBeforeCompile = cutaway;
     if (back) s.rotation.y = Math.PI;
     section.add(s);
+    ornaments.push(s);
   }
   const palette = ['#776458', '#495878', '#743943', '#284940', '#434661'],
     accent = ['#ffb857', '#5bfcff', '#ff5725', '#92fd63', '#ffc364'][i];
@@ -232,7 +243,10 @@ export function cave(g: Run, models: Models, menu: boolean) {
       k = Math.abs(x - c);
     const shade = new T.Color(palette[i]).multiplyScalar(0.65 + rand() * 0.4);
     const warm = Math.exp(-(((z % 12) - 6) ** 2) / 8 - (k - 4) ** 2 / 16);
-    shade.add(new T.Color(accent).multiplyScalar(warm * 0.62));
+    // Bake lamp pools, edge occlusion and the two rails into vertex colours.
+    const occlusion = Math.min(1, Math.max(0.45, 1.52 - k * 0.105));
+    shade.multiplyScalar(occlusion * (i === 0 && Math.abs(k - 1.2) < 0.45 ? 0.7 : 1));
+    shade.add(new T.Color(accent).multiplyScalar(warm * (i === 0 ? 0.55 : 0.31)));
     v.push(x, y, -z);
     uv.push(x / 4, z / 4);
     colors.push(...shade.toArray());
@@ -278,6 +292,9 @@ export function cave(g: Run, models: Models, menu: boolean) {
   );
   groundMesh.receiveShadow = true;
   root.add(groundMesh);
+  const chipsGeo = new T.DodecahedronGeometry(1, 0);
+  const smallStone = new T.MeshStandardMaterial({ roughness: 0.69, flatShading: true });
+  const pigment = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.53 });
   const rubble = (
     x: number,
     y: number,
@@ -288,8 +305,8 @@ export function cave(g: Run, models: Models, menu: boolean) {
     color: T.ColorRepresentation,
   ) =>
     put(
-      rock[Math.floor(rand() * 4)],
-      stoneMat,
+      w < 0.79 ? chipsGeo : rock[Math.floor(rand() * 4)],
+      w < 0.79 ? smallStone : stoneMat,
       color,
       x,
       y,
@@ -321,6 +338,127 @@ export function cave(g: Run, models: Models, menu: boolean) {
     }
     halo(x, y + size * 0.46, z - 0.35, col, size * 3);
   };
+  // In the Hollow the unsupported span crumbles on approach. Keep the marked side ledge.
+  const spans = (!menu && i === 2 ? g.gaps : []).map((gap) => {
+    const planks = new T.InstancedMesh(block, steel, 8);
+    root.add(planks);
+    for (let j = 0; j < 8; j++) planks.setColorAt(j, new T.Color(j % 2 ? '#9f6434' : '#744d38'));
+    return { gap, planks };
+  });
+  const lanterns: T.Group[] = [];
+  const crystal = new T.MeshStandardMaterial({
+    roughness: 0.14,
+    metalness: 0.27,
+    transparent: true,
+    opacity: 0.79,
+    flatShading: true,
+    emissive: '#035265',
+  });
+  if (!menu) {
+    for (let z = 9; z < end; z += 28) {
+      const x = centre(i, z),
+        y = floor(i, z);
+      if (i === 0) {
+        put(models.Cart, pigment, 'white', x + 3.94, y, z, 0.96, 0.96, 0.96, 0, 0, 0.48);
+        const fixture = new T.Group();
+        fixture.position.set(x + 1.3, y + 5.81, -(z - 3));
+        root.add(fixture);
+        for (const [height, h, w, material] of [
+          [-0.86, 1.72, 0.033, steel],
+          [-1.84, 0.21, 0.38, steel],
+          [-2.12, 0.47, 0.176, new T.MeshBasicMaterial({ color: '#fff3b8' })],
+        ] as const) {
+          const m = new T.Mesh(tube, material);
+          m.scale.set(w, h, w);
+          m.position.y = height;
+          fixture.add(m);
+        }
+        lanterns.push(fixture);
+        halo(x + 1.3, y + 3.68, z - 3, '#ffc45c', 4);
+      }
+      if (i === 1)
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 5; j++) {
+            const h = 4 + (j % 3) * 2;
+            put(
+              models.Gem,
+              crystal,
+              j % 2 ? '#81fff5' : '#53abff',
+              x + side * (6 + j * 0.31),
+              y + h * 0.6,
+              z + j,
+              1,
+              h,
+              1,
+              side * (0.14 + j * 0.084),
+            );
+            put(
+              models.Gem,
+              lit,
+              '#62fff7',
+              x + side * (6 + j * 0.31),
+              y + h * 0.6,
+              z + j,
+              0.21,
+              h * 0.83,
+              0.2,
+              side * (0.14 + j * 0.084),
+            );
+          }
+          halo(x + side * 5, y + 3, z, '#4adfff', 9);
+        }
+      if (i === 4) {
+        for (const side of [-1, 1]) {
+          put(models.Sentinel, pigment, 'white', x + side * 4.23, y, z, 1, 1, 1, 0, 0, -side * 0.55);
+          for (let k = 0; k < 5; k++)
+            put(
+              block,
+              steel,
+              '#585669',
+              x + side * (5.5 - k * 0.24),
+              y + 1.16 - k * 0.25,
+              z - 2 - k * 0.6,
+              4,
+              0.51,
+              0.77,
+            );
+        }
+        put(block, steel, '#796889', x, y + 6, z, 12, 0.89, 2);
+        for (let k = -4; k <= 4; k++)
+          put(models.Gem, lit, '#96ffeb', x + k, y + 6, z - 1.06, 0.13, 0.24, 0.13);
+      }
+      if (i === 2)
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < 6; j++)
+            put(
+              rock[1],
+              stoneMat,
+              '#583338',
+              x + side * (7 - j * 0.48),
+              y + j + 1.2,
+              z + 1,
+              1.1,
+              2,
+              1.32,
+              -side * 0.43,
+            );
+          for (let j = 0; j < 5; j++)
+            put(
+              models.Gem,
+              lit,
+              '#ff9331',
+              x + side * (5.5 - j * 0.36),
+              y + j + 1,
+              z,
+              0.14,
+              1,
+              0.16,
+              side * 0.4,
+            );
+          halo(x + side * 4, y + 1, z, '#ff5620', 8);
+        }
+    }
+  }
   const cap = i === 3 ? new T.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56) : null;
   for (let z = menu ? -10 : 0; z < end; z += 2) {
     const c = centre(i, z),
@@ -357,7 +495,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
         // Big luminous gills, speckled caps and trailing vines.
         for (let k = 0; k < 4; k++) {
           const x = edge - dir * (0.9 + rand() * 1.25),
-            h = k === 0 ? 2.5 + rand() * 2.6 : 0.38 + rand(),
+            h = k === 0 ? 3.3 + rand() * 3.7 : 0.38 + rand(),
             pz = z + k * 0.96;
           const col = (z % 12 === 0) === (dir === 1) ? '#d772ff' : '#68ffce';
           const py = floor(i, pz);
@@ -365,7 +503,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
           put(tube, lit, col, x, py + h, pz, h * 0.495, 0.13, h * 0.495);
           put(cap, gemMat, col, x, py + h, pz, h * 0.53, h * 0.34, h * 0.53);
           if (!k) {
-            for (let dot = 0; dot < 11; dot++) {
+            for (let dot = 0; dot < 7; dot++) {
               const theta = dot * 2.4,
                 r = 0.14 + (0.29 * (dot % 4)) / 3;
               put(
@@ -416,7 +554,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
           halo(c, y + 9.3, z, '#ffb038', 6);
         }
       }
-      if (i < 3 && z % 12 === 6) {
+      if (i === 0 && z % 12 === 6) {
         const px = c + dir * 4.95;
         put(block, steel, '#604433', px, y + 2.95, z, 0.47, 6.2, 0.48, dir * 0.062);
         put(block, steel, '#97512b', px - dir * 0.97, y + 4.95, z, 0.32, 3.1, 0.35, dir * 0.89);
@@ -427,7 +565,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
         halo(px - dir * 0.57, y + 3, z - 0.33, accent, 4.5);
         if (dir === -1) put(block, steel, '#935935', c, y + 5.98, z, 11, 0.48, 0.52);
       }
-      if (i === 0 || (i < 3 && z % 18 < 8)) {
+      if (i === 0 || (i === 2 && z % 18 > 9)) {
         const theta = Math.atan((centre(i, z + 1) - centre(i, z - 1)) * 0.5);
         if (!g.gaps.some((p) => Math.abs(p.z - z) < p.size * 0.5 + 0.92)) {
           put(
@@ -478,7 +616,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     sign(r.dir === 1 ? title + '  →' : '←  ' + title, at(4.7), 3.32 + y, r.z + 1.5, 4.3, gold);
     for (const dir of [-1, 1]) {
       const z = r.z + dir * 4.32;
-      for (let d = 8; d < Math.abs(r.x - r.origin) + 5; d += 2.45) {
+      for (let d = 8; d < Math.abs(r.x - r.origin) + 20; d += 2.45) {
         if (!r.exit || dir === -1 || Math.abs(at(d) - r.x) > 5)
           rubble(at(d), y + 2, z + dir * 2.24, 2.4, 5.7, 2.4, palette[i]);
         rubble(at(d), y + 5.5, z, 2.7, 1.9, 4.4, palette[i]);
@@ -491,6 +629,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
         if (dir === 1) put(block, steel, '#694435', at(d), y + 4.12, r.z, 0.61, 0.61, 9);
       }
       if (!r.exit || dir === -1) cluster(r.x + r.dir * 1.8, y, z - dir * 0.88, 2.9, tone);
+      cluster(r.x + r.dir * 16.6, y, z - dir * 1.4, 2.6, l.colors[2]);
       for (let d = 3; d < 10; d += 1.4)
         put(
           block,
@@ -507,6 +646,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
           r.dir * dir * 0.77,
         );
     }
+    halo(r.x + r.dir * 16.8, y + 1.6, r.z, '#f6b733', 6);
     const gate = new T.Group();
     if (r.exit) {
       const teal = '#5fffe1';
@@ -571,9 +711,10 @@ export function cave(g: Run, models: Models, menu: boolean) {
     root.add(m);
     return m;
   };
-  const stoneBlocks = blocks(rock[1], stoneMat, chips.length * 10);
-  const lines = blocks(block, lit, chips.length * 16);
+  const stoneBlocks = blocks(rock[1], stoneMat, chips.length * 7);
+  const lines = blocks(block, lit, chips.length * 26);
   const crust = blocks(block, steel, chips.length);
+  const vein = blocks(models.Gem, gemMat, chips.length * 10);
   function stamp(
     m: T.InstancedMesh,
     col: T.ColorRepresentation,
@@ -595,58 +736,127 @@ export function cave(g: Run, models: Models, menu: boolean) {
   let lastSection = '',
     lastTarget = -1,
     lastHits = -1;
-  function survey(t: number) {
+  function survey(t: number, low: boolean, reduced: boolean) {
+    for (const { gap, planks } of spans) {
+      const age = gap.brokenAt < 0 ? 0 : t - gap.brokenAt;
+      planks.visible = age < 0.88 && Math.abs(g.z - gap.z) < 40 && (!reduced || gap.brokenAt < 0);
+      if (!planks.visible) continue;
+      for (let j = 0; j < 8; j++) {
+        const z = gap.z + gap.size * ((j + 0.5) / 8 - 0.5);
+        const fall = Math.max(0, age - j * 0.033);
+        helper.position.set(centre(i, z), floor(i, z) - 0.075 - 14 * fall * fall, -z);
+        helper.scale.set(7.2, 0.17, 0.49);
+        helper.rotation.set(fall * 2, 0, (j % 2 ? 1 : -1) * fall * 0.9);
+        helper.updateMatrix();
+        planks.setMatrixAt(j, helper.matrix);
+      }
+      planks.instanceMatrix.needsUpdate = true;
+    }
+    const range = low ? 38 : 54;
+    for (const { mesh, z, detail } of sections)
+      mesh.visible = Math.abs(g.z - z) < (detail ? range * 0.57 : range) + 12;
+    for (const o of ornaments) o.visible = Math.abs(g.z + o.position.z) < range;
+    for (const lamp of lanterns) {
+      lamp.visible = Math.abs(g.z + lamp.position.z) < 30;
+      lamp.rotation.z = reduced ? 0 : 0.15 * Math.sin(t * 1.3 + lamp.position.z);
+    }
+    motes.geometry.setDrawRange(0, low ? 370 : 1200);
     if (menu) return;
     for (const { r, core, y, gate } of chambers) {
       if (r.exit) {
         gate.visible = !r.found;
       }
-      core.visible = !r.found;
+      core.visible = !r.found && dist(r, g) < 25;
       core.rotation.set(0.38, t, 0.44);
       core.position.set(r.x, y + 1.68 + 0.19 * Math.sin(t * 3), -r.z);
     }
     const target = targetTile(g);
-    const section = g.cycle + '/' + Math.round(g.z / 8) + '/' + Math.round(g.x / 8);
+    const section = g.cycle + '/' + Math.round(g.z / 8) + '/' + Math.round(g.x / 5) + '/' + low;
     const hits = chips.reduce((sum, n) => sum + n.hp, 0);
     if (section === lastSection && target === lastTarget && hits === lastHits) return;
     lastSection = section;
     lastTarget = target;
     lastHits = hits;
-    stoneBlocks.count = lines.count = crust.count = 0;
+    stoneBlocks.count = vein.count = lines.count = crust.count = 0;
     for (const [j, n] of chips.entries()) {
-      if (!n.hp || dist(n, g) > 42) continue;
+      if (!n.hp || dist(n, g) > (low ? 20 : 29)) continue;
+      const chamber = g.rooms[n.index];
+      if (n.deep && !chamber.found && dist(chamber, g) > 9) continue;
       const y = floor(i, n.z),
         rr = random(j * 89 + 17),
         damage = n.full - n.hp;
       const tint = new T.Color(palette[i]).multiplyScalar(0.65 + rr() * 0.46);
-      stamp(crust, '#241f24', n.x, y + 1.95, n.z, 2.76, 5.15, 2.76);
-      for (let v = 0; v < 10 - damage; v++) {
+      stamp(crust, tint.clone().multiplyScalar(0.91), n.x, y + 1.95, n.z, 2.76, 5.15, 2.76);
+      for (let v = 0; v < 6 - Math.min(3, damage); v++) {
         stamp(
           stoneBlocks,
           tint.clone().multiplyScalar(0.72 + rr() * 0.52),
           n.x,
-          y + Math.floor(v / 2) * 0.94,
+          y + Math.floor(v / 2) * 1.42,
           n.z + (v % 2 ? 1 : -1) * 0.66,
-          1.6 + rr() * 0.17,
-          0.83 + rr() * 0.38,
+          1.24 + rr() * 0.15,
+          1.03 + rr() * 0.38,
           0.96,
           rr() * 0.48,
         );
       }
-      const seam = n.kind < 0 ? '#977462' : l.colors[n.kind];
+      const seam = n.relic ? '#ffe897' : n.kind < 0 ? '#977462' : l.colors[n.kind];
       const dir = Math.sign(g.x - n.x) || 1;
-      for (let k = 0; k < 8 - damage * 2; k++) {
-        const u = k * 0.31 - 1.1;
+      const face = n.x + dir * 1.47;
+      // Veins branch rather than disappearing as their casing splits.
+      for (let k = 0; k < 10; k++) {
+        const u = k * 0.256 - 1.16;
+        const v = 1.43 + Math.sin(u * (2 + n.kind) + j) * 0.14 + u * 0.22;
+        stamp(
+          vein,
+          new T.Color(seam).multiplyScalar(1.4 + rr()),
+          face,
+          y + v,
+          n.z + u,
+          0.13,
+          0.19 + rr() * 0.09,
+          0.078 + damage * 0.017,
+          1.3 - 0.38 * Math.cos(u * 3 + j),
+        );
         stamp(
           lines,
           seam,
-          n.x + dir * 1.54,
-          y + 1.55 + Math.sin(u * 3 + j) * 0.3 + u * 0.37,
+          face,
+          y + v,
           n.z + u,
-          0.29,
-          0.066 + rr() * 0.14,
-          0.34,
-          0.51 * Math.cos(u * 3 + j) + 0.27,
+          0.14,
+          0.041 + rr() * 0.039,
+          0.3,
+          0.38 * Math.cos(u * 3 + j),
+        );
+        if (k % 3 === 1 && n.kind > 0)
+          stamp(lines, seam, face, y + v + 0.16, n.z + u, 0.16, 0.38, 0.07, n.kind === 2 ? 0.67 : -0.54);
+      }
+      if (n.relic)
+        for (let k = 0; k < 8; k++)
+          stamp(
+            lines,
+            '#fffadb',
+            face,
+            y + 2.07 + 0.32 * Math.sin(k * 0.785),
+            n.z + 0.32 * Math.cos(k * 0.785),
+            0.15,
+            0.115,
+            0.21,
+            k * 0.785,
+          );
+      for (let k = 0; k < damage * 2; k++) {
+        const a = k * 2.4 + j;
+        stamp(
+          lines,
+          '#100d15',
+          face + dir * 0.08,
+          y + 1.48 + 0.38 * Math.cos(a),
+          n.z + 0.38 * Math.sin(a),
+          0.15,
+          0.78,
+          0.046,
+          a,
         );
       }
       if (j === target)
@@ -668,7 +878,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
             );
           }
     }
-    for (const m of [crust, stoneBlocks, lines]) {
+    for (const m of [crust, stoneBlocks, lines, vein]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -741,9 +951,9 @@ export function cave(g: Run, models: Models, menu: boolean) {
       y = floor(i, z);
     for (let j = -3; j <= 3; j++) rubble(x + j * 3, y + 4, z + 6, 4, 8, 3, palette[i]);
     occluder(z);
-    put(block, steel, '#c97827', x, y + 1, z, 1.15, 2, 0.94);
-    put(tube, lit, '#ff3b18', x, y + 2.22, z, 0.35, 0.5, 0.35);
-    halo(x, y + 2.32, z, '#ff421c', 4);
+    put(block, steel, '#c97827', x, y + 0.62, z + 1.7, 1.15, 1.24, 0.94);
+    put(tube, lit, '#ff3b18', x, y + 1.47, z + 1.7, 0.35, 0.5, 0.35);
+    halo(x, y + 1.5, z + 1.7, '#ff421c', 4);
     sign('ALARM', x, y + 3.49, z, 3.9);
     section = root;
     const h = vault(i);
@@ -903,6 +1113,12 @@ export function cave(g: Run, models: Models, menu: boolean) {
     transforms.forEach((t, j) => {
       m.setMatrixAt(j, t);
       m.setColorAt(j, colors[j]);
+    });
+    const z = Math.floor(-transforms[0].elements[14] / 24) * 24 + 12;
+    sections.push({
+      mesh: m,
+      z,
+      detail: geo === chipsGeo || geo === cap || geo === models.Cart || geo === models.Sentinel,
     });
     parent.add(m);
   }

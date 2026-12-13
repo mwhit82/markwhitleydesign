@@ -131,4 +131,69 @@ for i in range(4):
 part('Gem')
 form((0,0,0),(1,1,1),'ffffff',n=6,r=4,shape=[(-1,0),(-.76,.94),(.46,1),(.54,1),(1,0)],jitter=.079)
 finish(False)
+# Low-cost bevels with baked edge highlights and a shaded underside.
+def plate(pos,size,col,axis=(0,1,0),n=10):
+    form(pos,size,col,axis,n,5,[(-1,0),(-1,.87),(-.77,1),(.77,1),(1,.87),(1,0)])
+part('Cart')
+for i in range(5):
+    plate((0,.41+i*.225,0),(.87+i*.047,.124,1.23+i*.071),'995337' if i%2 else '713a2a',n=8)
+for side in (-1,1):
+    for corner in (-1,1):
+        z=corner*.87
+        plate((side*.79,.29,z),(.343,.13,.343),'363043',(1,0,0))
+        plate((side*.929,.29,z),(.174,.052,.174),'db8740',(1,0,0))
+        limb((side*.74,.33,z),(side*1.02,1.43,z),.083,'485464')
+        for y in (.6,1.2):
+            form((side*(.78+.22*y),y,z),(.058,.058,.058),'ffc56d',n=6,r=4)
+    for i in range(6):
+        x=side*rng.uniform(.03,.55)
+        form((x,1.52,rng.uniform(-1.,1.)),(.32,.3,.35),'3c3950',n=6,r=4,jitter=.21)
+        spike((x,1.6,i*.31-.82),(x*1.44,1.84+rng.random()*.37,i*.31-.96),.135,'ffa735')
+finish(False)
+part('Sentinel')
+for y,w,h in [(.22,1.28,.3),(.71,1,.25),(1.53,.76,.78),(2.44,.98,.38),(3.58,.9,.9)]:
+    plate((0,y,0),(w,h,w*.77),'676682',n=8)
+for side in (-1,1):
+    spike((side*.56,4.17,0),(side*.94,5.04,-.26),.31,'d89b41')
+    limb((side*.97,2.48,0),(side*.62,1.47,.85),.36,'504f6a')
+    plate((side*.336,3.68,.684),(.175,.092,.055),'75ffed')
+    limb((side*.68,3.93,.522),(side*.1,3.86,.678),.091,'f9be59')
+for y in (.52,1.04,2.83,4.31):
+    plate((0,y,0),(1,.067,.797),'d89b41')
+finish(False)
+part('Carapace')
+for side in (-1,1):
+    for j in range(3):
+        x=side*(.78+j*.072)
+        plate((x,1.94-j*.143,0),(.49,.15,.58),'626788' if j!=1 else 'ca7f3b',(side*.39,1,0),8)
+    for j in range(3):
+        spike((side*(.62+j*.185),2.,-.04),(side*(.7+j*.27),2.46-.09*j,-.31),.12,'ffaf53')
+    limb((side*.56,2.59,.375),(side*.08,2.466,.68),.083,'c77e3e')
+finish(False)
+part('Hardhat')
+plate((0,.543,0),(.524,.041,.49),'ff8620')
+form((0,.568,0),(.438,.294,.413),'ffad20',n=18)
+plate((0,.66,.411),(.113,.06,.113),'302639',(0,0,1))
+plate((0,.66,.478),(.084,.02,.084),'fff1b8',(0,0,1))
+finish()
+part('Crown')
+plate((0,.562,0),(.429,.093,.41),'ffb50b')
+for j in range(8):
+    x,z=.362*cos(j*pi/4),.362*sin(j*pi/4)
+    spike((x,.623,z),(x*1.21,.879,z*1.21),.129,'ffd049')
+    form((x*1.21,.879,z*1.21),(.052,.062,.052),'fffbe7')
+finish(False)
+part('Cap')
+form((0,.601,0),(.636,.254,.579),'e45097',n=20)
+for j in range(11):
+    a=j*2*pi/11
+    form((.485*cos(a),.754,.442*sin(a)),(.075,.045,.07),'fff3cb',n=8,r=5)
+finish()
+part('DrillRig')
+for y,w,c in [(.157,.109,'384263'),(.193,.124,'ffb72a'),(.267,.141,'325179'),(.358,.134,'ffe5a3')]:
+    plate((0,y,0),(w,.025,w),c,n=16)
+for j in range(12):
+    a=j*pi/6
+    limb((.123*cos(a),.211,.123*sin(a)),(.123*cos(a),.345,.123*sin(a)),.013,'7bf6ff' if j%2 else '243458',6)
+finish(False)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/mine/slime.glb'),export_format='GLB',export_vertex_color='ACTIVE',export_materials='EXPORT',export_yup=True)

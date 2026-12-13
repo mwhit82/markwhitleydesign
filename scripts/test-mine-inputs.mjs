@@ -35,9 +35,48 @@ try {
     await sleep(650);
     if (device === 'touch') {
       await snap('title-touch');
+      await tap('Workshop');
+      const section = p.getByRole('group', { name: 'Section' });
+      for (const [width, height] of [
+        [390, 844],
+        [844, 390],
+        [820, 1180],
+      ]) {
+        await p.setViewportSize({ width, height });
+        await sleep(250);
+        const bar = await section.boundingBox();
+        for (const name of ['Gear', 'Colours', 'Hats', 'Patterns']) {
+          await tap(name);
+          const active = section.getByRole('button', { name, pressed: true });
+          await active.waitFor({ timeout: 2000 });
+          assert(Math.abs((await section.boundingBox()).y - bar.y) < 1, name + ' moved the tabs');
+          const clipped = await p
+            .getByRole('dialog')
+            .locator('button')
+            .evaluateAll((buttons) =>
+              buttons
+                .filter((button) => {
+                  const r = button.getBoundingClientRect();
+                  return (
+                    r.top < 0 ||
+                    r.left < 0 ||
+                    r.bottom > innerHeight ||
+                    r.right > innerWidth ||
+                    r.width < 44 ||
+                    r.height < 44
+                  );
+                })
+                .map((button) => button.innerText),
+            );
+          assert.deepEqual(clipped, [], name + ' controls at ' + width);
+        }
+      }
+      await tap('Back');
+      await p.setViewportSize({ width: 390, height: 844 });
       await tap('Settings');
       await snap('settings');
-      await tap('Performance display');
+      await tap('Display');
+      await p.getByRole('switch', { name: 'Performance display' }).tap();
       await tap('Back');
       await tap('Play');
       await tap(/Old Works/);
@@ -104,6 +143,7 @@ try {
       await tap('Pause');
       await sleep(210);
       await snap('paused');
+      await tap('Mine map');
       await tap(/Foundry/);
       await sleep(180);
       assert.match((await read())[2], /Foundry/i);
@@ -133,6 +173,7 @@ try {
       await move(1, { x: tablet.x + 62, y: tablet.y });
       await down(2, await point('mine'));
       await waitFor(([pos]) => pos[0] > 12);
+      await tap('Scan');
       await snap('drill-touch');
       await waitFor(([, , text]) => text.includes('Cores 1/2'));
       await up(1);
@@ -150,12 +191,31 @@ try {
       await tap('Gear');
       await sleep(180);
       assert.match((await read())[2], /Swift swing/i);
+      await snap('workshop-touch');
       await tap('Back');
       await tap('Return');
       await sleep(230);
       assert.match((await read())[2], /Pack 0/);
       await p.close();
     } else {
+      const settings = p.getByRole('button', { name: 'Settings' });
+      await settings.focus();
+      await p.keyboard.press('Enter');
+      await p.getByRole('dialog', { name: 'Settings' }).waitFor();
+      await p.keyboard.press('Shift+Tab');
+      assert(
+        await p.getByRole('button', { name: 'Back' }).evaluate((e) => e === document.activeElement),
+      );
+      await p.keyboard.press('Shift+Tab');
+      assert(
+        await p
+          .getByRole('switch')
+          .last()
+          .evaluate((e) => e === document.activeElement),
+      );
+      await p.keyboard.press('Escape');
+      assert(await settings.evaluate((e) => e === document.activeElement));
+      await p.getByRole('button', { name: 'Play', exact: true }).focus();
       await p.evaluate(() => {
         window.pads = [
           {
@@ -175,7 +235,7 @@ try {
       };
       const axis = async (i, v) => p.evaluate(([i, v]) => (window.pads[0].axes[i] = v), [i, v]);
       await press(0);
-      assert.match(await p.locator('body').innerText(), /Choose depth/i);
+      assert.match(await p.locator('body').innerText(), /Choose a mine/i);
       await press(0);
       await sleep(720);
       await snap('pad');
@@ -185,6 +245,7 @@ try {
       await press(7, 1180);
       console.log('pad mine', await read());
       assert.match((await read())[2], /Pack 1/);
+      await press(8);
       await press(5);
       assert.match(await p.locator('[data-active="true"]').innerText(), /Drill/i);
       await press(3);
@@ -194,16 +255,17 @@ try {
       await press(3);
       assert.match((await read())[2], /Pack 0/);
       await press(9);
-      await press(13);
+      await press(12);
+      await press(0);
       await press(13);
       await press(0);
-      console.log('settings', await read());
       await press(13);
       await press(13);
       await press(13);
       await press(14);
       assert.equal(await p.locator('input[name="music"]').inputValue({ timeout: 2000 }), '50');
       await press(1);
+      await press(13);
       await press(0);
       await axis(1, -1);
       await p.evaluate(() => (window.pads[0].buttons[4].pressed = true));

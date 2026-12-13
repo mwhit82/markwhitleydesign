@@ -52,7 +52,7 @@ const sell = async (name) => {
   await p.getByText(/Sold for/i).waitFor({ timeout: 2000 });
   await snap('sale' + name);
   if (name === 'core') {
-    assert.match(await p.locator('body').innerText(), /Includes 30 bonus/);
+    assert.match(await p.locator('body').innerText(), /\+30 included/);
     await key('e');
     await click(/Swift swing/);
     await click('Back');
@@ -65,7 +65,8 @@ try {
   await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
   await snap('title');
   await click('Settings');
-  await click('Performance display');
+  await click('Display');
+  await p.getByRole('switch', { name: 'Performance display' }).click();
   await click('Back');
   await click('Play');
   for (const [i, name] of [/Old Works/, /Crystal Depths/, /The Hollow/].entries()) {
@@ -113,7 +114,7 @@ try {
     }
     await sell(String(i));
     await key('Escape');
-    await click('Choose depth');
+    await click('Change mine');
   }
   await p.reload();
   await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
