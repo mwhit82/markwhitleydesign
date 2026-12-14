@@ -5,6 +5,7 @@ import { HudIcon } from "../rally/ui";
 import styles from "./seasons.module.css";
 
 type Props = {
+  freePlay?: boolean;
   stats: RaceStats;
   best: number;
   laps: number;
@@ -18,6 +19,7 @@ const dial = "M 23 103 A 61 61 0 1 1 127 103";
 const rpmFormat = new Intl.NumberFormat("en-GB");
 
 export function Instruments({
+  freePlay,
   stats,
   best,
   laps,
@@ -34,64 +36,70 @@ export function Instruments({
   const recovery = notice.startsWith("RECOVER ");
   return (
     <>
-      <div className={styles.timing}>
-        <div className={styles.chrono}>
-          <div className={styles.clockLabel}>
-            {laps > 1 ? "RACE" : "STAGE"} TIME
-            {practice ? (
-              <b>Practice</b>
-            ) : laps > 1 ? (
-              <b>
-                Lap {stats.lap}/{laps}
-              </b>
-            ) : null}
-          </div>
-          <strong>{formatTime(stats.time)}</strong>
-          <button
-            type="button"
-            aria-label="Recover +1.5s"
-            title="Recover +1.5s"
-            onClick={recover}
-          >
-            <HudIcon name="recover" />
-            +1.5s
-          </button>
-          <div
-            className={styles.routeBar}
-            role="progressbar"
-            aria-label="Stage progress"
-            aria-valuenow={Math.round(stats.progress * 100)}
-          >
-            <div style={{ transform: `scaleX(${stats.progress})` }} />
-          </div>
-        </div>
-        <div className={styles.split} role="status" aria-atomic="true">
-          {missed ? (
-            <b>Missed checkpoint {gate}</b>
-          ) : notice ? (
-            <span aria-label={notice}>
-              {recovery ? notice.split(" · ")[1] : notice}
-            </span>
-          ) : checkpoint ? (
-            <>
-              <span>Gate {gate} / 18</span>
-              {delta !== undefined ? (
-                <b className={delta <= 0 ? styles.gain : styles.loss}>
-                  {delta <= 0 ? "−" : "+"}
-                  {Math.abs(delta).toFixed(2)} s
+      {freePlay ? (
+        <button type="button" className={styles.freeReset} onClick={recover}>
+          <HudIcon name="recover" /> Reset car
+        </button>
+      ) : (
+        <div className={styles.timing}>
+          <div className={styles.chrono}>
+            <div className={styles.clockLabel}>
+              {laps > 1 ? "RACE" : "STAGE"} TIME
+              {practice ? (
+                <b>Practice</b>
+              ) : laps > 1 ? (
+                <b>
+                  Lap {stats.lap}/{laps}
                 </b>
-              ) : (
-                <strong>{formatTime(checkpoint.time)}</strong>
-              )}
-            </>
-          ) : (
-            <>
-              <span>Best</span>
-              <strong>{best ? formatTime(best) : "—"}</strong>
-            </>
-          )}
+              ) : null}
+            </div>
+            <strong>{formatTime(stats.time)}</strong>
+            <button
+              type="button"
+              aria-label="Recover +1.5s"
+              title="Recover +1.5s"
+              onClick={recover}
+            >
+              <HudIcon name="recover" />
+              +1.5s
+            </button>
+            <div
+              className={styles.routeBar}
+              role="progressbar"
+              aria-label="Stage progress"
+              aria-valuenow={Math.round(stats.progress * 100)}
+            >
+              <div style={{ transform: `scaleX(${stats.progress})` }} />
+            </div>
+          </div>
+          <div className={styles.split} role="status" aria-atomic="true">
+            {missed ? (
+              <b>Missed checkpoint {gate}</b>
+            ) : notice ? (
+              <span aria-label={notice}>
+                {recovery ? notice.split(" · ")[1] : notice}
+              </span>
+            ) : checkpoint ? (
+              <>
+                <span>Gate {gate} / 18</span>
+                {delta !== undefined ? (
+                  <b className={delta <= 0 ? styles.gain : styles.loss}>
+                    {delta <= 0 ? "−" : "+"}
+                    {Math.abs(delta).toFixed(2)} s
+                  </b>
+                ) : (
+                  <strong>{formatTime(checkpoint.time)}</strong>
+                )}
+              </>
+            ) : (
+              <>
+                <span>Best</span>
+                <strong>{best ? formatTime(best) : "—"}</strong>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       <div className={styles.dial}>
         <svg
           viewBox="0 0 150 130"

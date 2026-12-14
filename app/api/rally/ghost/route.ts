@@ -12,7 +12,7 @@ export async function GET(request:Request){
  try{
   const q=new URL(request.url).searchParams;
   const space=competition(q.get('edition'));
-  const selection={...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1},car=Number(q.get('car'));
+  const selection={...(q.has('region')?{region:q.get('region')}:{}),...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1},car=Number(q.get('car'));
   if(!space||!validSelection(selection)||!supportsStage(space,selection)||q.get('car')===null||!validCar(car,selection))return Response.json({error:'Invalid ghost selection'},{status:400});
   const rows=await redis<string[]>('EVAL',readLeader,1,`${space}:${boardKey(selection)}:car${car}`);
   if(!rows.length)return Response.json({replay:null,name:null,time:null},{headers:{'Cache-Control':'no-store'}});

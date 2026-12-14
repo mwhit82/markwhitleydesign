@@ -7,75 +7,92 @@ import { SeasonalPresentation } from "./presentation";
 import styles from "./seasons.module.css";
 import type { StageSelection } from "../rally/stages";
 
-export const presets: Record<string, StageSelection> = {
-  Spring: {
-    stage: "forest",
-    track: 1,
-    weather: "rain",
-    timeOfDay: "sunrise",
-    reverse: false,
-  },
-  Summer: {
-    stage: "desert",
-    track: 2,
-    weather: "clear",
-    timeOfDay: "midday",
-    reverse: false,
-  },
-  Autumn: {
-    stage: "mountain",
-    track: 1,
-    weather: "clear",
-    timeOfDay: "sunset",
-    reverse: false,
-  },
-  Winter: {
-    stage: "alpine",
-    track: 1,
-    weather: "snow",
-    timeOfDay: "midday",
-    reverse: false,
-  },
-};
+import { destination, locations, presets, sandbox } from "./destinations";
+import { stagePoints } from "../rally/stages";
+import { useMemo } from "react";
 
+const photos = {
+  forest: "spring",
+  desert: "summer",
+  mountain: "autumn",
+  alpine: "winter",
+};
 function SeasonSelect({
   selection,
   change,
 }: {
   selection: StageSelection;
-  change: (stage: StageSelection) => void;
+  change: (s: StageSelection) => void;
 }) {
+  const places = useMemo(
+    () =>
+      [
+        ...locations.map((l) => ({
+          name: l.name,
+          color: l.color,
+          stage: l.stage,
+          selection: presets[l.name],
+        })),
+        {
+          name: "Sandbox",
+          color: "#c19aff",
+          stage: "forest" as const,
+          selection: selection.yard ? selection : sandbox(),
+        },
+      ].map((l) => {
+        const s = l.selection.yard ? 2 : 1;
+        return {
+          ...l,
+          line: stagePoints(l.selection)
+            .filter((_, i) => i % 5 === 0)
+            .map((p) => [p.x / s, p.z / s].join(","))
+            .join(" "),
+        };
+      }),
+    [selection],
+  );
   return (
-    <div className={styles.seasons} role="group" aria-label="Seasonal stages">
-      {Object.entries(presets).map(([label, preset]) => (
+    <div className={styles.seasons} role="group" aria-label="Destinations">
+      {places.map((l) => (
         <button
-          key={label}
           type="button"
+          key={l.name}
           aria-pressed={
-            selection.stage === preset.stage &&
-            (selection.track ?? 1) === preset.track &&
-            selection.weather === preset.weather &&
-            selection.timeOfDay === preset.timeOfDay &&
-            !selection.reverse
+            selection.yard
+              ? l.name === "Sandbox"
+              : destination(selection)?.name === l.name
+          }
+          onClick={() =>
+            change(l.selection.yard ? sandbox() : { ...l.selection })
           }
           style={{
-            backgroundImage: `linear-gradient(transparent 15%, #040404eb),url(/rally-v2/${label.toLowerCase()}.webp)`,
+            backgroundImage: l.selection.yard
+              ? "linear-gradient(135deg,#503b75,#120d1f)"
+              : `linear-gradient(#09080d60,#050408e8),url(/rally-v2/${photos[l.stage]}.webp)`,
           }}
-          onClick={() => change({ ...preset })}
         >
-          {label}
+          <svg viewBox="-80 -72 160 144" aria-hidden="true">
+            <polyline
+              points={l.line}
+              stroke={l.color}
+              strokeWidth="10"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </svg>
+          {l.name}
         </button>
       ))}
     </div>
   );
 }
-
 export function GarageLoader({
   compact,
-  name,
+  quote,
 }: {
   compact: boolean;
-  name: string;
+  quote: string;
 }) {
   return (
     <div className={styles.garageLoader} data-compact={compact} role="status">
@@ -90,7 +107,7 @@ export function GarageLoader({
             unoptimized
           />
         )}
-        <span>Loading {name}…</span>
+        <span>“{quote}”</span>
         <i aria-hidden="true" />
       </div>
     </div>
@@ -105,11 +122,9 @@ const edition = {
   DrivePad,
   Instruments,
   PauseGlass,
-  initial: presets.Spring,
+  initial: presets.Finland,
   preview(stage: string) {
-    const name = Object.keys(presets).find(
-      (key) => presets[key].stage === stage,
-    );
+    const name = photos[stage as keyof typeof photos];
     return name ? `/rally-v2/${name.toLowerCase()}.webp` : undefined;
   },
 };

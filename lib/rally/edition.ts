@@ -8,8 +8,8 @@ export function competition(value: unknown) {
 }
 export function supportsStage(space: string, selection: StageSelection) {
   return (
-    space === "rally" ||
-    (!isCircuit(selection) &&
+    space === "rally" ? !selection.region && !selection.yard :
+    (!selection.yard && !isCircuit(selection) &&
       selection.laps === undefined &&
       selection.circuitVersion === undefined)
   );

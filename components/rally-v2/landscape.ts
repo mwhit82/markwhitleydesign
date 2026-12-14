@@ -1,3 +1,4 @@
+import { regions } from "./destinations";
 import { daylight } from "./daylight";
 import * as T from "three";
 import { streams, serviceRoad } from "./verges";
@@ -72,17 +73,22 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position,
     colors = new Float32Array(pos.count * 3);
-  const color = new T.Color(ground[stage]),
+  const extent = world.selection?.yard ? 2 : 1;
+  const color = new T.Color(
+      world.selection?.region
+        ? regions[world.selection.region].ground
+        : ground[stage],
+    ),
     c = new T.Color();
   const heights = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const stretch = (a: number) =>
       a + Math.sign(a) * Math.max(0, Math.abs(a) - 100) * 5;
-    const x = stretch(pos.getX(i)),
-      z = stretch(pos.getZ(i));
+    const x = extent * stretch(pos.getX(i)),
+      z = extent * stretch(pos.getZ(i));
     pos.setX(i, x);
     pos.setZ(i, z);
-    const outer = Math.max(Math.abs(x), Math.abs(z));
+    const outer = Math.max(Math.abs(x), Math.abs(z)) / extent;
     const clearance =
       outer > 96
         ? outer - 70
@@ -141,8 +147,8 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     const points = geometry.attributes.position;
     const shades = new T.BufferAttribute(new Float32Array(points.count * 3), 3);
     for (let i = 0; i < points.count; i++) {
-      const a = gridPosition(points.getX(i)),
-        b = gridPosition(-points.getY(i));
+      const a = gridPosition(points.getX(i) / extent),
+        b = gridPosition(-points.getY(i) / extent);
       const ix = Math.floor(a),
         iz = Math.floor(b),
         n = ix + 121 * iz;
@@ -165,8 +171,8 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
   }
   // Interpolate the same diagonal as PlaneGeometry, including the outer skirt.
   return (x: number, z: number) => {
-    const a = gridPosition(x),
-      b = gridPosition(z),
+    const a = gridPosition(x / extent),
+      b = gridPosition(z / extent),
       ix = Math.floor(a),
       iz = Math.floor(b);
     const i = ix + 121 * iz,
@@ -307,16 +313,26 @@ export class Field {
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
     const occupied: { x: number; z: number; r: number }[] = [];
+    const yard = world.selection?.yard;
+    const region = world.selection?.region;
     const tree = () =>
-      stage === "alpine"
-        ? "frost"
-        : stage === "desert"
-          ? "saguaro"
-          : random() < 0.36
+      region === "scotland"
+        ? "fir"
+        : region === "japan"
+          ? random() < 0.7
             ? "fir"
-            : stage === "mountain"
-              ? "maple"
-              : "beech";
+            : "maple"
+          : region === "namibia"
+            ? "yucca"
+            : stage === "alpine"
+              ? "frost"
+              : stage === "desert"
+                ? "saguaro"
+                : random() < 0.36
+                  ? "fir"
+                  : stage === "mountain"
+                    ? "maple"
+                    : "beech";
     const rock =
       stage === "alpine"
         ? "snowrock"
@@ -397,9 +413,10 @@ export class Field {
       if (stage === "mountain") add(rock, x, z, 1.55);
       else add(tree(), x, z, 0.64 + random() * 0.55);
     }
-    this.traffic = serviceRoad(this.group, library, stage);
+    if (!yard) this.traffic = serviceRoad(this.group, library, stage);
     const firstBank = occupied.length;
-    streams(world, this.group, height, occupied, add, this.wind);
+    if (!yard || yard.features >= 2)
+      streams(world, this.group, height, occupied, add, this.wind);
     const bank = occupied.slice(firstBank);
     // Keep the start marshals and support vehicle on the outside of the first straight.
     const start = world.points[0],
@@ -450,7 +467,11 @@ export class Field {
       if (index.nearest(x, z).distance > 8)
         add(side < 0 ? "rescue" : "service", x, z, 0.78, angle);
     }
-    for (let i = 4; i < 640; i += 31) {
+    for (
+      let i = 4;
+      i < 640 && (!yard || yard.features > 1);
+      i += yard ? Math.floor(155 / yard.features) : 31
+    ) {
       const p = world.points[i],
         q = world.points[i + 1],
         yaw = Math.atan2(q.x - p.x, q.z - p.z);
@@ -499,21 +520,31 @@ export class Field {
           add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
       }
     }
-    for (let i = 0; i < 1760; i++) {
-      const x = random() * 244 - 122,
-        z = random() * 244 - 122;
+    for (let i = 0; i < (yard ? yard.features * 200 : 1760); i++) {
+      const x = (random() * 244 - 122) * (yard ? 1.6 : 1),
+        z = (random() * 244 - 122) * (yard ? 1.6 : 1);
       if (!clear(x, z, 2.1)) continue;
-      const cliff = stage === "desert" && random() < 0.5;
-      const kind = cliff
-        ? i % 4 === 0
-          ? rock
-          : "mesa" + (i % 3)
-        : stage === "desert"
-          ? ["pear", "yucca", "saguaro", "pear", "saguaro"][i % 5]
-          : tree();
+      const cliff =
+        region !== "namibia" && stage === "desert" && random() < 0.5;
+      const kind =
+        region === "namibia"
+          ? i % 3
+            ? "sandstone"
+            : "yucca"
+          : cliff
+            ? i % 4 === 0
+              ? rock
+              : "mesa" + (i % 3)
+            : stage === "desert"
+              ? ["pear", "yucca", "saguaro", "pear", "saguaro"][i % 5]
+              : tree();
       add(kind, x, z, cliff ? 1.8 + random() * 2.7 : 0.74 + random() * 0.69);
     }
-    for (let i = 10; i < 638; i += stage === "alpine" ? 4 : 9) {
+    for (
+      let i = 10;
+      i < 638 && (!yard || yard.features > 0);
+      i += stage === "alpine" ? 4 : 9
+    ) {
       const p = world.points[i],
         q = world.points[i + 1],
         yaw = Math.atan2(q.x - p.x, q.z - p.z);

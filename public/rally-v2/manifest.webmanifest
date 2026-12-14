@@ -1,8 +1,8 @@
 {
   "id": "/playground/rally-v2",
-  "name": "Pocket Rally V2 \u00b7 Four Seasons",
+  "name": "Pocket Rally V2",
   "short_name": "Pocket Rally V2",
-  "description": "Seasonal rally stages and weekly leaderboards.",
+  "description": "Seven rally destinations, weekly leaderboards and a free play track editor.",
   "start_url": "/playground/rally-v2",
   "scope": "/playground/rally-v2",
   "display": "standalone",

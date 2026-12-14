@@ -2,6 +2,8 @@
 "use client";
 import {stageVehicle,hasCodriver} from './stages';
 import {useModalViewport,useModalIsolation} from "./modal-viewport";
+import {quotes,destination,regions,presets,sandbox} from "../rally-v2/destinations";
+import {RouteEditor} from "../rally-v2/route-editor";
 import {PreparationBar} from './preparation-bar';
 import {SelectionCard} from "./selection-card";
 import {previewImage} from "./preview-manifest";
@@ -14,7 +16,7 @@ import {defaultControls,readControls,currentHaptics,testHaptics,type HapticCapab
 import {Standings} from "./standings";
 import { cars, formatTime, type Mode } from "./data";
 import styles from "./rally.module.css";
-import { boardKey, isCircuit, lapCount, routeLength, stages, initialStage, stageDefinition, trackName, trackNames, trackNumber, weatherNames, stageTimes, timeNames, timeOfDay, type TimeOfDay, type StageSelection, type Weather } from "./stages";
+import { boardKey, isCircuit, lapCount, routeLength, stages, initialStage, stageDefinition, trackName, trackNames, trackNumber, weatherNames, stageTimes, timeNames, timeOfDay, timesOfDay, type TimeOfDay, type StageSelection, type Weather } from "./stages";
 import { driverAlias, recordTime, validAlias } from "../rally-v2/score";
 import { Leaderboard, type RaceResult } from "./leaderboard";
 import { HudIcon } from "./ui";
@@ -68,6 +70,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [selection, setSelection] = useState<StageSelection>({...(edition?.initial??initialStage)});
   const [allBoards,setAllBoards]=useState(false);
   const [settingsPanel,setSettingsPanel]=useState(false);
+  const setupReturn=useRef<HTMLButtonElement|null>(null);
   const [setupPanel,setSetupPanel]=useState(false);
   const defaults=edition?seasonalDefaults:defaultControls;
   const [controls,setControls]=useState<ControlSettings>(defaults);
@@ -117,9 +120,9 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const toggleScreenWeather=()=>{setScreenWeather(on=>{try{localStorage.setItem(prefix+"rally-screen-weather",on?"off":"on");}catch{}return !on;});};
   const [checkpointNotices,setCheckpointNotices]=useState<CheckpointNotice[]>([]);
   const [practice,setPractice]=useState<RunReason[]>([]);
-  const [optionPanel,setOptionPanel]=useState<'stage'|'weather'|'direction'|'ghost'|'time'|'track'|'laps'|null>(null);
+  const [optionPanel,setOptionPanel]=useState<'stage'|'weather'|'direction'|'ghost'|'time'|'track'|'laps'|'editor'|null>(null);
   const optionOpener=useRef<HTMLButtonElement|null>(null);
-  const menuAction=useRef<(action:'next'|'previous'|'activate'|'back')=>void>(()=>{});
+  const menuAction=useRef<(action:'next'|'previous'|'activate'|'back'|'left'|'right')=>void>(()=>{});
   const hud=useRef(new HudStore()).current;
   const stats=hud.value;
   const [best, setBest] = useState<number | null>(null);
@@ -305,7 +308,15 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     ?? checkpointNotices.reduce<CheckpointNotice | undefined>((latest,n)=>!latest||n.id>latest.id?n:latest,undefined);
   const car = cars[selected];
   const stage = stageDefinition(selection);
+  const yard=edition && selection.yard;
+  const place=edition && !yard ? destination(selection):undefined;
+  const region=selection.region && regions[selection.region];
+  const placeLabel=yard?"Sandbox":place?.name??stage.name;
+  const routes=region?.names??trackNames[selection.stage];
+  const conditions=yard?Object.keys(weatherNames) as Weather[]:region?.conditions??stage.conditions;
+  const daylight=region?.times??stageTimes(selection.stage);
   const selectionChange=useRef(0);
+  const loadingQuote=quotes[(selected+selectionChange.current)%quotes.length];
   const changeStage = (next: StageSelection) => {
     next=isCircuit(next)?{...next,laps:next.laps??3,circuitVersion:2}:{...next,laps:undefined,circuitVersion:undefined};
     const change=++selectionChange.current;setPreparing("Preparing scene…");setSelection(next);setResult(null);
@@ -315,15 +326,19 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const mainMenu=()=>{setSettingsPanel(false);setAllBoards(false);setLeaderboard(false);setOptionPanel(null);setResult(null);setSave(undefined);run.current=Promise.resolve(null);api.current?.garage();};
   const openOptions=(panel:NonNullable<typeof optionPanel>,button:HTMLButtonElement)=>{optionOpener.current=button;setOptionPanel(panel);};
   const closeOptions=()=>{setOptionPanel(null);requestAnimationFrame(()=>optionOpener.current?.focus());};
-  const optionTitle=optionPanel==='laps'?'Race laps':optionPanel==='track'?'Choose track':optionPanel==='time'?'Time of day':optionPanel==='stage'?'Choose stage':optionPanel==='weather'?'Choose weather':optionPanel==='direction'?'Route direction':'Ghost rival';
-  const options=optionPanel==='laps'?([1,3,5] as const).map(n=>({value:String(n),label:`${n} ${n===1?'lap':'laps'}`,detail:'Separate records and ghosts',selected:lapCount(selection)===n})):optionPanel==='track'?trackNames[selection.stage].map((name,i)=>({value:String(i+1),label:name,detail:isCircuit(selection)?'Closed circuit':'Point-to-point rally',selected:trackNumber(selection)===i+1})):optionPanel==='time'?stageTimes(selection.stage).map(t=>({value:t,label:timeNames[t],detail:t==='night'?'Moonlight and headlights':t==='midday'?'Bright skies':t==='sunrise'?'First light':'Golden hour',selected:timeOfDay(selection)===t})):optionPanel==='stage'?stages.filter(s=>!edition||!isCircuit({stage:s.id})).map(s=>({value:s.id,label:s.name,detail:s.surface,selected:selection.stage===s.id})):
-    optionPanel==='weather'?stage.conditions.map(w=>({value:w,label:weatherNames[w],detail:w==='clear'?'Open skies':w==='fog'||w==='haze'?'Reduced visibility':'Changing conditions',selected:selection.weather===w})):
+  const optionTitle=optionPanel==="editor"?"Build a track":optionPanel==="stage"&&edition?"Destination":optionPanel==="track"&&yard?"Terrain":optionPanel==='laps'?'Race laps':optionPanel==='track'?'Choose track':optionPanel==='time'?'Time of day':optionPanel==='stage'?'Choose stage':optionPanel==='weather'?'Choose weather':optionPanel==='direction'?'Route direction':'Ghost rival';
+  const options=optionPanel==="stage"&&edition?[...Object.entries(presets).map(([value,p])=>({value,label:value,detail:destination(p)!.area,selected:value===placeLabel})),{value:"Sandbox",label:"Sandbox",detail:"Untimed free play",selected:!!yard}]
+    :optionPanel==="track"&&yard?stages.filter(s=>!isCircuit({stage:s.id})).map(s=>({value:s.id,label:s.surface,detail:s.name,selected:s.id===selection.stage}))
+    :optionPanel==='laps'?([1,3,5] as const).map(n=>({value:String(n),label:`${n} ${n===1?'lap':'laps'}`,detail:'Separate records and ghosts',selected:lapCount(selection)===n})):optionPanel==='track'?routes.map((name,i)=>({value:String(i+1),label:name,detail:isCircuit(selection)?'Closed circuit':'Point-to-point rally',selected:trackNumber(selection)===i+1})):optionPanel==='time'?daylight.map(t=>({value:t,label:timeNames[t],detail:place?place.area+' · '+place.clock[timesOfDay.indexOf(t)]:t==='night'?'Moonlight and headlights':t==='midday'?'Bright skies':t==='sunrise'?'First light':'Golden hour',selected:timeOfDay(selection)===t})):optionPanel==='stage'?stages.filter(s=>!edition||!isCircuit({stage:s.id})).map(s=>({value:s.id,label:s.name,detail:s.surface,selected:selection.stage===s.id})):
+    optionPanel==='weather'?conditions.map(w=>({value:w,label:weatherNames[w],detail:w==='clear'?'Open skies':w==='fog'||w==='haze'?'Reduced visibility':'Changing conditions',selected:selection.weather===w})):
     optionPanel==='direction'?[{value:'forward',label:'Forward',detail:'Original route',selected:!selection.reverse},{value:'reverse',label:'Reverse',detail:'Same stage, other direction',selected:selection.reverse}]:
     [{value:'off',label:'Off',detail:'Just you and the stage',selected:ghostSource==='off'},{value:'personal',label:'My best',detail:'Your fastest clean run on this device',selected:ghostSource==='personal'},{value:'leader',label:'Leaderboard best',detail:'Fastest submitted run · same car and conditions',selected:ghostSource==='leader'}];
   const selectOption=(value:string)=>{
-    if(optionPanel==='stage')changeStage({...selection,stage:value as StageSelection['stage'],weather:'clear',timeOfDay:value==='neon'?'night':value==='mx'?'midday':timeOfDay(selection),track:1});
+    if(optionPanel==="stage"&&edition)changeStage(value==="Sandbox"?sandbox():{...presets[value]});
+    else if(optionPanel==='stage')changeStage({...selection,stage:value as StageSelection['stage'],weather:'clear',timeOfDay:value==='neon'?'night':value==='mx'?'midday':timeOfDay(selection),track:1});
     if(optionPanel==='laps')changeStage({...selection,laps:Number(value) as 1|3|5,circuitVersion:2});
-    if(optionPanel==='track')changeStage({...selection,track:Number(value) as 1|2|3});
+    if(optionPanel==="track"&&yard)changeStage({...selection,stage:value as StageSelection["stage"]});
+    else if(optionPanel==='track')changeStage({...selection,track:Number(value) as 1|2|3});
     if(optionPanel==='time')changeStage({...selection,timeOfDay:value as TimeOfDay});
     if(optionPanel==='weather')changeStage({...selection,weather:value as Weather});
     if(optionPanel==='direction')changeStage({...selection,reverse:value==='reverse'});
@@ -348,6 +363,17 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
       const target=current<0?menu.querySelector<HTMLElement>('[data-menu-default]')||buttons[0]:buttons[current];
       target.focus();if(target.tagName==='BUTTON'||target.tagName==='A'||target.tagName==='SUMMARY')target.click();else if(target instanceof HTMLSelectElement){target.selectedIndex=(target.selectedIndex+1)%target.options.length;target.dispatchEvent(new Event('change',{bubbles:true}));}return;
     }
+    if(edition && current>=0){
+      const origin=buttons[current].getBoundingClientRect();
+      const horizontal=action==='left'||action==='right', sign=action==='left'||action==='previous'?-1:1;
+      const choices=buttons.map(el=>{
+        const r=el.getBoundingClientRect(),x=r.left+r.width/2-origin.left-origin.width/2,y=r.top+r.height/2-origin.top-origin.height/2;
+        const forward=sign*(horizontal?x:y),across=Math.abs(horizontal?y:x);
+        return {el,score:forward>4?forward+across*2:Infinity};
+      }).sort((a,b)=>a.score-b.score);
+      if(Number.isFinite(choices[0].score)){choices[0].el.focus();return;}
+      if(horizontal)return;
+    }
     const next=current<0?(action==='next'?0:buttons.length-1):(current+(action==='next'?1:-1)+buttons.length)%buttons.length;
     buttons[next].focus();
   };
@@ -357,6 +383,9 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     const returning = wasWatching.current && !watchingReplay;
     wasWatching.current = watchingReplay;
     const opener = returning ? menu?.querySelector<HTMLElement>('[data-watch-replay]') : null;
+    if(!setupPanel && setupReturn.current?.isConnected && mode==="garage"){
+      setupReturn.current.focus();setupReturn.current=null;return;
+    }
     (opener || menu?.querySelector<HTMLElement>('[data-menu-default]') || menu?.querySelector<HTMLElement>('button'))?.focus();
   },[mode,watchingReplay,optionPanel,setupPanel,leaderboard,installHelp,ready,garageShown,allBoards,settingsPanel]);
   const checkpointHud=<div className={styles.checkpointStack} data-paused={mode==='paused'} aria-live="polite" aria-atomic="false">
@@ -394,7 +423,10 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         onKeyDown={event=>{
           if(!(optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel||mode==='garage'||mode==='paused'||mode==='finished'))return;
           if((event.target as HTMLElement).matches('input,select,textarea'))return;
-          if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+          if(edition && (event.key==="ArrowLeft"||event.key==="ArrowRight")){
+            event.preventDefault();event.stopPropagation();menuAction.current(event.key==="ArrowLeft"?"left":"right");return;
+          }
+          if(event.key==='ArrowDown' ||event.key==='ArrowUp'){
             event.preventDefault();event.stopPropagation();menuAction.current(event.key==='ArrowDown'?'next':'previous');
           }
           if(event.key==='Tab' && (optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel||mode==='paused')){
@@ -467,9 +499,9 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             ↻ Rotate to landscape for a wider track and bigger controls.
           </div>
         )}
-        <PreparationBar step={preparing} onCancel={()=>api.current?.cancelPreparation()}/>
+        <PreparationBar step={edition && preparing?loadingQuote:preparing} onCancel={()=>api.current?.cancelPreparation()}/>
         {edition&&!error&&mode==="garage"&&(!ready||loadingCar)&&
-          <edition.GarageLoader compact={garageShown} name={car.name}/>}
+          <edition.GarageLoader compact={garageShown} quote={loadingQuote}/>}
         {!ready && (!edition||error) && (
           <div className={styles.overlay}>
             <h2>{error || "Sculpting the stage…"}</h2>
@@ -501,7 +533,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                   <HudIcon name="right"/>
                 </button>
               </div>
-              <button className={styles.raceSetup} onClick={()=>setSetupPanel(true)}><HudIcon name="settings"/><span><strong>Race setup</strong><small>{trackName(selection)} · {weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]}</small></span><HudIcon name="next"/></button>
+              <button className={styles.raceSetup} onClick={e=>{setupReturn.current=e.currentTarget;setSetupPanel(true)}}><HudIcon name="settings"/><span><strong>{yard?"Sandbox setup":"Race setup"}</strong><small>{edition?placeLabel+" · ":""}{trackName(selection)} · {weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]}</small></span><HudIcon name="next"/></button>
               
               </div><div className={styles.garageActions}>
               <button
@@ -509,7 +541,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                 data-menu-default="true"
                 data-start-cue="true" disabled={inRoom||!!preparing||loadingCar} onClick={() => void api.current?.requestStart()}
               >
-                {loadingCar?"LOADING…":preparing?"PREPARING…":"START STAGE"} <span><HudIcon name="next"/></span>
+                {loadingCar?"LOADING…":preparing?"PREPARING…":yard?"FREE PLAY":"START STAGE"} <span><HudIcon name="next"/></span>
               </button>
               {SeasonSelect?<SeasonSelect selection={selection} change={changeStage}/>: <button className={styles.friendAction} onClick={()=>setFriendsOpen(n=>n+1)}><HudIcon name="people"/> Race friends</button>}
               </div>
@@ -529,7 +561,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           <>
             {edition&&song&&audioPlaying&&mode==="race"&&music&&volume>0&&<div key={song} className={styles.song}>♫ {song}</div>}
             {edition?<HudRead store={hud}>{stats=><edition.Instruments
-              stats={stats} best={best??0} laps={lapCount(selection)}
+              freePlay={!!yard} stats={stats} best={best??0} laps={lapCount(selection)}
               practice={practice.length>0} checkpoint={mode==="race"?mobileCheckpoint:undefined}
               notice={notice} recover={()=>{api.current?.resetPosition();host.current?.focus({preventScroll:true});}}
             />}</HudRead>:<HudRead store={hud}>{stats=><><div className={styles.raceHudStack}><div className={styles.timer}>
@@ -585,11 +617,11 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             <div className={styles.pauseCard} data-season-pause={edition?"true":undefined}>
               <span className={styles.tag}>SERVICE BREAK</span>
               <h2>PAUSED<span>.</span></h2>
-              <p>{trackName(selection)} · {(isCircuit(selection)?`${lapCount(selection)} laps · ${timeNames[timeOfDay(selection)]}`:timeNames[timeOfDay(selection)])} / {formatTime(stats.time)}</p>
+              <p>{trackName(selection)} · {(isCircuit(selection)?`${lapCount(selection)} laps · ${timeNames[timeOfDay(selection)]}`:timeNames[timeOfDay(selection)])}{!yard&&" / "+formatTime(stats.time)}</p>
               <button className={styles.start} data-menu-default="true" onClick={()=>api.current?.pause()}>RESUME <span><HudIcon name="right"/></span></button>
-              <button className={styles.menuButton} disabled={inRoom} onClick={()=>api.current?.start()}>Restart stage <span>↻</span></button>
+              <button className={styles.menuButton} disabled={inRoom} onClick={()=>api.current?.start()}>{yard?"Return to start":"Restart stage"} <span>↻</span></button>
               <button className={styles.menuButton} onClick={mainMenu}>Main menu <small>Ends this run</small></button>
-            <div className={`${styles.secondaryTiles} ${styles.menuUtilities}`}><button onClick={()=>setSettingsPanel(true)}><HudIcon name="wheel"/>Control</button>{<button onClick={()=>setAllBoards(true)}><HudIcon name="list"/>Leaderboards</button>}</div>
+            <div className={`${styles.secondaryTiles} ${styles.menuUtilities}`}><button onClick={()=>setSettingsPanel(true)}><HudIcon name="wheel"/>Control</button>{!yard&&<button onClick={()=>setAllBoards(true)}><HudIcon name="list"/>Leaderboards</button>}</div>
             </div>
           </div>
         )}
@@ -619,8 +651,8 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         </div>}
         {(mode==='paused'||mode==='celebrating')&&checkpointHud}
         {<div className={styles.codriverSubtitle} data-call={edition?"true":undefined} role="status" style={{visibility:mode==='race'&&subtitle?'visible':'hidden'}}><small><HudIcon name="headset"/> CO-DRIVER</small>{subtitle}</div>}
-        {setupPanel&&<div className={styles.optionScrim}><section className={styles.optionPanel} role="dialog" aria-modal="true" aria-label="Race setup" data-rally-menu="true"><header><h2>Race setup</h2><button aria-label="Close race setup" onClick={()=>setSetupPanel(false)}>×</button></header>
-              {edition && <label data-driver-name="">
+        {setupPanel&&<div className={styles.optionScrim}><section className={styles.optionPanel} role="dialog" aria-modal="true" aria-label={yard?"Sandbox setup":"Race setup"} data-rally-menu="true"><header><h2>{yard?"Sandbox setup":"Race setup"}</h2><button aria-label="Close race setup" onClick={()=>setSetupPanel(false)}>×</button></header>
+              {edition && !yard && <label data-driver-name="">
                 <span>Leaderboard name<small>Eligible times post automatically</small></span>
                 <input value={driver} maxLength={20} autoComplete="nickname" aria-label="Leaderboard name"
                   onChange={e=>setDriver(e.target.value)}
@@ -634,21 +666,21 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                   }}/>
               </label>}
               <div className={styles.stageChoices}>
-                <button onClick={e=>openOptions('stage',e.currentTarget)}><small>ENVIRONMENT</small><strong>{stage.name}</strong><span><HudIcon name="next"/></span></button>
-                <button onClick={e=>openOptions('track',e.currentTarget)}><small>TRACK {trackNumber(selection)} / {trackNames[selection.stage].length}</small><strong>{trackName(selection)}</strong><HudIcon name="next"/></button>
+                <button onClick={e=>openOptions('stage',e.currentTarget)}><small>{edition?"DESTINATION":"ENVIRONMENT"}</small><strong>{placeLabel}</strong><span><HudIcon name="next"/></span></button>
+                <button onClick={e=>openOptions('track',e.currentTarget)}><small>{yard?"TERRAIN":`TRACK ${trackNumber(selection)} / ${routes.length}`}</small><strong>{yard?stage.surface:trackName(selection)}</strong><HudIcon name="next"/></button>
                 <button onClick={e=>openOptions("weather",e.currentTarget)}><small>WEATHER</small><strong>{weatherNames[selection.weather]}</strong><HudIcon name="next"/></button>
                 <button onClick={e=>openOptions("time",e.currentTarget)}><small>TIME OF DAY</small><strong>{timeNames[timeOfDay(selection)]}</strong><HudIcon name="next"/></button>
                 {isCircuit(selection)&&<button onClick={e=>openOptions("laps",e.currentTarget)}><small>RACE LENGTH · {Math.round(routeLength(selection)*lapCount(selection))} M</small><strong>{lapCount(selection)} laps</strong><HudIcon name="next"/></button>}
                 <button onClick={e=>openOptions('direction',e.currentTarget)}><small>ROUTE</small><strong>{selection.reverse?'Reverse':'Forward'}</strong><span><HudIcon name="next"/></span></button>
-                <button onClick={e=>openOptions('ghost',e.currentTarget)}><small>GHOST</small><strong>{ghostSource==='off'?'Off':ghostSource==='personal'?'My best':'Leaderboard'}</strong><span><HudIcon name="next"/></span></button>
+                {yard?<button onClick={e=>openOptions("editor",e.currentTarget)}><small>{yard.path.length} POINTS</small><strong>Build a track</strong><HudIcon name="next"/></button>:<button onClick={e=>openOptions('ghost' ,e.currentTarget)}><small>GHOST</small><strong>{ghostSource==='off'?'Off':ghostSource==='personal'?'My best':'Leaderboard'}</strong><span><HudIcon name="next"/></span></button>}
               </div>
         </section></div>}
-        {optionPanel && (edition?["stage"]:["stage","track","weather","time"]).includes(optionPanel) && <SelectionCard key={optionPanel} title={optionTitle} options={options.map(o=>({...o,image:(optionPanel==="stage"?edition?.preview(o.value):undefined)??previewImage(optionPanel,o.value,selection)}))} onSelect={selectOption} onClose={closeOptions}/> }
-        {optionPanel && !(edition?["stage"]:["stage","track","weather","time"]).includes(optionPanel) && <div className={styles.optionScrim}><div className={styles.optionPanel} role="dialog" aria-modal="true" aria-label={optionTitle} data-rally-menu="true">
+        {optionPanel && (edition?[]:["stage","track","weather","time"]).includes(optionPanel) && <SelectionCard key={optionPanel} title={optionTitle} options={options.map(o=>({...o,image:(optionPanel==="stage"?edition?.preview(o.value):undefined)??previewImage(optionPanel,o.value,selection)}))} onSelect={selectOption} onClose={closeOptions}/> }
+        {optionPanel && !(edition?[]:["stage","track","weather","time"]).includes(optionPanel) && <div className={styles.optionScrim}><div className={styles.optionPanel} role="dialog" aria-modal="true" aria-label={optionTitle} data-rally-menu="true">
           <header><div><span className={styles.tag}>SERVICE PARK / SELECT</span><h2>{optionTitle}</h2></div><button aria-label="Close options" onClick={closeOptions}>×</button></header>
           {!edition&&(optionPanel==='weather'||optionPanel==='time')&&<small>Illustrative game screenshots</small>}
           {optionPanel==='ghost'&&ghostStatus&&<p>{ghostStatus}</p>}
-          <div className={styles.optionList}>{options.map(o=><button key={o.value} aria-pressed={o.selected} data-menu-default={o.selected||undefined} onClick={()=>selectOption(o.value)}>{!edition&&["stage","track","weather","time"].includes(optionPanel)&&<img className={styles.optionPreview} alt="" loading="lazy" src={`/rally/previews/${optionPanel==='stage'?`${o.value}-1`:optionPanel==='track'?`${selection.stage}-${o.value}`:optionPanel==='weather'?`weather-${o.value}`:`time-${o.value}`}.webp`}/>}<span>{o.label}<small>{o.detail}</small></span><b>{o.selected?'✓':<HudIcon name="right"/>}</b></button>)}</div>
+          {optionPanel==="editor"?<RouteEditor selection={selection} save={next=>{changeStage(next);closeOptions()}}/>:<div className={styles.optionList}>{options.map(o=><button key={o.value} aria-pressed={o.selected} data-menu-default={o.selected||undefined} onClick={()=>selectOption(o.value)}>{!edition&&["stage","track","weather","time"].includes(optionPanel)&&<img className={styles.optionPreview} alt="" loading="lazy" src={`/rally/previews/${optionPanel==='stage'?`${o.value}-1`:optionPanel==='track'?`${selection.stage}-${o.value}`:optionPanel==='weather'?`weather-${o.value}`:`time-${o.value}`}.webp`}/>}<span>{o.label}<small>{o.detail}</small></span><b>{o.selected?'✓':<HudIcon name="right"/>}</b></button>)}</div>}
         </div></div>}
         {settingsPanel&&<div className={styles.optionScrim}><div className={styles.optionPanel} role="dialog" aria-modal="true" aria-label="Control" data-rally-menu="true"><header><h2>Control</h2><button aria-label="Close control" onClick={()=>setSettingsPanel(false)}>×</button></header><div className={styles.stageChoices}>
                 {!edition&&<button onClick={toggleCamera} aria-pressed={driverView}><small><HudIcon name="wheel"/> CAMERA</small><strong>{driverView?"Driver seat":"Isometric"}</strong></button>}
@@ -669,7 +701,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           {edition&&<a className={styles.credits} href="/rally-v2/music.txt" target="_blank" rel="noreferrer">Music credits ↗</a>}
           <div className={styles.controlReset}><button onClick={()=>setControls({...defaults})}>Reset controls</button><small>Normal sensitivity · Haptics off<br/>Records stay saved.</small></div>
         </section></div></div>}
-        {allBoards&&<Standings presets={edition?.presets} stage={selection.stage} onClose={()=>setAllBoards(false)}/>}
+        {allBoards&&<Standings presets={edition?.presets} stage={selection.region??selection.stage} onClose={()=>setAllBoards(false)}/>}
         {!edition&&<FriendRaces openRequest={friendsOpen} mode={mode} ready={ready} world={()=>api.current} selection={selection} car={selected} onActive={setInRoom} onSetup={(s,car)=>{const w=api.current;if(!w)return;if(w.mode!=='garage')w.garage();if(boardKey(w.selection)!==boardKey(s))w.configure(s);if(w.selected!==car)w.choose(car);setSelection({...s});setSelected(car);}}/>}
         {leaderboard && <Leaderboard key={edition?save?.status:undefined} seasons={!!edition} selection={selection} result={edition?null:result} onClose={()=>setLeaderboard(false)} />}
       </div>

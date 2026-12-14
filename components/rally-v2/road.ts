@@ -93,9 +93,14 @@ function wheelPath(points: Vector3[], line: number[]) {
 
 // The road and the worn line follow independent curves. Take the union at
 // overlapping hairpins, without folding a ribbon back over itself.
-function distanceField(points: Vector3[], size: number, reach: number) {
-  const scaledX = size / 170,
-    scaledZ = size / 160,
+function distanceField(
+  points: Vector3[],
+  size: number,
+  reach: number,
+  extent: number,
+) {
+  const scaledX = size / (170 * extent),
+    scaledZ = size / (160 * extent),
     end = points.length - 1;
   const d2 = new Float32Array(size * size).fill(reach * reach);
   for (let i = 0; i < end; i += 2) {
@@ -107,24 +112,24 @@ function distanceField(points: Vector3[], size: number, reach: number) {
       inv = 1 / Math.max(0.000001, dx * dx + dz * dz);
     const l = Math.max(
         0,
-        Math.floor((Math.min(a.x, b.x) + 85 - reach) * scaledX),
+        Math.floor((Math.min(a.x, b.x) + 85 * extent - reach) * scaledX),
       ),
       r = Math.min(
         size,
-        Math.ceil((Math.max(a.x, b.x) + 85 + reach) * scaledX),
+        Math.ceil((Math.max(a.x, b.x) + 85 * extent + reach) * scaledX),
       ),
       top = Math.max(
         0,
-        Math.floor((Math.min(a.z, b.z) + 80 - reach) * scaledZ),
+        Math.floor((Math.min(a.z, b.z) + 80 * extent - reach) * scaledZ),
       ),
       bottom = Math.min(
         size,
-        Math.ceil((Math.max(a.z, b.z) + 80 + reach) * scaledZ),
+        Math.ceil((Math.max(a.z, b.z) + 80 * extent + reach) * scaledZ),
       );
     for (let y = top; y < bottom; y++) {
-      const z = (y + 0.5) / scaledZ - 80 - a.z;
+      const z = (y + 0.5) / scaledZ - 80 * extent - a.z;
       for (let x = l; x < r; x++) {
-        const u = (x + 0.5) / scaledX - 85 - a.x,
+        const u = (x + 0.5) / scaledX - 85 * extent - a.x,
           k = y * size + x;
         const t = Math.min(1, Math.max(0, (u * dx + z * dz) * inv));
         const d = (u - dx * t) ** 2 + (z - dz * t) ** 2;
@@ -141,11 +146,12 @@ export function roadPixels(
   stage: Ground,
   rain: boolean,
   size = 1024,
+  extent = 1,
 ) {
   const line = racingLine(points),
     guide = wheelPath(points, line);
-  const d2 = distanceField(points, size, 8.6),
-    wear = distanceField(guide, size, 3.6);
+  const d2 = distanceField(points, size, 8.6, extent),
+    wear = distanceField(guide, size, 3.6, extent);
   const [base, shoulder] = surfaces[stage],
     snow = stage === "alpine",
     tar = stage === "mountain";
@@ -203,12 +209,14 @@ export function seasonalRoad(
   selection: StageSelection,
   stage: Ground,
 ) {
-  const size = 1024;
+  const size = 1024,
+    extent = selection.yard ? 2 : 1;
   const { pixels, line, guide } = roadPixels(
     points,
     stage,
     selection.weather === "rain",
     size,
+    extent,
   );
   const temp = document.createElement("canvas");
   temp.width = temp.height = size;
@@ -219,7 +227,7 @@ export function seasonalRoad(
   p.save();
   p.globalCompositeOperation = "source-over";
   p.globalAlpha = 1;
-  p.drawImage(temp, -85, -80, 170, 160);
+  p.drawImage(temp, -85 * extent, -80 * extent, 170 * extent, 160 * extent);
   temp.width = temp.height = 0;
   let seed = 191;
   const random = () =>

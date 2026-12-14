@@ -3,7 +3,7 @@ import {stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
 import {DriveInput} from "../rally-v2/drive-input";
-import {carrySlide, cornerGrip, brakeForce, pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
+import {carrySlide, cornerGrip, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
 import {mobileRendering} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
@@ -59,7 +59,7 @@ type Callbacks = {
   finish?: (time: number, trace: number[][], replay: Replay | undefined, eligibility:Eligibility) => void;
   checkpoints?: (notices:CheckpointNotice[]) => void;
   practice?: (reasons:RunReason[]) => void;
-  menu?: (action:"next"|"previous"|"activate"|"back") => void;
+  menu?: (action:"next"|"previous"|"activate"|"back"|"left"|"right") => void;
   ghost?: (status:string) => void;
   ghostVisibility?: (visible:boolean) => void;
 };
@@ -381,8 +381,10 @@ export class RallyWorld {
       this.scene.add(this.driverCamera.camera);
       try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
     }
+    const yard=this.selection.yard, extent=yard?2:1;
     this.ramps=selectRamps(this.points,this.selection);
     if(this.presentation && !this.ramps.length)this.ramps=selectRamps(this.points,this.selection,true);
+    if(yard)this.ramps=this.ramps.slice(0,yard.features);
     this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile,this.presentation?.createSupporters(),this.presentation?this.ramps:[]);
     const stage = stageDefinition(this.selection);
     const weather = this.selection.weather,preset=lighting(this.selection),sky=timeOfDay(this.selection)==='midday'?stage.sky:preset.sky;
@@ -401,8 +403,8 @@ export class RallyWorld {
     canvas.width = canvas.height = roadSize;
     const paint = canvas.getContext("2d");
     if (!paint) throw new Error("Track texture could not be created");
-    paint.scale(roadSize / 170, roadSize / 160);
-    paint.translate(85, 80);
+    paint.scale(roadSize / (170*extent), roadSize / (160*extent));
+    paint.translate(85*extent, 80*extent);
     if(!this.presentation?.paintSeasonal(paint,this.points,this.selection)){
       paint.lineJoin = "round";
       paint.lineCap = "round";
@@ -444,7 +446,7 @@ export class RallyWorld {
       this.miniature.mobile ? 2 : 4,
       this.renderer.capabilities.getMaxAnisotropy(),
     );
-    const relief=this.selection.stage==='kart'?null:roadRelief(this.points,this.ramps);
+    const relief=this.selection.stage==='kart'?null:roadRelief(this.points,this.ramps,extent);
     const roadGeometry=relief?.road??new T.PlaneGeometry(170,160);
     if(relief?.earth.attributes.position){const terrain=new T.Mesh(relief.earth,new T.MeshStandardMaterial({color:stage.ground,roughness:1}));terrain.name="jump-earth";terrain.rotation.x=-Math.PI/2;terrain.receiveShadow=true;this.root.add(terrain);}
     const road = new T.Mesh(
@@ -468,7 +470,7 @@ export class RallyWorld {
     this.rampBounds=this.presentation?relief?.bounds:undefined;
     this.roadSurface=road;road.updateMatrixWorld(true);
     this.root.add(road);
-    this.scenery=new StageScenery(this.selection,this.points,(x,z)=>this.atmosphere.reserved(x,z) ||
+    this.scenery=new StageScenery(this.selection,this.points,(x,z)=>!!yard||this.atmosphere.reserved(x,z) ||
       (!!this.presentation && this.ramps.some(r=>Math.hypot(x-this.points[r.index].x,z-this.points[r.index].z)<27)));this.root.add(this.scenery.group);
     this.surfaceEffects=new SurfaceEffects(this.selection,this.points,this.atmosphere.reduced,this.points,this.ramps,!!this.presentation);this.root.add(this.surfaceEffects.group);
     const propsStart=this.root.children.length;
@@ -478,9 +480,9 @@ export class RallyWorld {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < (isCircuit(this.selection)?0:170); i++) {
-      const x = (random() - 0.5) * 158,
-        z = (random() - 0.5) * 148;
+    for (let i = 0; i < (isCircuit(this.selection)?0:yard?yard.features*55:170); i++) {
+      const x = (random() - 0.5) * 158 * extent,
+        z = (random() - 0.5) * 148 * extent;
       if (this.nearest(x, z).distance < 9 || this.atmosphere.reserved(x,z)) continue;
       this.obstacles.push({ x, z, radius: 1.5 });
       const h = 3 + random() * 5;
@@ -514,7 +516,7 @@ export class RallyWorld {
     }
     const fallbackScenery=this.root.children.slice(propsStart);
     const kartEdges=this.selection.stage==="kart"?kartBarrierSegments(this.points,()=>false):[];
-    this.checkpoints.forEach((idx, i) => {
+    if(!yard)this.checkpoints.forEach((idx, i) => {
       const p = this.points[idx],
         a = this.points[Math.max(0, idx - 1)],
         dir = new T.Vector3(p.z - a.z, 0, a.x - p.x).normalize();
@@ -530,7 +532,7 @@ export class RallyWorld {
         this.presentation?.registerSign(flag,post);
       }
     });
-    for (const idx of (isCircuit(this.selection)?[650]:[0,650])) {
+    for (const idx of (yard?[]:isCircuit(this.selection)?[650]:[0,650])) {
       const p = this.points[idx];
       const gate = new T.Group();
       if(this.presentation)gate.name=idx===0?"start-gantry":"finish-gantry";
@@ -575,6 +577,7 @@ export class RallyWorld {
           gate,
         );
     }
+    this.atmosphere.group.visible=!yard;
     this.root.add(this.atmosphere.group);
     if(!this.miniature.mobile)textureClay(this.root,clayMaps());
     if(['forest','desert','alpine'].includes(this.selection.stage))this.root.add(roughShoulders(this.points,stage.edge,(x,z)=>this.atmosphere.reserved(x,z)));
@@ -758,6 +761,7 @@ export class RallyWorld {
   }
   async prepareGhost(){
     this.clearGhost();
+    if(this.selection.yard)return;
     if(this.ghostSource==="off"){this.callbacks.ghost?.("Ghost off");return;}
     const generation=this.ghostGeneration;
     let replay:unknown=null,label="My best";
@@ -770,7 +774,7 @@ export class RallyWorld {
         const controller=new AbortController();this.ghostAbort=controller;
         const timeout=setTimeout(()=>controller.abort(),5000);
         try {
-          const query=new URLSearchParams({...(this.presentation?{edition:"v2"}:{}),stage:this.selection.stage,weather:this.selection.weather,reverse:String(this.selection.reverse),timeOfDay:timeOfDay(this.selection),...(isCircuit(this.selection)?{laps:String(lapCount(this.selection)),circuitVersion:"2"}:{}),track:String(this.selection.track??1),car:String(this.selected)});
+          const query=new URLSearchParams({...(this.presentation?{edition:"v2"}:{}),...(this.selection.region?{region:this.selection.region}:{}),stage:this.selection.stage,weather:this.selection.weather,reverse:String(this.selection.reverse),timeOfDay:timeOfDay(this.selection),...(isCircuit(this.selection)?{laps:String(lapCount(this.selection)),circuitVersion:"2"}:{}),track:String(this.selection.track??1),car:String(this.selected)});
           const response=await fetch(`/api/rally/ghost?${query}`,{signal:this.ghostAbort.signal});
           if(!response.ok)throw new Error("unavailable");const data=await response.json();replay=data.replay;label=data.name?`Leader: ${data.name}`:"Leader";
         }finally{clearTimeout(timeout);}
@@ -851,7 +855,7 @@ export class RallyWorld {
     this.presentation?.recover();
     this.visual?.resetPods();
     this.surfaceEffects?.drag.reset();
-    if(this.mode === "race"){this.markPractice('car-recovered');this.time+=1.5;this.recoveryPenalty+=1.5;this.callbacks.pad(`RECOVER +1.50s · Total penalty +${this.recoveryPenalty.toFixed(2)}s · Practice run`);}
+    if(this.mode === "race"&&!this.selection.yard){this.markPractice('car-recovered');this.time+=1.5;this.recoveryPenalty+=1.5;this.callbacks.pad(`RECOVER +1.50s · Total penalty +${this.recoveryPenalty.toFixed(2)}s · Practice run`);}
     const idx = this.checkpoint ? this.checkpoints[this.checkpoint - 1] : 0;
     const p = this.points[idx],
       next = this.points[Math.min(idx + 3, 650)];
@@ -867,6 +871,11 @@ export class RallyWorld {
   start(fromRoom=false) {
     if(this.roomJoined&&!fromRoom)return;
     this.uiCue(this.mode==="garage"?"start":"restart");
+    if(this.selection.yard){
+      this.clearFeedback();this.checkpoint=0;this.time=0;this.trace=[];this.replaySamples=[];
+      this.resetPosition();this.setMode("race",true);
+      void this.ensureAudio().catch(()=>this.audioFailed());return;
+    }
     this.setMode("countdown",true);
     this.clearFeedback();
     this.pace=new PaceScheduler(paceNotes(this.selection));this.routeDistances=[0];for(let i=1;i<this.points.length;i++)this.routeDistances.push(this.routeDistances[i-1]+this.points[i].distanceTo(this.points[i-1]));
@@ -1041,8 +1050,10 @@ export class RallyWorld {
       brake = pad.buttons[6]?.value || 0;
       hand = buttons[0];
       if(this.menuOpen || this.mode==="garage" || this.mode==="paused" || this.mode==="finished"){
-        if(edge(12)||edge(14))this.callbacks.menu?.("previous");
-        if(edge(13)||edge(15))this.callbacks.menu?.("next");
+        if(edge(12))this.callbacks.menu?.("previous");
+        if(edge(13))this.callbacks.menu?.("next");
+        if(edge(14))this.callbacks.menu?.(this.presentation?"left":"previous");
+        if(edge(15))this.callbacks.menu?.(this.presentation?"right":"next");
         if(edge(0))this.callbacks.menu?.("activate");
         if(edge(1)||edge(9))this.callbacks.menu?.("back");
         if(this.mode==="garage" && !this.menuOpen){if(edge(4))this.choose(this.selected-1);if(edge(5))this.choose(this.selected+1);}
@@ -1108,7 +1119,7 @@ export class RallyWorld {
       const seasonal = !!this.presentation && c.shape !== "kart";
       const paceScale = seasonal ? pace : 1;
       if(seasonal){
-        tuning.drag = vergeDrag(road.distance,hand);
+        tuning.drag = vergeDrag(this.selection.yard?Math.min(7,road.distance):road.distance,hand);
         if (!hand) tuning.grip = cornerGrip(tuning.grip, speed,
           this.velocity.x*forward.z-this.velocity.z*forward.x, steer, throttle, brake);
       }
@@ -1117,7 +1128,7 @@ export class RallyWorld {
       this.limited = motor.limited;
       this.angle -=
         steer *
-        c.steer * (seasonal?Math.max(1,sensitivity):1) * (seasonal&&this.crest.airborne?.16:1) *
+        c.steer * (seasonal?Math.max(1,sensitivity)*turnGain:1) * (seasonal&&this.crest.airborne?.16:1) *
         (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
       const longitudinal = forward.clone().multiplyScalar(speed);
@@ -1125,7 +1136,7 @@ export class RallyWorld {
       this.velocity.lerp(longitudinal, seasonal&&this.crest.airborne?0:1 - Math.exp(-tuning.grip * dt));
       if (rolling) carrySlide(this.velocity,rolling,throttle);
       const stopping = seasonal ? brakeForce(speed,throttle) : speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8;
-      const acceleration = (this.limited ? 0 : throttle * c.power * paceScale) - brake * stopping;
+      const acceleration = (this.limited ? 0 : throttle * c.power * paceScale * (seasonal?powerGain:1)) - brake * stopping;
       if(!seasonal||!this.crest.airborne)this.velocity.addScaledVector(forward, acceleration * dt);
       if(this.selected!==9)this.velocity.multiplyScalar(this.surfaceEffects.drag.step(dt,this.vehicle.position,this.surfaceEffects.puddles));
       this.velocity.multiplyScalar(
@@ -1153,24 +1164,14 @@ export class RallyWorld {
       this.vehicle.rotation.z = this.presentation && this.selected<8 ? 0 : -steer * Math.min(Math.abs(speed) / 200, 0.07);
       this.vehicle.position.y =
         Math.sin(now * 0.033) * Math.min(Math.abs(speed) * 0.002, 0.035);
-      if (
-        Math.abs(this.vehicle.position.x) > 81 ||
-        Math.abs(this.vehicle.position.z) > 76
-      ) {
-        this.vehicle.position.x = T.MathUtils.clamp(
-          this.vehicle.position.x,
-          -81,
-          81,
-        );
-        this.vehicle.position.z = T.MathUtils.clamp(
-          this.vehicle.position.z,
-          -76,
-          76,
-        );
-        if (this.presentation) {
-          const { x, z } = this.vehicle.position;
-          const nx = Math.abs(x) === 81 ? -Math.sign(x) : 0;
-          const nz = Math.abs(z) === 76 ? -Math.sign(z) : 0;
+      const maxX=this.selection.yard?162:81,maxZ=this.selection.yard?152:76;
+      if(Math.abs(this.vehicle.position.x)>maxX||Math.abs(this.vehicle.position.z)>maxZ){
+        this.vehicle.position.x=T.MathUtils.clamp(this.vehicle.position.x,-maxX,maxX);
+        this.vehicle.position.z=T.MathUtils.clamp(this.vehicle.position.z,-maxZ,maxZ);
+        if(this.presentation){
+          const {x,z}=this.vehicle.position;
+          const nx=Math.abs(x)===maxX?-Math.sign(x):0;
+          const nz=Math.abs(z)===maxZ?-Math.sign(z):0;
           if(nx)deflect(this.velocity,nx,0);
           if(nz)deflect(this.velocity,0,nz);
           if(throttle>0 && Math.abs(steer)<.05 && road.distance>5.6){
@@ -1188,6 +1189,7 @@ export class RallyWorld {
         if(this.crest.impact>.1)this.presentation?.impact(this.crest.impact*14);
       }
       if(this.selected>=9){const profile=elevationPose(this.routeProgress(this.vehicle.position),this.velocity.length(),this.atmosphere.reduced,this.ramps),shoulder=T.MathUtils.clamp((7.8-this.nearest(this.vehicle.position.x,this.vehicle.position.z).distance)/2.2,0,1);this.vehicle.position.y=this.playbackHeight(this.vehicle.position.x,this.vehicle.position.z,profile.y*shoulder+.08)+(this.selected===9?.85:0);this.vehicle.rotation.x=profile.pitch;this.vehicle.rotation.z=profile.roll+steer*Math.min(.28,this.velocity.length()*.012);}
+      if(!this.selection.yard){
       if(this.time >= this.traceAt && this.time<=600 && this.trace.length<2599) {
         this.trace.push([Number(this.time.toFixed(3)), Number(this.vehicle.position.x.toFixed(2)), Number(this.vehicle.position.z.toFixed(2))]);
         this.replaySamples.push(this.replaySample(Number(this.time.toFixed(3))));
@@ -1206,6 +1208,7 @@ export class RallyWorld {
         this.lapTimes.push(this.time-this.lapTimes.reduce((a,b)=>a+b,0));
         if(this.lap<lapCount(this.selection)){this.lap++;this.checkpoint=0;this.circuitFinishArmed=false;this.checkpointEffects.reset();this.fountains?.reset();this.pace=new PaceScheduler(paceNotes(this.selection));}
         else this.completeRun();
+      }
       }
 
     }
@@ -1232,7 +1235,7 @@ export class RallyWorld {
       this.ghostCar.visible=Boolean(pose && this.ghostVisible);
       if(pose){const profile=elevationPose(this.routeProgress(pose),pose.speed,this.atmosphere.reduced,this.ramps);const shoulder=T.MathUtils.clamp((8-this.nearest(pose.x,pose.z).distance)/2.4,0,1);this.ghostCar.position.set(pose.x,this.playbackHeight(pose.x,pose.z,profile.y*shoulder+.08)+(this.selected===9?.85:0),pose.z);if(pose.y!==undefined)this.ghostCar.position.y=this.playbackHeight(pose.x,pose.z,pose.y);this.ghostCar.rotation.set(pose.pitch??profile.pitch,pose.angle,pose.roll??profile.roll,this.presentation?'YXZ':'XYZ');}
     }
-    if(this.mode==="race"&&this.codriverEnabled){
+    if(this.mode==="race"&&!this.selection.yard&&this.codriverEnabled){
       const note=this.pace?.update(this.paceDistance(),this.velocity.length(),this.time);
       if(note){this.showSubtitle(note.text);this.subtitleUntil=this.time+Math.max(2.5,note.clips.length*1.7);if(!this.muted){this.audio?.speak(note.clips);if(this.audio)this.metrics.voice(this.audio.diagnostics);}}
       if(this.time>=this.subtitleUntil)this.showSubtitle("");
@@ -1246,7 +1249,7 @@ export class RallyWorld {
     this.inFlight=!!this.presentation && (replaying
       ? this.vehicle.position.y-this.floor(this.vehicle.position.x,this.vehicle.position.z)>.25
       : this.mode==="race" && this.crest.airborne);
-    this.atmosphere.update(this.mode==="paused"?0:dt,now/1000,this.vehicle.position,this.velocity.length(),this.mode==="race",this.inFlight);
+    if(!this.selection.yard)this.atmosphere.update(this.mode==="paused"?0:dt,now/1000,this.vehicle.position,this.velocity.length(),this.mode==="race",this.inFlight);
     this.checkpointEffects.update(this.mode==="paused"?0:dt);
     if(this.mode!=="paused")this.updateWeather(dt);
     const effectDt=this.mode==='paused'?0:dt;

@@ -1,3 +1,4 @@
+import { destination } from "./destinations";
 import * as T from "three";
 import type { StageSelection } from "../rally/stages";
 
@@ -72,8 +73,11 @@ export function daylight(selection: StageSelection) {
   const cloud = new T.Color(night ? 0x455676 : 0xa6b7cd);
   const tint = (color: number) => new T.Color(color).lerp(cloud, cover);
   const snow = selection.stage === "alpine" && !night;
+  const direction = new T.Vector3(...h.direction);
+  if (!night && !selection.yard)
+    direction.y *= destination(selection)?.sunHeight ?? 1;
   return {
-    direction: new T.Vector3(...h.direction).normalize(),
+    direction: direction.normalize(),
     sun: tint(h.sun),
     power: h.power * (1 - cover) * (snow ? 0.78 : 1),
     sky: tint(h.sky),

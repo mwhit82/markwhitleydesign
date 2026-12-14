@@ -1,6 +1,8 @@
 import type { Vector3 } from "three";
 
-export const pace = 1.14;
+export const pace = 1.156;
+export const powerGain = 1.11;
+export const turnGain = 1.055;
 
 // Let the tail rotate under power, then recover grip as the driver unwinds
 // the steering or the slip angle grows. Brake + Go gives touch users a kick.
@@ -13,14 +15,14 @@ export function cornerGrip(
   brake: number,
 ) {
   const load =
-    Math.min(1, Math.max(0, (speed - 6) / 10)) * Math.abs(steer) * throttle;
+    Math.min(1, Math.max(0, (speed - 5) / 9)) * Math.abs(steer) * throttle;
   // With opposite lock the tyres should immediately bite again.
   if (lateral * steer < 0) return grip;
   const catchSlide = Math.min(
     1,
-    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.79) * 4.1),
+    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.76) / 0.28),
   );
-  return grip * (1 - load * (1 - catchSlide) * (0.79 + 0.13 * brake));
+  return grip * (1 - load * (1 - catchSlide ** 3) * (0.84 + 0.11 * brake));
 }
 
 // Redirect part of the lost sideways velocity along the exit line.
@@ -32,7 +34,7 @@ export function carrySlide(
 ) {
   const after = velocity.length();
   if (after > 6 && after < before)
-    velocity.multiplyScalar(1 + (before / after - 1) * 0.46 * throttle);
+    velocity.multiplyScalar(1 + (before / after - 1) * 0.57 * throttle);
 }
 
 // Ease over the edge of the road. Grass limits sustained top speed without

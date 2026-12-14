@@ -3,8 +3,8 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {rampHeight,legacyRamps,type Ramp} from './jumps';
 /** Localised tessellation shares the road texture's world UVs. The flat stamped
  * route remains intact beneath raised earth; only the three crests need triangles. */
-export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps){
- const roadParts:T.BufferGeometry[]=[new T.PlaneGeometry(170,160)],earthParts:T.BufferGeometry[]=[];
+export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps,extent=1){
+ const roadParts:T.BufferGeometry[]=[new T.PlaneGeometry(170*extent,160*extent)],earthParts:T.BufferGeometry[]=[];
  const sides=[-13,-8,-5.6,0,5.6,8,13];
  for(const ramp of ramps)for(const earth of [false,true]){
   const middle=ramp.index,half=ramp.half??12;
@@ -13,7 +13,7 @@ export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps){
    const p=points[index],direction=points[index+1].clone().sub(points[index-1]).normalize();
    for(const side of sides){const x=p.x+direction.z*side,z=p.z-direction.x*side;
     const height=rampHeight(index,ramps)*T.MathUtils.clamp(((earth?13:8)-Math.abs(side))/(earth?7.4:2.4),0,1)+(earth?-.34:.015);
-    vertices.push(x,-z,height);uv.push((x+85)/170,(80-z)/160);
+    vertices.push(x,-z,height);uv.push((x/extent+85)/170,(80-z/extent)/160);
    }
    if(index<middle+half){const n=(index-middle+half)*sides.length;for(let j=0;j<sides.length-1;j++)indices.push(n+j,n+j+7,n+j+1,n+j+1,n+j+7,n+j+8);}
   }

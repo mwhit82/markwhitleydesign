@@ -924,3 +924,150 @@
     top: calc(var(--safe-top) + 8vw + 12px);
   }
 }
+
+/* Destination atlas */
+.preview [data-mode][data-quality] .seasons button {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  gap: 3px;
+  padding: 4px 1px;
+  font-size: clamp(11px, 2vw, 13px);
+}
+.preview .seasons svg {
+  height: 26px;
+  width: 42px;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.preview .seasons button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.preview .freeReset {
+  position: absolute;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 15px;
+  border-radius: 12px;
+  background: var(--smoke);
+  color: white;
+  z-index: 16;
+}
+.preview .freeReset svg {
+  width: 18px;
+  color: var(--accent);
+}
+.preview .editor {
+  display: grid;
+  gap: 10px;
+}
+.preview .editor p {
+  font:
+    550 13px/1.35 var(--font-body),
+    sans-serif;
+  color: #eee;
+  margin: 0;
+}
+.preview .editor > div {
+  display: flex;
+  gap: 6px;
+}
+.preview .editor > div button {
+  flex: 1;
+  padding: 6px;
+  font-size: 13px;
+  justify-content: center;
+}
+.preview
+  [data-quality][data-mode]
+  [role="dialog"]
+  .editor
+  button[data-route-map] {
+  display: block;
+  justify-self: center;
+  padding: 0;
+  width: min(100%, 38dvh);
+  aspect-ratio: 320/300;
+  border: 1px solid #ffffff54;
+  touch-action: manipulation;
+  background-color: #15151a;
+  background-image:
+    linear-gradient(#ffffff12 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff12 1px, transparent 1px);
+  background-size: 10% 10%;
+}
+.preview .editor button[data-route-map] svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.preview
+  [data-quality][data-mode]
+  [role="dialog"]
+  .editor
+  > button:last-child:enabled {
+  background: var(--accent);
+  color: #111;
+  justify-content: center;
+}
+.preview .garageLoader span {
+  max-width: 320px;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.4;
+}
+@media (max-height: 710px) and (orientation: portrait),
+  (max-height: 550px) and (orientation: landscape) {
+  .preview [data-mode][data-quality] .seasons button {
+    min-height: 44px;
+    font-size: 11px;
+    padding: 3px;
+  }
+  .preview .seasons svg {
+    height: 19px;
+  }
+  .preview
+    [data-mode][data-quality]
+    [data-season-garage]
+    > div:first-child
+    > button {
+    margin-top: 6px;
+    padding: 8px;
+    min-height: 46px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .preview [data-mode][data-quality] [data-season-garage] > div:last-child {
+    grid-template-columns: 29% 1fr;
+  }
+  .preview
+    [data-mode][data-quality]
+    [data-season-garage]
+    button[data-start-cue] {
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+  }
+  .preview [data-mode][data-quality] [data-season-garage] button small {
+    font-size: 10px;
+  }
+}
+
+.preview [data-mode][data-quality] [aria-label="Destination leaderboards"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.preview
+  [data-mode][data-quality]
+  [aria-label="Destination leaderboards"]
+  button {
+  min-height: 44px;
+  font-size: clamp(10px, 2.9vw, 14px);
+}

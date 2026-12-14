@@ -4,8 +4,10 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const uri=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const source=compile(await readFile('components/rally/stages.ts','utf8')).replace("from 'three'",`from '${import.meta.resolve('three')}'`);
-const {stages,stagePoints,checkpointIndices}=await import(uri(source));
+import {moduleUrl} from "./rally-test-loader.mjs";
+import {resolve} from "node:path";
+const stageUri=await moduleUrl(resolve('components/rally/stages.ts'));
+const {stages,stagePoints,checkpointIndices}=await import(stageUri);
 const {advanceCheckpoints,forwardGateCrossing,CheckpointNotifications}=await import(uri(compile(await readFile('components/rally/checkpoints.ts','utf8'))));
 test('all 24 routes accept centreline and wide on-road passes exactly once',()=>{
  for(const stage of stages.filter(s=>!['neon','mx'].includes(s.id)))for(const weather of stage.conditions)for(const reverse of [false,true])for(const offset of [0,4.5,-4.5]){
