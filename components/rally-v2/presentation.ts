@@ -20,10 +20,12 @@ import {
 } from "./landscape";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
+import { courseScale } from "../rally/stages";
 import { seasonalRoad, surfaces } from "./road";
 import { valueNoise } from "./noise";
 import { RunningGear } from "./running-gear";
 import { ghostOpacity } from "../rally/visual-resources";
+import { servicePark, fireworks } from "./park";
 import { WheelWake } from "./wake";
 import { SeasonalSound } from "./sound";
 
@@ -223,6 +225,7 @@ export class SeasonalPresentation {
   private rearAxle = new T.Vector3();
   private lastReplayTime = -1;
   private air?: Air;
+  private fireworks?: (time: number) => void;
   private wake?: WheelWake;
   private gear?: RunningGear;
   private signs: { flag: T.Mesh; post: T.Mesh }[] = [];
@@ -402,6 +405,11 @@ export class SeasonalPresentation {
     if (!scenic || !base) return;
     const height = (this.height = terrain(w, base, stage));
     finishSurface(w.atmosphere.finishLane, stage, wet);
+    if (w.selection.tour) {
+      const park = servicePark(w.atmosphere);
+      if (!w.atmosphere.reduced)
+        this.fireworks = fireworks(park, w.miniature.mobile);
+    }
     if (w.atmosphere.supporters) w.atmosphere.supporters.ground = height;
     // Reflective gate faces stay readable outside the headlamp cone. Only
     // treat the initial material, leaving checkpoint result graphics intact.
@@ -636,6 +644,7 @@ export class SeasonalPresentation {
     this.lightTime.value = reduced ? 0 : this.clock;
     this.sky?.position.copy(camera.position);
     this.clearSightline(p, camera);
+    this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
     if (this.sun) {
       const target = this.sun.target;
@@ -660,7 +669,13 @@ export class SeasonalPresentation {
         wheel ? Math.abs(wheel.z) : 1.33,
       );
     }
-    this.field?.update(p, low, reduced ? 0 : dt, camera);
+    this.field?.update(
+      p,
+      low,
+      reduced ? 0 : dt,
+      camera,
+      !!w.selection.tour && w.mode === "celebrating",
+    );
     w.atmosphere.supporters?.update(camera, this.lightTime.value);
     if (this.motes) this.motes.visible = !low;
     if (this.motes && !low && dt > 0) {
@@ -761,7 +776,11 @@ export class SeasonalPresentation {
     }
     sound.stream = T.MathUtils.clamp(1 - waterDistance / 31, 0, 1);
     sound.traffic = this.field
-      ? T.MathUtils.clamp(1 - Math.abs(p.x + 89) / 43, 0, 1)
+      ? T.MathUtils.clamp(
+          1 - Math.abs(p.x + 89 * courseScale(w.selection)) / 43,
+          0,
+          1,
+        )
       : 0;
     let nearest = Infinity,
       pan = 0;
@@ -830,6 +849,7 @@ export class SeasonalPresentation {
     this.height = undefined;
     this.air = undefined;
     this.tracks = undefined;
+    this.fireworks = undefined;
     this.wake = undefined;
     this.signs.length = 0;
     this.gates = [];

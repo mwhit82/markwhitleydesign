@@ -22,7 +22,7 @@ export function Standings({onClose,presets,stage}:{presets?:Record<string,StageS
  useEffect(()=>{const timer=setTimeout(()=>setSearch(filters.search.trim()),300);return()=>clearTimeout(timer);},[filters.search]);
  const place=presets?.[filters.stage];
  const biome=place?.stage??filters.stage;
- const query=new URLSearchParams(Object.entries({...filters,...(place?{stage:place.stage,region:place.region??"original"}:{}),...(preset?{region:preset.region??"original",stage:preset.stage,weather:preset.weather,reverse:String(preset.reverse),track:String(preset.track??1),timeOfDay:timeOfDay(preset)}:{}),search,period,edition:seasons?'v2':''}).filter(([,v])=>v!=='')).toString();
+ const query=new URLSearchParams(Object.entries({...filters,...(seasons?{tour:"2"}:{}),...(place?{stage:place.stage,region:place.region??"original"}:{}),...(preset?{region:preset.region??"original",stage:preset.stage,weather:preset.weather,reverse:String(preset.reverse),track:String(preset.track??1),timeOfDay:timeOfDay(preset)}:{}),search,period,edition:seasons?'v2':''}).filter(([,v])=>v!=='')).toString();
  useEffect(()=>{
   const version=++generation.current;pending.current?.abort();const abort=new AbortController();pending.current=abort;setWindow(null);setRows([]);setMine([]);setCursor(null);setBusy(true);setError('');
   fetch(`/api/rally/standings?${query}`,{signal:abort.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw Error(data.error);if(version===generation.current){setWindow(data.window);setRows(data.entries);setMine(data.me??[]);setCursor(data.cursor);}}).catch(e=>{if(!abort.signal.aborted)setError(e.message||'Could not load times.');}).finally(()=>{if(version===generation.current)setBusy(false);});

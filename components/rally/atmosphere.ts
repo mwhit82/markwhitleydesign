@@ -76,7 +76,7 @@ export class Atmosphere {
    const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,1,Math.min(.15,w*.15,h*.15,d*.15)),mat(color));mesh.position.set(x,y,z);mesh.receiveShadow=true;parent.add(mesh);return mesh;
   };
   const tent=new T.Group();tent.position.copy(center);tent.rotation.y=angle;this.group.add(tent);
-  box(17,.12,18,kart||city||neon?'#4e555b':'#cfbd92',0,.02,0,tent);
+  if(!selection?.tour)box(17,.12,18,kart||city||neon?'#4e555b':'#cfbd92',0,.02,0,tent);
   const approach=Array.from({length:81},(_,i)=>this.layout.approach.getPointAt(i/80)),vertices:number[]=[],indices:number[]=[];
   approach.forEach((p,i)=>{const tangent=this.layout.approach.getTangentAt(i/80),right=new T.Vector3(tangent.z,0,-tangent.x).normalize().multiplyScalar(kart?4:5.6);vertices.push(p.x-right.x,p.y+.075,p.z-right.z,p.x+right.x,p.y+.075,p.z+right.z);if(i<80){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}});
   const laneGeometry=new T.BufferGeometry();laneGeometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));laneGeometry.setIndex(indices);laneGeometry.computeVertexNormals();
@@ -90,7 +90,7 @@ export class Atmosphere {
    const roof=box(16,.7,15,'#d95637',0,6,0,tent);this.roofs.push(roof);box(16,.3,15,'#eee4c9',0,5.6,0,tent);
    for(const x of [-6,6])for(const z of [-3,3]){box(1,1.8,.8,'#eee4c9',x,.9,z,tent);box(.7,.5,.85,'#2e4445',x,1.35,z,tent);box(.15,1.2,.2,'#242e2b',x+.6,.8,z,tent);}
    box(6,3,7,'#ac9980',11,1.5,0,tent);
-  }else{
+  }else if(!selection?.tour){
   for(const x of [-5,5])for(const z of [-4,4])box(.22,4.8,.22,'#f7eed8',x,2.4,z,tent);
   for(const side of [-1,1]) {const roof=box(5.6,.18,9.6,'#df5838',side*2.55,5.35,0,tent);roof.rotation.z=-side*.3;this.roofs.push(roof);}
   box(10.6,.6,.18,'#fff0d0',0,4.65,4.5,tent);
@@ -118,6 +118,7 @@ export class Atmosphere {
     for(const side of [j%2?1:-1,j%2?-1:1])for(const distance of [7.8,9,11,14,18]) {
      if(chosen)break;
      const candidate=p.clone().addScaledVector(right,side*distance).addScaledVector(dir,(j-2.5)*1.4);
+     if(selection?.tour && candidate.distanceTo(center)<12)continue;
      if((!kart||(Math.abs(candidate.x)<114&&Math.abs(candidate.z)<114))&&points.every(q=>q.distanceTo(candidate)>7)&& (finish?this.reservedPath.every(q=>q.distanceTo(candidate)>6.8):!this.reserved(candidate.x,candidate.z))&&this.spectators.every(q=>Math.hypot(q.x-candidate.x,q.z-candidate.z)>1.1)){chosen=candidate;break;}
     }
     // Guaranteed safe fallback behind the finish spectator barrier on extended apron.

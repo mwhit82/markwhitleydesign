@@ -1,4 +1,4 @@
-import { lapCount, boardKey, validSelection, compatibleCar, stagePoints, checkpointIndices, type StageSelection } from './stages';
+import { courseScale,lapCount, boardKey, validSelection, compatibleCar, stagePoints, checkpointIndices, type StageSelection } from './stages';
 export type GhostSource = 'off' | 'personal' | 'leader';
 export type Replay = { version:1|2; car:number; selection:StageSelection; time:number; samples:number[][] };
 export function replayKey(selection:StageSelection,car:number) {return `rally-replay:${boardKey(selection)}:${car}`;}
@@ -6,8 +6,9 @@ export function validReplay(value:unknown): value is Replay {
  if(!value || typeof value!=='object')return false;
  const r=value as Replay;
  if(![1,2].includes(r.version) || !Number.isInteger(r.car)||r.car<0||r.car>10||!validSelection(r.selection)||!compatibleCar(r.selection,r.car)||!Number.isFinite(r.time)||r.time<=0||r.time>600||!Array.isArray(r.samples)||r.samples.length<2||r.samples.length>2600)return false;
+ const extent=courseScale(r.selection);
  let previous=-1;
- for(const s of r.samples){if(!Array.isArray(s)||s.length!==(r.version===2?7:4)||!s.every(Number.isFinite)||s[0]<0||s[0]<previous||s[0]>r.time+.01||Math.abs(s[1])>100||Math.abs(s[2])>100)return false;if(r.version===2&&(s[4]<-.5||s[4]>16||Math.abs(s[5])>1.2||Math.abs(s[6])>1.2))return false;previous=s[0];}
+ for(const s of r.samples){if(!Array.isArray(s)||s.length!==(r.version===2?7:4)||!s.every(Number.isFinite)||s[0]<0||s[0]<previous||s[0]>r.time+.01||Math.abs(s[1])>100*extent||Math.abs(s[2])>100*extent)return false;if(r.version===2&&(s[4]<-.5||s[4]>16||Math.abs(s[5])>1.2||Math.abs(s[6])>1.2))return false;previous=s[0];}
  return r.samples[0][0]<=.1 && Math.abs(previous-r.time)<.01;
 }
 export function headingBetween(a:number,b:number,t:number){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}

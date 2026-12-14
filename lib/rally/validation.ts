@@ -1,17 +1,17 @@
 import {advanceCheckpoints,segmentDistance} from '../../components/rally/checkpoints';
 import { matchingReplay } from "../../components/rally/replay";
-import { lapCount, checkpointIndices, stagePoints, validSelection, compatibleCar, type StageSelection } from '../../components/rally/stages';
+import { courseScale,lapCount, checkpointIndices, stagePoints, validSelection, compatibleCar, type StageSelection } from '../../components/rally/stages';
 export function validName(name: unknown): name is string { return typeof name==='string' && /^[\p{L}\p{N} _.-]{2,20}$/u.test(name.trim()); }
 export function validCar(car: unknown,selection?:StageSelection): car is number { return Number.isInteger(car) && Number(car)>=0 && Number(car)<11 && (!selection||compatibleCar(selection,Number(car))); }
 export function validateRun(selection: StageSelection, time: unknown, trace: unknown, elapsed: number) {
   if(!validSelection(selection) || typeof time!=='number' || !Number.isFinite(time) || time<15 || time>600 || time>elapsed+1) return false;
   if(!Array.isArray(trace) || trace.length<20 || trace.length>2600) return false;
-  const points=stagePoints(selection);
+  const points=stagePoints(selection),extent=courseScale(selection);
   let previous:number[]|null=null, checkpoint=0,lap=1,finishArmed=false;
   for(const row of trace) {
     if(!Array.isArray(row) || row.length!==3 || !row.every(v=>typeof v==='number' && Number.isFinite(v))) return false;
     const [t,x,z]=row;
-    if(t<0 || t>time+.1 || Math.abs(x)>82 || Math.abs(z)>77) return false;
+    if(t<0 || t>time+.1 || Math.abs(x)>81*extent+1 || Math.abs(z)>76*extent+1) return false;
     if(previous) {
       const dt=t-previous[0];
       if(dt<0 || dt>.6 || Math.hypot(x-previous[1],z-previous[2])>27*dt+1.2) return false;

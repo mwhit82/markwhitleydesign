@@ -1,7 +1,8 @@
 import {specialVehicle,addHoverLights} from './special-vehicle';
-import {stageVehicle} from './stages';
+import {courseScale,stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
+import {sitesFor,climbs,type Site} from "../rally-v2/landmarks";
 import {DriveInput} from "../rally-v2/drive-input";
 import {carrySlide, cornerGrip, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
@@ -170,7 +171,7 @@ export class RallyWorld {
   }
   private playbackHeight(x:number,z:number,desired:number){
     const floor=Math.max(desired,this.presentation?.groundAt(x,z)??0);
-    if(this.rampBounds && Math.abs(x)<85 && Math.abs(z)<80){
+    if(this.rampBounds && Math.abs(x)<85*courseScale(this.selection) && Math.abs(z)<80*courseScale(this.selection)){
       let raised=false;
       for(const {min,max} of this.rampBounds){
         if(x>=min.x && x<=max.x && -z>=min.y && -z<=max.y){raised=true;break;}
@@ -187,6 +188,7 @@ export class RallyWorld {
   private mud:T.InstancedMesh|null=null;
   private snow:T.InstancedMesh|null=null;
   recoveryPenalty=0;
+  sites: Site[]=[];
   obstacles: { x: number; z: number; radius: number }[] = [];
   scene = new T.Scene();
   camera = new T.OrthographicCamera();
@@ -381,11 +383,13 @@ export class RallyWorld {
       this.scene.add(this.driverCamera.camera);
       try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
     }
-    const yard=this.selection.yard, extent=yard?2:1;
+    const yard=this.selection.yard, extent=courseScale(this.selection);
     this.ramps=selectRamps(this.points,this.selection);
     if(this.presentation && !this.ramps.length)this.ramps=selectRamps(this.points,this.selection,true);
     if(yard)this.ramps=this.ramps.slice(0,yard.features);
     this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile,this.presentation?.createSupporters(),this.presentation?this.ramps:[]);
+    this.sites=this.selection.tour?sitesFor(this.points,this.atmosphere):[];
+    if(this.selection.tour)this.ramps=this.ramps.concat(climbs(this.points,this.selection,this.ramps));
     const stage = stageDefinition(this.selection);
     const weather = this.selection.weather,preset=lighting(this.selection),sky=timeOfDay(this.selection)==='midday'?stage.sky:preset.sky;
     const fogColor=new T.Color(sky);if(weather==="fog"||weather==="haze")fogColor.lerp(new T.Color(timeOfDay(this.selection)==="night"?"#657487":"#c2c9c4"),.55);
@@ -474,6 +478,7 @@ export class RallyWorld {
       (!!this.presentation && this.ramps.some(r=>Math.hypot(x-this.points[r.index].x,z-this.points[r.index].z)<27)));this.root.add(this.scenery.group);
     this.surfaceEffects=new SurfaceEffects(this.selection,this.points,this.atmosphere.reduced,this.points,this.ramps,!!this.presentation);this.root.add(this.surfaceEffects.group);
     const propsStart=this.root.children.length;
+    this.obstacles.push(...this.sites);
     const treePlaces:{x:number;z:number;h:number}[]=[];
     let seed = 42;
     const random = () => {
@@ -483,7 +488,7 @@ export class RallyWorld {
     for (let i = 0; i < (isCircuit(this.selection)?0:yard?yard.features*55:170); i++) {
       const x = (random() - 0.5) * 158 * extent,
         z = (random() - 0.5) * 148 * extent;
-      if (this.nearest(x, z).distance < 9 || this.atmosphere.reserved(x,z)) continue;
+      if (this.sites.some(s=>Math.hypot(x-s.x,z-s.z)<11)||this.nearest(x, z).distance < 9 || this.atmosphere.reserved(x,z)) continue;
       this.obstacles.push({ x, z, radius: 1.5 });
       const h = 3 + random() * 5;
       if (stage.id === "desert") {
@@ -774,7 +779,7 @@ export class RallyWorld {
         const controller=new AbortController();this.ghostAbort=controller;
         const timeout=setTimeout(()=>controller.abort(),5000);
         try {
-          const query=new URLSearchParams({...(this.presentation?{edition:"v2"}:{}),...(this.selection.region?{region:this.selection.region}:{}),stage:this.selection.stage,weather:this.selection.weather,reverse:String(this.selection.reverse),timeOfDay:timeOfDay(this.selection),...(isCircuit(this.selection)?{laps:String(lapCount(this.selection)),circuitVersion:"2"}:{}),track:String(this.selection.track??1),car:String(this.selected)});
+          const query=new URLSearchParams({...(this.presentation?{edition:"v2"}:{}),...(this.selection.tour?{tour:"2"}:{}),...(this.selection.region?{region:this.selection.region}:{}),stage:this.selection.stage,weather:this.selection.weather,reverse:String(this.selection.reverse),timeOfDay:timeOfDay(this.selection),...(isCircuit(this.selection)?{laps:String(lapCount(this.selection)),circuitVersion:"2"}:{}),track:String(this.selection.track??1),car:String(this.selected)});
           const response=await fetch(`/api/rally/ghost?${query}`,{signal:this.ghostAbort.signal});
           if(!response.ok)throw new Error("unavailable");const data=await response.json();replay=data.replay;label=data.name?`Leader: ${data.name}`:"Leader";
         }finally{clearTimeout(timeout);}
@@ -1176,7 +1181,7 @@ export class RallyWorld {
       this.vehicle.rotation.z = this.presentation && this.selected<8 ? 0 : -steer * Math.min(Math.abs(speed) / 200, 0.07);
       this.vehicle.position.y =
         Math.sin(now * 0.033) * Math.min(Math.abs(speed) * 0.002, 0.035);
-      const maxX=this.selection.yard?162:81,maxZ=this.selection.yard?152:76;
+      const extent=courseScale(this.selection), maxX=81*extent,maxZ=76*extent;
       if(Math.abs(this.vehicle.position.x)>maxX||Math.abs(this.vehicle.position.z)>maxZ){
         this.vehicle.position.x=T.MathUtils.clamp(this.vehicle.position.x,-maxX,maxX);
         this.vehicle.position.z=T.MathUtils.clamp(this.vehicle.position.z,-maxZ,maxZ);
@@ -1225,7 +1230,11 @@ export class RallyWorld {
 
     }
     if(this.mode==="celebrating"){
-      this.arrival+=dt;const t=Math.min(1,this.arrival/(this.selection.stage==='kart'?6:3)),ease=this.selection.stage==='kart'?t*t*(3-2*t):1-Math.pow(1-t,3);
+      const show=this.selection.tour&&!this.atmosphere.reduced;
+      const previous=this.arrival;
+      this.arrival+=dt;
+      if(show && previous<1.55 && this.arrival>=1.55)this.atmosphere.celebrate();
+      const t=Math.min(1,this.arrival/(this.selection.stage==='kart'?6:3)),ease=this.selection.stage==='kart'?t*t*(3-2*t):1-Math.pow(1-t,3);
       const {finish,approach}=this.atmosphere.layout;
       const lead=this.arrivalFrom.distanceTo(finish),length=approach.getLength(),travel=ease*(lead+length);
       const u=Math.max(0,Math.min(1,(travel-lead)/length));
@@ -1233,7 +1242,10 @@ export class RallyWorld {
       else this.vehicle.position.copy(approach.getPointAt(u));
       const tangent=travel<lead?finish.clone().sub(this.arrivalFrom):approach.getTangentAt(u);
       this.vehicle.rotation.set(this.selection.stage==='kart'?T.MathUtils.lerp(this.vehicle.rotation.x,-Math.atan2(tangent.y,Math.hypot(tangent.x,tangent.z)),1-Math.exp(-dt*10)):0,headingBetween(this.arrivalAngle,Math.atan2(tangent.x,tangent.z),Math.min(1,t*6)),0,this.selection.stage==='kart'?'YXZ':'XYZ');
-      if(t===1){this.atmosphere.celebrate();this.setMode("finished");}
+      if(t===1 && (!show||this.arrival>=4.9)){
+        if(!show)this.atmosphere.celebrate();
+        this.setMode("finished");
+      }
     }
     if(this.mode==="finished"&&this.replayEnabled&&this.resultReplay){
       this.replayClock=(this.replayClock+dt)%this.resultReplay.time;
@@ -1324,6 +1336,20 @@ export class RallyWorld {
       }else{
         target.add(new T.Vector3(8,0,-8));desired=target.clone().add(new T.Vector3(24,22,30));this.camera.zoom=1.1;
       }
+    } else if(this.selection.tour && this.mode==="celebrating" && !this.atmosphere.reduced){
+      const {center,angle}=this.atmosphere.layout;
+      const reveal=T.MathUtils.smoothstep(this.arrival,0,1.65);
+      target.lerp(center, reveal);
+      target.y+=3.1*reveal;
+      // Arc around the approach at a constant radius instead of cutting through the overhead pole.
+      const bearing=headingBetween(Math.PI/4,angle+Math.atan2(7,-34),reveal);
+      const radius=T.MathUtils.lerp(Math.hypot(28,28),Math.hypot(7,34),reveal);
+      // Portrait shows more ground in front of the stand. Keep the near plane clear of it.
+      const portrait=T.MathUtils.smoothstep(this.viewport.height/this.viewport.width,1.15,2)*reveal;
+      desired=target.clone().addScaledVector(new T.Vector3(Math.sin(bearing)*radius,36-14*reveal+5*portrait,Math.cos(bearing)*radius),1+.24*portrait);
+      this.camera.position.copy(desired);
+      const zoom=Math.min(1.95,2.12*this.viewport.width/this.viewport.height);
+      this.camera.zoom=T.MathUtils.lerp(1.19,zoom,reveal);
     } else if(this.mode==="celebrating" || this.mode==="finished") {
       target.lerp(this.atmosphere.layout.center,.6);
       if(this.mode==="finished"){if(this.host.clientWidth>this.host.clientHeight)target.add(new T.Vector3(8,0,-8));else target.y-=8;}

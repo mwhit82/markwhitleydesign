@@ -322,11 +322,19 @@ export function SetupArt({
       style={{ backgroundImage: "url(" + image + ")" }}
     >
       {line && (
-        <svg viewBox={selection.yard ? "-164 -154 328 308" : "-80 -76 160 152"}>
+        <svg
+          viewBox={
+            selection.yard
+              ? "-164 -154 328 308"
+              : selection.tour
+                ? "-114 -108 228 216"
+                : "-80 -76 160 152"
+          }
+        >
           <polyline
             points={line}
             stroke="currentColor"
-            strokeWidth={selection.yard ? 15 : 8}
+            strokeWidth={selection.yard ? 15 : selection.tour ? 11 : 8}
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"

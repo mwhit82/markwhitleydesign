@@ -15,7 +15,7 @@ export type Weather = 'clear'|'rain'|'fog'|'snow'|'wind'|'haze';
 export const timesOfDay = ['sunrise','midday','sunset','night'] as const;
 export type TimeOfDay = typeof timesOfDay[number];
 export const timeNames:Record<TimeOfDay,string>={sunrise:'Sunrise',midday:'Midday',sunset:'Sunset',night:'Night'};
-export type StageSelection = { region?:Region;yard?:Yard;stage: StageId; weather: Weather; reverse: boolean; track?:1|2|3; laps?:1|3|5; circuitVersion?:2; timeOfDay?:TimeOfDay };
+export type StageSelection = { tour?:2; region?:Region;yard?:Yard;stage: StageId; weather: Weather; reverse: boolean; track?:1|2|3; laps?:1|3|5; circuitVersion?:2; timeOfDay?:TimeOfDay };
 export function timeOfDay(s:StageSelection):TimeOfDay{return s.timeOfDay??'midday';}
 export const initialStage: StageSelection = {stage:'forest',weather:'clear',reverse:false};
 export const weatherNames: Record<Weather,string> = {clear:'Clear',rain:'Rain',fog:'Fog',snow:'Snowfall',wind:'Wind',haze:'Dust haze'};
@@ -23,6 +23,7 @@ export function stageDefinition(selection: StageSelection) { return stages.find(
 export function validSelection(value: unknown): value is StageSelection {
   if(!value || typeof value !== 'object') return false;
   const s=value as StageSelection;
+  if(s.tour!==undefined&&(s.tour!==2||isCircuit(s)))return false;
   if(s.yard!==undefined)return false;
   if(s.region!==undefined && (typeof s.region!=="string"||!Object.hasOwn(regions,s.region)||regions[s.region].stage!==s.stage||!regions[s.region].conditions.includes(s.weather)))return false;
   return (s.laps===undefined || (s.circuitVersion===2&&[1,3,5].includes(s.laps))) && (s.circuitVersion===undefined||s.circuitVersion===2) && (isCircuit(s)||(s.laps===undefined&&s.circuitVersion===undefined)) && (s.track===undefined || [1,2,3].includes(s.track)) && (trackNumber(s)<=trackNames[s.stage]?.length) && (!['nyc','neon','mx'].includes(s.stage)||(trackNumber(s)===1&&s.circuitVersion===2)) && (s.timeOfDay===undefined || timesOfDay.includes(s.timeOfDay)) && typeof s.reverse==='boolean' && stages.some(stage=>stage.id===s.stage && (stage.conditions as readonly string[]).includes(s.weather));
@@ -30,10 +31,12 @@ export function validSelection(value: unknown): value is StageSelection {
 export function isCircuit(s:Pick<StageSelection,'stage'>){return ['kart','nyc','neon','mx'].includes(s.stage);}
 export function boardKey(s:StageSelection):string{
  if(s.yard)return "practice";
+ if(s.tour)return "tour2:"+boardKey({...s,tour:undefined});
  if(s.region)return s.region+":"+boardKey({...s,region:undefined});
  if(isCircuit(s)&&s.circuitVersion===2){const key=`v3:${s.stage}:track${trackNumber(s)}:${s.reverse?'reverse':'forward'}:laps${lapCount(s)}`;return s.weather==='clear'&&timeOfDay(s)==='midday'?key:`${key}:${s.weather}:${timeOfDay(s)}`;}
  const key=`v2:${s.stage}:${s.weather}:${s.reverse?'reverse':'forward'}`;const timed=timeOfDay(s)==='midday'?key:`${key}:${timeOfDay(s)}`;return trackNumber(s)===1?timed:`${timed}:track${trackNumber(s)}`;
 }
+export function courseScale(s?: StageSelection){return s?.yard?2:s?.tour?1.42:1;}
 export function stageCurve(selection: StageSelection) {
   return new CatmullRomCurve3(routeControlPoints(selection).map(([x,z])=>new Vector3(x,0,z)),isCircuit(selection)&&selection.circuitVersion===2,'catmullrom',.4);
 }
@@ -74,6 +77,22 @@ const extraRoutes:Record<StageId,readonly (readonly (readonly [number,number])[]
 };
 export function routeControlPoints(s:StageSelection):readonly (readonly [number,number])[]{
  if(s.yard)return s.yard.path;
+ if(s.tour){
+  let line=routeControlPoints({...s,tour:undefined});
+  if(!s.region && trackNumber(s)===1){
+    // Open the forest approach and give the snow stage a long lakeside straight.
+    if(s.stage==="forest")line=[[-64,55],[-63,12],[-61,-34],...line.slice(4)];
+    if(s.stage==="alpine")line=[[-65,55],[-61,12],[-57,-38],...line.slice(5)];
+  }
+  const scale=courseScale(s);
+  // Ease alternating kinks into sweepers. Keep both timing lines fixed on the enlarged map.
+  return line.map(([x,z],i)=>{
+   const a=line[i-1],b=line[i+1];
+   if(!a||!b)return [x*scale,z*scale] as const;
+   const mix=.105;
+   return [(x+mix*(a[0]+b[0]-2*x))*scale,(z+mix*(a[1]+b[1]-2*z))*scale] as const;
+  });
+ }
  if(s.region){
   if(trackNumber(s)===1)return regions[s.region].points as [number,number][];
   const source=({scotland:"mountain",namibia:"forest",japan:"alpine"} as const)[s.region];

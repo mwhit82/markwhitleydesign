@@ -88,6 +88,7 @@ export const presets: Record<string, StageSelection> = Object.fromEntries(
   locations.map((l) => [
     l.name,
     {
+      tour: 2,
       stage: l.stage,
       track: l.track,
       weather: l.weather,

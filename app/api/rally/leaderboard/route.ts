@@ -14,7 +14,7 @@ export async function GET(request:Request) {
     const window=readBoardWindow(q);
     if(!window)return Response.json({error:'Invalid leaderboard period'},{status:400});
     if(q.has('week')&&q.get('week')!==window.week)return Response.json({error:'A new week has started. Refreshing the board.'},{status:409});
-    const selection={...(q.has('region')?{region:q.get('region')}:{}),...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1};
+    const selection={...(q.has('tour')?{tour:Number(q.get('tour'))}:{}),...(q.has('region')?{region:q.get('region')}:{}),...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1};
     const offset=Number(q.get('offset')||0),car=q.get('car');
     if(!space||!validSelection(selection)||!supportsStage(space,selection)||!Number.isInteger(offset)||offset<0||offset>100000 || (car!==null&&!validCar(Number(car),selection))) return Response.json({error:'Invalid board'},{status:400});
     const board=periodBoardKey(`${space}:${boardKey(selection)}${car===null?'':`:car${car}`}`,window);

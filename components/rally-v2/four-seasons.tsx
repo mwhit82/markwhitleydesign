@@ -8,7 +8,7 @@ import styles from "./seasons.module.css";
 import type { StageSelection } from "../rally/stages";
 
 import { destination, locations, presets, sandbox } from "./destinations";
-import { stagePoints } from "../rally/stages";
+import { courseScale, stagePoints } from "../rally/stages";
 import { useMemo } from "react";
 
 const photos = {
@@ -40,7 +40,7 @@ function SeasonSelect({
           selection: selection.yard ? selection : sandbox(),
         },
       ].map((l) => {
-        const s = l.selection.yard ? 2 : 1;
+        const s = courseScale(l.selection);
         return {
           ...l,
           line: stagePoints(l.selection)

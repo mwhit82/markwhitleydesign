@@ -1,3 +1,5 @@
+import { landmark } from "./landmarks";
+import { courseScale } from "../rally/stages";
 import { regions } from "./destinations";
 import { daylight } from "./daylight";
 import * as T from "three";
@@ -38,7 +40,7 @@ export function paintRoad(
   if (weather === "rain") {
     p.fillStyle = "#262e38";
     p.globalAlpha = 0.25;
-    p.fillRect(-85, -80, 170, 160);
+    p.fillRect(-170, -160, 340, 320);
   }
   p.lineCap = "round";
   p.lineJoin = "round";
@@ -73,13 +75,27 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position,
     colors = new Float32Array(pos.count * 3);
-  const extent = world.selection?.yard ? 2 : 1;
+  const extent = courseScale(world.selection);
   const color = new T.Color(
       world.selection?.region
         ? regions[world.selection.region].ground
         : ground[stage],
     ),
     c = new T.Color();
+  const highland = world.selection?.region === "scotland";
+  const cliffs = stage === "mountain" && !world.selection?.region;
+  const dunes = world.selection?.region === "namibia";
+  const rise = highland
+    ? 13
+    : cliffs
+      ? 10
+      : dunes
+        ? 6
+        : stage === "mountain"
+          ? 8
+          : 4;
+  const stone = new T.Color(cliffs ? 0xb4957b : 0x626663),
+    snow = new T.Color(0xdbdee1);
   const heights = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const stretch = (a: number) =>
@@ -89,27 +105,50 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     pos.setX(i, x);
     pos.setZ(i, z);
     const outer = Math.max(Math.abs(x), Math.abs(z)) / extent;
-    const clearance =
-      outer > 96
+    const clearance = world.atmosphere.reserved(x, z)
+      ? 0
+      : outer > 96
         ? outer - 70
-        : world.atmosphere.reserved(x, z)
-          ? 0
-          : index.nearest(x, z).distance;
+        : index.nearest(x, z).distance;
     const slope = T.MathUtils.smoothstep(clearance, 8, 24);
     const hum =
       0.6 +
       0.22 * Math.sin(x * 0.22 + z * 0.087) +
       0.18 * Math.cos(z * 0.25 - x * 0.08);
     const far = T.MathUtils.smoothstep(outer, 83, 175);
-    const height =
+    // Keep both shoulders clear, then raise rock faces and broken ridgelines.
+    const ridge = world.selection?.tour
+      ? T.MathUtils.smoothstep(clearance, cliffs ? 11 : 12, cliffs ? 19 : 34) *
+        rise *
+        (0.68 + 0.32 * Math.sin(x * 0.12 + z * 0.08) + 0.17 * hum)
+      : 0;
+    let height =
       -0.27 +
-      T.MathUtils.smoothstep(Math.abs(x + 89), 5, 11) *
-        (slope * (hum * (stage === "desert" ? 2.35 : 1.55) + random() * 0.095) +
+      T.MathUtils.smoothstep(Math.abs(x + 89 * extent), 5, 11) *
+        (ridge +
+          slope *
+            (hum * (stage === "desert" ? 2.35 : 1.55) + random() * 0.095) +
           far * (8 + 6 * hum + 5 * Math.sin(z * 0.12) * Math.sin(x * 0.09)));
+    // Carve a level terrace under buildings so the uphill face cannot
+    // swallow a roof or leave foundations hanging over the downhill edge.
+    if (clearance > 8 && world.sites)
+      for (const [j, site] of world.sites.entries()) {
+        const d2 = (x - site.x) ** 2 + (z - site.z) ** 2;
+        if (d2 > 121 || j % 3 === 1) continue;
+        const shelf = cliffs ? 4 : highland ? 2.8 : 1;
+        const blend =
+          T.MathUtils.smoothstep(clearance, 8, 12) *
+          (1 - T.MathUtils.smoothstep(d2, 36, 121));
+        height = T.MathUtils.lerp(height, shelf, blend);
+      }
     pos.setY(i, height);
     heights[i] = height;
     c.copy(color).multiplyScalar(0.61 + hum * 0.48 + random() * 0.21);
     if (stage === "alpine") c.lerp(color, 0.57);
+    if (ridge > 1 && (highland || cliffs || stage === "mountain"))
+      c.lerp(stone, Math.min(0.93, ridge * 0.15));
+    if (highland && ridge > 10)
+      c.lerp(snow, Math.min(0.86, (ridge - 10) * 0.21));
     c.toArray(colors, i * 3);
   }
   geo.setAttribute("color", new T.BufferAttribute(colors, 3));
@@ -313,7 +352,8 @@ export class Field {
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
     const occupied: { x: number; z: number; r: number }[] = [];
-    const yard = world.selection?.yard;
+    const yard = world.selection?.yard,
+      extent = courseScale(world.selection);
     const region = world.selection?.region;
     const tree = () =>
       region === "scotland"
@@ -395,7 +435,7 @@ export class Field {
     };
     const clear = (x: number, z: number, r: number) => {
       if (
-        Math.abs(x + 89) < 5 + r ||
+        Math.abs(x + 89 * extent) < 5 + r ||
         world.atmosphere.reserved(x, z) ||
         index.nearest(x, z).distance < 7.8 + r
       )
@@ -408,12 +448,28 @@ export class Field {
       return true;
     };
     // The physics generator owns every obstacle position. Keep its exact order and radius.
-    for (const { x, z } of world.obstacles) {
+    for (const [i, site] of (world.sites ?? []).entries()) {
+      const model = landmark(world.selection, i);
+      const { x, z } = site;
+      model.position.set(x, height(x, z), z);
+      model.rotation.y = 0.24 + 0.34 * Math.sin(i * 6.9);
+      model.userData.anchor = site.anchor;
+      this.group.add(model);
+      occupied.push({ x, z, r: 10 });
+    }
+    for (const { x, z, radius } of world.obstacles) {
+      if (radius > 6) continue;
       occupied.push({ x, z, r: 1.6 });
       if (stage === "mountain") add(rock, x, z, 1.55);
       else add(tree(), x, z, 0.64 + random() * 0.55);
     }
-    if (!yard) this.traffic = serviceRoad(this.group, library, stage);
+    if (!yard) {
+      const verge = world.selection?.tour ? new T.Group() : this.group;
+      verge.position.x = -89 * (extent - 1);
+      if (verge !== this.group) this.group.add(verge);
+      const drive = serviceRoad(verge, library, stage);
+      if (drive) this.traffic = (t, x) => drive(t, x - verge.position.x);
+    }
     const firstBank = occupied.length;
     if (!yard || yard.features >= 2)
       streams(world, this.group, height, occupied, add, this.wind);
@@ -461,10 +517,17 @@ export class Field {
       if (clear(vx, vz, 2.1)) add("service", vx, vz, 0.93, yaw + 0.12);
     }
     const { center, angle } = world.atmosphere.layout;
+    const bay = world.selection?.tour ? 12 : 7;
     for (const side of [-1, 1]) {
-      const x = center.x + side * Math.cos(angle) * 7,
-        z = center.z - side * Math.sin(angle) * 7;
-      if (index.nearest(x, z).distance > 8)
+      const x = center.x + side * Math.cos(angle) * bay,
+        z = center.z - side * Math.sin(angle) * bay;
+      if (
+        index.nearest(x, z).distance > 8 &&
+        (!world.selection?.tour ||
+          world.atmosphere.layout.approach
+            .getPoints(12)
+            .every((p) => Math.hypot(p.x - x, p.z - z) > 7))
+      )
         add(side < 0 ? "rescue" : "service", x, z, 0.78, angle);
     }
     for (
@@ -726,8 +789,8 @@ export class Field {
         continue;
       for (const { x, z, size } of bucket.items) {
         if (size < 0.5) continue;
-        const ix = Math.round(gridPosition(x)),
-          iz = Math.round(gridPosition(z)),
+        const ix = Math.round(gridPosition(x / extent)),
+          iz = Math.round(gridPosition(z / extent)),
           radius = Math.min(6, 2.9 * size);
         for (let i = ix - 3; i <= ix + 3; i++)
           for (let j = iz - 3; j <= iz + 3; j++) {
@@ -935,7 +998,13 @@ export class Field {
     unused.forEach((m) => m.dispose());
     this.group.name = "seasonal-field";
   }
-  update(car: T.Vector3, low: boolean, dt: number, camera?: T.Camera) {
+  update(
+    car: T.Vector3,
+    low: boolean,
+    dt: number,
+    camera?: T.Camera,
+    serviceView = false,
+  ) {
     this.wind.value += dt;
     this.speed.value =
       dt > 0 ? Math.min(1, this.driver.value.distanceTo(car) / dt / 15) : 0;
@@ -979,6 +1048,7 @@ export class Field {
       const visible = distance < (c.detail ? (low ? 43 : 69) : low ? 81 : 113);
       const shadow = c.shadow && distance < (low ? 42 : 65);
       const useAtlas =
+        !serviceView &&
         c.canopy &&
         Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
       if (c.canopy) {

@@ -9,6 +9,7 @@ export function browseRequest(q:URLSearchParams){
  if((laps!==null&&!['1','3','5'].includes(laps))||(track!==null&&!/^[1-3]$/.test(track))||(stage&&!stages.some(s=>s.id===stage))||(weather&&!stages.some(s=>(s.conditions as readonly string[]).includes(weather)))||(day&&!(timesOfDay as readonly string[]).includes(day))||(direction!==null&&!['true','false'].includes(direction))||(car!==null&&!/^(?:[0-9]|10)$/.test(car))||search.length>20) return null;
  const cursor=q.get('cursor')||'0';if(!/^\d{1,6}$/.test(cursor))return null;const offset=Number(cursor),board=0;
  const selections:StageSelection[]=[];
+ const tour=q.has("tour");if(tour&&(space!=="rally2"||q.get("tour")!=="2"))return null;
  const region=q.get("region");
  if(region && (space!=="rally2" || (region!=="original"&&!Object.hasOwn(regions,region))))return null;
  for(const s of stages)if(space==='rally'||!isCircuit({stage:s.id}))for(const w of s.conditions)for(const r of [false,true])for(const d of stageTimes(s.id))for(const layout of stageLayouts(s.id) as (1|2|3)[])for(const count of (isCircuit({stage:s.id})?[1,3,5]:[1]) as (1|3|5)[]){
@@ -19,6 +20,7 @@ export function browseRequest(q:URLSearchParams){
     if((!region||region===key)&&place.stage===s.id&&place.conditions.includes(w))selections.push({region:key,stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout});
   }
  }
+ if(tour)for(const course of selections)course.tour=2;
  if(board>selections.length||offset>10000000)return null;
  return {selections,keys:selections.map(s=>`${space}:${boardKey(s)}${car===null?'':`:car${car}`}`),board,offset,search:search.toLowerCase()};
 }

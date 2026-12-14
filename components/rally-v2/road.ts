@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import type { StageSelection } from "../rally/stages";
+import { courseScale, type StageSelection } from "../rally/stages";
 import { valueNoise } from "./noise";
 
 export const surfaces = {
@@ -210,7 +210,7 @@ export function seasonalRoad(
   stage: Ground,
 ) {
   const size = 1024,
-    extent = selection.yard ? 2 : 1;
+    extent = courseScale(selection);
   const { pixels, line, guide } = roadPixels(
     points,
     stage,

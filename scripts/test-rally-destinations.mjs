@@ -22,7 +22,11 @@ test("All destinations have distinct routes, verifiable splits and isolated boar
         const course = { ...preset, track, reverse };
         assert.ok(validSelection(course));
         assert.ok(supportsStage("rally2", course));
-        assert.equal(supportsStage("rally", course), !course.region);
+        assert.equal(supportsStage("rally", course), false);
+        assert.notEqual(
+          boardKey(course),
+          boardKey({ ...course, tour: undefined }),
+        );
         const key = boardKey(course);
         const query = new URLSearchParams({
           edition: "v2",
@@ -76,4 +80,73 @@ test("Practice layouts are bounded and never ranked", () => {
     validSelection({ ...presets.Finland, region: "sandbox" }),
     false,
   );
+});
+
+test("Every default destination gains distance and a longer sustained throttle section", async () => {
+  const { routeLength } = await load("components/rally/stages");
+  function openSection(selection) {
+    const points = stagePoints(selection),
+      step = routeLength(selection) / (points.length - 1),
+      span = Math.ceil(12 / step);
+    let best = 0,
+      run = 0;
+    for (let i = span; i < points.length - span; i++) {
+      const inbound = points[i]
+        .clone()
+        .sub(points[i - span])
+        .normalize();
+      const outbound = points[i + span].clone().sub(points[i]).normalize();
+      run = inbound.dot(outbound) > 0.94 ? run + step : 0;
+      best = Math.max(best, run);
+    }
+    return best;
+  }
+  for (const [name, current] of Object.entries(presets)) {
+    const previous = { ...current, tour: undefined };
+    assert.ok(routeLength(current) > routeLength(previous) * 1.13, name);
+    assert.ok(openSection(current) > openSection(previous) * 1.2, name);
+  }
+});
+
+test("Landmarks leave both directions clear and broad climbs preserve the jump run-ups", async () => {
+  const { finishLayout } = await load("components/rally/atmosphere");
+  const { selectRamps } = await load("components/rally/jumps");
+  const { climbs, sitesFor } = await load("components/rally-v2/landmarks");
+  for (const preset of Object.values(presets))
+    for (const track of [1, 2, 3])
+      for (const reverse of [true, false]) {
+        const course = { ...preset, track, reverse },
+          points = stagePoints(course),
+          layout = finishLayout(points);
+        const path = layout.approach.getPoints(24);
+        const sites = sitesFor(points, {
+          layout,
+          reserved: (x, z) =>
+            path.some((p) => Math.hypot(x - p.x, z - p.z) < 10),
+        });
+        assert.ok(sites.length >= 4);
+        for (const { x, z, radius } of sites) {
+          assert.ok(
+            points.every((p) => Math.hypot(x - p.x, z - p.z) > radius + 8),
+          );
+          assert.ok(Math.hypot(x - layout.center.x, z - layout.center.z) >= 28);
+        }
+        let ramps = selectRamps(points, course);
+        if (!ramps.length) ramps = selectRamps(points, course, true);
+        const hills = climbs(points, course, ramps);
+        assert.ok(hills.length > 0);
+        for (const hill of hills) {
+          assert.ok(
+            hill.index > hill.half &&
+              hill.index + hill.half < points.length - 1,
+          );
+          assert.ok(
+            ramps.every(
+              (j) =>
+                Math.abs(j.index - hill.index) >=
+                hill.half + (j.half ?? 12) + 7,
+            ),
+          );
+        }
+      }
 });

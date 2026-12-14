@@ -148,7 +148,7 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
 
 // 72 roaming fans plus up to 21 groups of six behind the fences and
 // two groups of three at the start. Only submit the visible prefix.
-const capacity = 72 + 21 * 6 + 6;
+const capacity = 72 + 21 * 6 + 6 + 51;
 export class Supporters {
   ground?: (x: number, z: number) => number;
   readonly clock = { value: 0 };
