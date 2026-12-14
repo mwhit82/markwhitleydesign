@@ -98,6 +98,8 @@ try {
   await p.getByRole('switch', { name: 'Performance display' }).click();
   await click('Back');
   await click(/^Play$/i);
+  await click('Pause');
+  await click('Skip tutorial');
   assert(await btn(/Spore Gardens/).isDisabled());
   assert(await btn(/Sunken Ruins/).isDisabled());
   await snap('lift');

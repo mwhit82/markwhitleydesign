@@ -85,6 +85,9 @@ export function dress(s: Save, n: number) {
 export type Quality = 'Auto' | 'High' | 'Performance';
 export type Save = {
   version: 1;
+  firstShift: 'new' | 'skipped' | 'complete' | 'legacy';
+  wardenTip: boolean;
+  magicTip: boolean;
   unlocked: number;
   cash: number;
   sales: number;
@@ -127,8 +130,18 @@ export function readSave(value: string | null): Save {
       : [],
   );
   const skin = num(s.skin, looks.length - 1);
+  // An older save predates the lesson. Let its owner opt in from Controls.
+  const firstShift =
+    s.firstShift === 'new' || s.firstShift === 'skipped' || s.firstShift === 'complete'
+      ? s.firstShift
+      : s.version === 1
+        ? 'legacy'
+        : 'new';
   const save: Save = {
     version: 1,
+    firstShift,
+    wardenTip: typeof s.wardenTip === 'boolean' ? s.wardenTip : firstShift === 'new',
+    magicTip: typeof s.magicTip === 'boolean' ? s.magicTip : firstShift === 'new',
     orders: num(s.orders, sales),
     relics: relics.filter((name) => Array.isArray(s.relics) && s.relics.includes(name)),
     outfit: 0,
@@ -203,11 +216,12 @@ export const sites = levels.map((l, i) =>
     };
   }),
 );
-export function bounds(i: number, z: number) {
+export function bounds(i: number, z: number, training = false) {
   const c = centre(i, z),
     w = width(i, z),
     d = Math.abs(z - vault(i));
   const extra = d < 7 ? 11 - Math.max(0, d - 4) * 3.66 : 0;
+  if (training) return [c - w, c + w];
   const room = sites[i].find((r) => Math.abs(r.z - z) <= 5);
   const edges = [c - w - (side(i) < 0 ? extra : 0), c + w + (side(i) > 0 ? extra : 0)];
   if (room) edges[room.dir === 1 ? 1 : 0] = room.x + room.dir * 19;
@@ -315,6 +329,7 @@ export const dt = 1 / 60;
 export function start(i: number, sales = 0) {
   return {
     i,
+    lesson: null as { practice: boolean; scanned: boolean } | null,
     ...layout(i, sales),
     refuges: sites[i]
       .filter((_, j) => j % 2 === 0)
@@ -408,6 +423,28 @@ export function start(i: number, sales = 0) {
   };
 }
 export type Run = ReturnType<typeof start>;
+
+// A short branch of the Old Works, separate from the numbered mines and their records.
+export function firstShift(s: Save): Run {
+  const g = start(0);
+  g.lesson = { practice: s.firstShift !== 'new', scanned: false };
+  g.nodes = [{ x: 0, z: 7, kind: 0, hp: 3, full: 3 }];
+  g.rooms = [];
+  g.tiles = [
+    { x: 0, z: 31, hp: 4, full: 4, kind: 1, index: 0, relic: false, pocket: false, deep: false },
+  ];
+  g.rock = [];
+  g.refuges = [];
+  g.walkers = [];
+  g.gates = [14];
+  g.gaps = [{ z: 22, size: 2, safe: 1, brokenAt: -1 }];
+  g.bell = { x: centre(0, 31), z: 31 };
+  g.order = 1;
+  return g;
+}
+
+export const payday = (g: Run) => g.bag.includes(0) && g.bag.includes(1);
+
 export const capacity = (g: Run, s: Save) => levels[g.i].need + 1 + s.mods[1];
 export const value = (g: Run) =>
   g.bonus + g.bag.reduce((sum, k) => sum + [12, 23, 80][k] * (g.i + 1), 0);
@@ -418,6 +455,10 @@ export const rushBonus = (g: Run) => Math.ceil(quote(g) * 0.25);
 export const scanRange = (s: Save) => 17 + s.mods[3] * 4;
 export function scan(g: Run, s: Save) {
   if (g.phase !== 'dig' || inShop(g) || g.recharge > 0) return;
+  if (g.lesson) {
+    if (g.nodes[0].hp || g.z < 23 || !g.tiles[0].hp) return;
+    g.lesson.scanned = true;
+  }
   g.scan = 6;
   g.recharge = Math.max(6, 12 - s.mods[3]);
   g.sounds.push('echo');
@@ -450,6 +491,13 @@ export function targetTile(g: Run) {
   return best;
 }
 export function objective(g: Run) {
+  if (g.lesson) {
+    if (inShop(g) || payday(g)) return { x: 0, z: -6.4, label: 'Shop' };
+    if (g.nodes[0].hp) return { ...g.nodes[0], label: 'Copper' };
+    if (g.z < 16) return { x: centre(0, 14), z: 16, label: 'Beam' };
+    if (g.z < 23) return { x: centre(0, 22), z: 24, label: 'Jump' };
+    return { ...g.tiles[0], label: g.lesson.scanned ? 'Iron' : 'Seam' };
+  }
   if (g.phase === 'chase') return { x: 0, z: 0, label: 'Lift' };
   if (inShop(g)) return { x: 0, z: -10, label: 'Counter' };
   const route = g.rooms.find(
@@ -522,15 +570,18 @@ export function solid(g: Run, x: number, z: number, y: number, slide: boolean) {
   if (z < -1) return Math.abs(x) > (z > -3.5 ? 3.45 : 5.03) || z < -9.45;
   const passage = passageAt(g, x, z);
   if (passage) return !passage.found && z < passage.z + 5.15;
-  const [a, b] = bounds(g.i, z);
+  const [a, b] = bounds(g.i, z, !!g.lesson);
   return (
     x < a + 0.48 ||
     x > b - 0.48 ||
     g.rooms.some(
       (r) => Math.abs(z - r.z) > 3.75 && Math.abs(z - r.z) <= 5 && (x - r.origin) * r.dir > 9.4,
     ) ||
-    g.tiles.some((n) => n.hp > 0 && Math.abs(x - n.x) < 2.18 && Math.abs(z - n.z) < 1.95) ||
+    g.tiles.some(
+      (n) => n.hp > 0 && Math.abs(x - n.x) < 2.18 && Math.abs(z - n.z) < (g.lesson ? 2.65 : 1.95),
+    ) ||
     z > g.bell.z + 3 ||
+    (!!g.lesson && g.nodes[0].hp > 0 && Math.hypot(x - g.nodes[0].x, z - g.nodes[0].z) < 1.65) ||
     g.rock.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.41 && y < floor(g.i, p.z) + p.h - 0.12) ||
     g.gates.some(
       (d) =>
@@ -616,6 +667,17 @@ export function market(g: Run) {
 }
 export function sell(g: Run, s: Save) {
   if (!counter(g) || g.phase !== 'dig' || !value(g)) return false;
+  if (g.lesson) {
+    if (!payday(g)) return false;
+    g.banked = quote(g);
+    if (!g.lesson.practice && s.firstShift === 'new') {
+      bank(g, s);
+      s.firstShift = 'complete';
+    }
+    g.bag = [];
+    g.sounds.push('sale');
+    return true;
+  }
   // Restock away from the player. Return patrols to the open shaft before the walls grow back.
   for (const w of g.walkers) {
     w.x = centre(g.i, w.home) + w.side * 1.3;
@@ -801,6 +863,16 @@ export function tick(g: Run, s: Save, input: Input) {
     g.buffer = 0;
   }
   if (input.jump && !g.wasJump && !g.rollDirection) g.buffer = 0.16;
+  // After a fall, give a learner who keeps moving a hand at the lip.
+  if (
+    g.lesson &&
+    g.falls &&
+    g.ground &&
+    Math.abs(dz) > 0.3 &&
+    (22 - g.z) * dir > 1 &&
+    (22 - g.z) * dir < 2.25
+  )
+    g.buffer = 0.16;
   g.wasJump = input.jump;
   if (g.ground) g.coyote = 0.13;
   if (g.buffer > 0 && (g.coyote > 0 || g.wall > 0) && !tunnel) {
@@ -901,7 +973,7 @@ export function tick(g: Run, s: Save, input: Input) {
       const j = nearest(g),
         k = j < 0 ? targetTile(g) : -1;
       const n = j >= 0 ? g.nodes[j] : g.tiles[k];
-      if (n) {
+      if (n && (!g.lesson || (j >= 0 ? g.tool === 0 : g.lesson.scanned && g.tool === 1))) {
         const full = g.bag.length >= capacity(g, s),
           replace = full && n.kind > Math.min(...g.bag);
         if (j >= 0 && full && !replace) {
@@ -945,7 +1017,7 @@ export function tick(g: Run, s: Save, input: Input) {
                   (ready(g) ? ' · Alarm ready' : ''),
                 buried?.relic ? 3 : 1,
               );
-              if (!full && (g.bag.length === 2 || g.bag.length === l.need - 1)) {
+              if (!g.lesson && !full && (g.bag.length === 2 || g.bag.length === l.need - 1)) {
                 g.alert = 2.6;
                 if (!room && g.z >= 3) summon(g);
                 g.sounds.push('knock');
@@ -955,7 +1027,7 @@ export function tick(g: Run, s: Save, input: Input) {
         }
       }
     }
-    if (input.use && dist(g, g.bell) < 4) {
+    if (!g.lesson && input.use && dist(g, g.bell) < 4) {
       if (ready(g)) alarm(g);
       else
         message(

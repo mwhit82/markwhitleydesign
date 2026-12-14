@@ -6,7 +6,15 @@
 
 You’re the yellow slime. Pick an open cave, explore in first person and stay as long as you like. You can play solo on a WebGL 2 browser with touch, a standard controller, or mouse and keyboard. Turn on **Gentle scares** in Settings for a quieter trip.
 
-## Your first sale
+## First shift
+
+On a new device, **Play** starts a short practice mine. Follow the purple slime’s hints to mine copper, glide under a beam, cross the gap and scan for iron. Switch to the drill and break the silver seam. Tap **Shop**, then **Sell** to collect 65 credits and 16 XP. Your first upgrade costs 60 credits.
+
+There are no monsters here. In the real mines, the slime helps the first time you face a Warden or a floating monster. Use **Pause → Skip tutorial** to go straight to the mines without coaching.
+
+Existing saves go straight to the mine chooser. On the title screen, open the controller icon and choose **Replay tutorial**. Practice doesn’t change your balance or discoveries.
+
+## Selling in the mines
 
 1. Pick **The Old Works**. Follow the rails to the orange copper near the cart. Move close and hold Mine until the crystal breaks. Nearby crystals are targeted automatically.
 2. For a bigger haul, follow the yellow arrows into the **Foundry**. Equip the drill and move into a seam while mining. Dig sideways for rare minerals. Each coloured square on the survey is a block you can remove. The white diamond is a core. Open **Pause → Mine map** to pin another gallery.

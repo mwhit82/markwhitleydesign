@@ -69,6 +69,8 @@ try {
   await p.getByRole('switch', { name: 'Performance display' }).click();
   await click('Back');
   await click('Play');
+  await click('Pause');
+  await click('Skip tutorial');
   for (const [i, name] of [/Old Works/, /Crystal Depths/, /The Hollow/].entries()) {
     await click(name);
     await wait(1200);

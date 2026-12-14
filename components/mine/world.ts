@@ -88,7 +88,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     l = levels[i],
     rand = random(318 + i),
     root = new T.Group(),
-    end = menu ? 36 : l.depth + 5;
+    end = menu ? 36 : g.bell.z + 5;
   const glow = glowTexture(),
     map = stone();
   const stoneMat = new T.MeshStandardMaterial({
@@ -253,7 +253,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
   }
   for (let z = -10; z < end; z += 0.5) {
     const gap = g.gaps.find((p) => Math.abs(z + 0.25 - p.z) < p.size / 2);
-    const [a, b] = bounds(i, z),
+    const [a, b] = bounds(i, z, !!g.lesson),
       c = centre(i, z);
     const left = gap?.safe === 1 ? c + 3.6 : a - 1,
       right = gap?.safe === -1 ? c - 3.6 : b + 1;
@@ -463,7 +463,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
   for (let z = menu ? -10 : 0; z < end; z += 2) {
     const c = centre(i, z),
       y = floor(i, z),
-      [a, b] = bounds(i, z);
+      [a, b] = bounds(i, z, !!g.lesson);
     const height = [10, 16, 14, 14, 17][i] + 2 * Math.sin(z * 0.21);
     const base = new T.Color(palette[i]).multiplyScalar(0.7 + rand() * 0.62);
     for (const dir of [-1, 1]) {
@@ -714,7 +714,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
   const stoneBlocks = blocks(rock[1], stoneMat, chips.length * 7);
   const lines = blocks(block, lit, chips.length * 26);
   const crust = blocks(block, steel, chips.length);
-  const vein = blocks(models.Gem, gemMat, chips.length * 10);
+  const vein = blocks(models.Gem, gemMat, chips.length * (g.lesson ? 30 : 10));
   function stamp(
     m: T.InstancedMesh,
     col: T.ColorRepresentation,
@@ -725,10 +725,11 @@ export function cave(g: Run, models: Models, menu: boolean) {
     h: number,
     d: number,
     angle = 0,
+    tilt = 0,
   ) {
     helper.position.set(x, y, -z);
     helper.scale.set(w, h, d);
-    helper.rotation.set(angle, 0, 0);
+    helper.rotation.set(angle, 0, tilt);
     helper.updateMatrix();
     m.setMatrixAt(m.count, helper.matrix);
     m.setColorAt(m.count++, new T.Color(col));
@@ -771,7 +772,15 @@ export function cave(g: Run, models: Models, menu: boolean) {
       core.position.set(r.x, y + 1.68 + 0.19 * Math.sin(t * 3), -r.z);
     }
     const target = targetTile(g);
-    const section = g.cycle + '/' + Math.round(g.z / 8) + '/' + Math.round(g.x / 5) + '/' + low;
+    const section =
+      (g.lesson?.scanned ? 'lit' : '') +
+      g.cycle +
+      '/' +
+      Math.round(g.z / 8) +
+      '/' +
+      Math.round(g.x / 5) +
+      '/' +
+      low;
     const hits = chips.reduce((sum, n) => sum + n.hp, 0);
     if (section === lastSection && target === lastTarget && hits === lastHits) return;
     lastSection = section;
@@ -793,16 +802,82 @@ export function cave(g: Run, models: Models, menu: boolean) {
           tint.clone().multiplyScalar(0.72 + rr() * 0.52),
           n.x,
           y + Math.floor(v / 2) * 1.42,
-          n.z + (v % 2 ? 1 : -1) * 0.66,
+          n.z + (v % 2 ? 1 : -1) * (g.lesson ? 0.33 : 0.66),
           1.24 + rr() * 0.15,
           1.03 + rr() * 0.38,
-          0.96,
+          g.lesson ? 0.8 : 0.96,
           rr() * 0.48,
         );
       }
       const seam = n.relic ? '#ffe897' : n.kind < 0 ? '#977462' : l.colors[n.kind];
       const dir = Math.sign(g.x - n.x) || 1;
       const face = n.x + dir * 1.47;
+      if (g.lesson) {
+        // Run the training vein across the face towards the tracks, above the stone.
+        const tint = g.lesson.scanned ? '#89f4ff' : '#443732';
+        for (const side of [-1, 1]) {
+          let h = y + 0.79;
+          for (let k = 0; k < 10; k++) {
+            const x = n.x + (k - 4.5) * 0.25;
+            const rise = 0.065 + Math.sin(2 * k) * 0.145;
+            const z = n.z + side * 1.42;
+            stamp(
+              lines,
+              tint,
+              x,
+              h + rise / 2,
+              z,
+              Math.hypot(0.25, rise) + 0.03,
+              0.025,
+              0.08,
+              0,
+              Math.atan2(rise, 0.25),
+            );
+            if (g.lesson.scanned) {
+              const size = 0.08 + rr() * 0.095;
+              stamp(
+                vein,
+                seam,
+                x,
+                h + rise / 2,
+                z,
+                size,
+                size * (1.25 + rr()),
+                0.145,
+                0.34 * side,
+                rr() * 2 - 1,
+              );
+              if (k % 2 === 0)
+                stamp(
+                  vein,
+                  '#75bfdf',
+                  x + 0.09,
+                  h - 0.05,
+                  z + side * 0.08,
+                  0.08,
+                  0.12,
+                  0.1,
+                  0.25,
+                  rr() - 0.5,
+                );
+            }
+            h += rise;
+          }
+        }
+        for (let k = 0; k < damage * 2; k++)
+          stamp(
+            lines,
+            '#151015',
+            n.x + Math.cos(k * 2.4) * 0.5,
+            y + 1.1 + Math.sin(k * 2.4) * 0.4,
+            n.z - 1.7,
+            0.085,
+            0.73,
+            0.06,
+            k,
+          );
+        continue;
+      }
       // Veins branch rather than disappearing as their casing splits.
       for (let k = 0; k < 10; k++) {
         const u = k * 0.256 - 1.16;
@@ -895,7 +970,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     put(block, steel, '#6c5241', x, y + 2.57, z, 8, 2.29, 1.44);
     for (const s of [-1, 1]) {
       put(block, steel, '#26212b', x + s * 3.8, y + 2.44, z, 0.25, 2.6, 1.69);
-      sign('ROLL', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
+      sign(g.lesson ? 'Glide' : 'ROLL', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
       for (let j = -6; j <= 6; j++)
         put(block, lit, '#ffa52b', x + j * 0.55, y + 1.82, z + s * 0.735, 0.228, 0.62, 0.039, -0.48);
     }
@@ -908,7 +983,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
       const z = gap.z + dir * gap.size * 0.51;
       put(block, steel, '#5e4e4e', c - gap.safe * 2, floor(i, z) - 1.66, z, 11.2, 3.31, 0.28);
       put(block, lit, accent, c - gap.safe * 2, floor(i, z) + 0.04, z, 11.2, 0.08, 0.16);
-      sign('JUMP', c - gap.safe * 3.7, floor(i, z) + 1.25, z, 2.86, accent, dir > 0);
+      sign(g.lesson ? 'Jump' : 'JUMP', c - gap.safe * 3.7, floor(i, z) + 1.25, z, 2.86, accent, dir > 0);
     }
     // Sloping takeoff lips mark both edges of the shortcut.
     for (const dir of [-1, 1]) {
@@ -950,19 +1025,24 @@ export function cave(g: Run, models: Models, menu: boolean) {
     const { x, z } = g.bell,
       y = floor(i, z);
     for (let j = -3; j <= 3; j++) rubble(x + j * 3, y + 4, z + 6, 4, 8, 3, palette[i]);
-    occluder(z);
-    put(block, steel, '#c97827', x, y + 0.62, z + 1.7, 1.15, 1.24, 0.94);
-    put(tube, lit, '#ff3b18', x, y + 1.47, z + 1.7, 0.35, 0.5, 0.35);
-    halo(x, y + 1.5, z + 1.7, '#ff421c', 4);
-    sign('ALARM', x, y + 3.49, z, 3.9);
-    section = root;
-    const h = vault(i);
-    for (let j = 0; j < 8; j++) {
-      const x = centre(i, h) + side(i) * (3 + j * 1.35),
-        z = h - 2 + Math.sin(j * 0.6);
-      put(models.Gem, lit, l.colors[2], x, floor(i, z) + 0.14, z, 0.11, 0.24, 0.14, -side(i) * 0.65);
+    if (g.lesson) {
+      sign('Seam', g.tiles[0].x, y + 5.1, z, 3.4, '#75ffdd');
+      section = root;
+    } else {
+      occluder(z);
+      put(block, steel, '#c97827', x, y + 0.62, z + 1.7, 1.15, 1.24, 0.94);
+      put(tube, lit, '#ff3b18', x, y + 1.47, z + 1.7, 0.35, 0.5, 0.35);
+      halo(x, y + 1.5, z + 1.7, '#ff421c', 4);
+      sign('ALARM', x, y + 3.49, z, 3.9);
+      section = root;
+      const h = vault(i);
+      for (let j = 0; j < 8; j++) {
+        const x = centre(i, h) + side(i) * (3 + j * 1.35),
+          z = h - 2 + Math.sin(j * 0.6);
+        put(models.Gem, lit, l.colors[2], x, floor(i, z) + 0.14, z, 0.11, 0.24, 0.14, -side(i) * 0.65);
+      }
+      cluster(centre(i, h) + side(i) * 17, floor(i, h), h, 3, l.colors[2]);
     }
-    cluster(centre(i, h) + side(i) * 17, floor(i, h), h, 3, l.colors[2]);
   } else {
     cluster(4, 0.08, 4.8, 1.88, '#29f7ff');
     cluster(0.42, 0, 5.6, 1.2, '#ffad25');

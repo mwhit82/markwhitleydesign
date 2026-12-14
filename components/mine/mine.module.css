@@ -1314,3 +1314,81 @@
     font-size: 12px;
   }
 }
+
+.guideFooter {
+  display: flex;
+  gap: 5px;
+  justify-content: space-between;
+  align-items: center;
+}
+.guideFooter button {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.guideFooter .link {
+  padding-inline: 5px;
+}
+.coach {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--base) + 54px);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-radius: 18px;
+  width: max-content;
+  max-width: min(450px, 94%);
+  padding: 12px 18px 12px 13px;
+  background: #10141cf2;
+  box-shadow: 0 6px 14px #0002;
+  font-size: 15px;
+}
+.coach svg {
+  width: 45px;
+  flex: none;
+}
+.coach strong,
+.coach span {
+  display: block;
+}
+.coach strong {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+  color: var(--gold);
+  margin-bottom: 3px;
+}
+.game[data-device='touch'] .coach {
+  bottom: calc(var(--base) + min(41vw, 200px));
+}
+.pad[data-hint='ride'] [data-control='ride'],
+.pad[data-hint='stick'] [data-control='stick'],
+.pad[data-hint='tool'] [data-control='tool'],
+.pad[data-hint='jump'] [data-control='jump'],
+.pad[data-hint='market'] [data-control='market'],
+.pad[data-hint='mine'] [data-control='mine'],
+.pad[data-hint='alarm'] [data-control='alarm'],
+.pad[data-hint='scan'] [data-control='scan'] {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 15px #ffdc4366;
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .coach {
+    padding: 9px 11px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .coach strong {
+    font-size: 15px;
+  }
+  .coach svg {
+    width: 34px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .game[data-device='touch'] .coach {
+    bottom: calc(var(--base) + 5px);
+    max-width: 44%;
+  }
+}

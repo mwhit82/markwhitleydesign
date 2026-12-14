@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { moduleUrl } from './rally-test-loader.mjs';
 const {
   start,
+  firstShift,
   rank,
   access,
   discover,
@@ -553,4 +554,78 @@ test('a Warden can investigate a drill behind its back before seeing the player'
   assert(!w.hunting && w.investigate > 0);
   market(g);
   assert(!w.investigate && !w.search);
+});
+
+test('only a fresh profile auto-starts the first shift, including after changing settings', () => {
+  const fresh = readSave(null);
+  fresh.music = 17;
+  assert.equal(readSave(JSON.stringify(fresh)).firstShift, 'new');
+  for (const status of ['skipped', 'complete', 'legacy']) {
+    assert.equal(readSave(JSON.stringify({ ...fresh, firstShift: status })).firstShift, status);
+  }
+  const old = readSave(JSON.stringify({ version: 1, cash: 123, visited: [0], xp: 222, sales: 4 }));
+  assert.equal(old.firstShift, 'legacy');
+  assert.equal(old.cash, 123);
+  assert.equal(old.wardenTip, false);
+  assert.equal(old.magicTip, false);
+});
+
+test('first shift uses real tools, has no threats and pays the iron order once', () => {
+  const s = readSave(null);
+  const g = firstShift(s);
+  assert(!g.walkers.length);
+  scan(g, s);
+  assert(!g.lesson.scanned);
+  place(g, { x: 0, z: 5 });
+  g.tool = 1;
+  advance(g, s, 120, { mine: true });
+  assert.equal(g.bag.length, 0);
+  g.tool = 0;
+  advance(g, s, 90, { mine: true });
+  assert.deepEqual(g.bag, [0]);
+  market(g);
+  assert(!sell(g, s));
+  market(g);
+  place(g, { x: 0, z: 28 });
+  g.tool = 1;
+  advance(g, s, 90, { mine: true });
+  assert.deepEqual(g.bag, [0]);
+  scan(g, s);
+  assert(g.lesson.scanned);
+  g.tool = 0;
+  advance(g, s, 90, { mine: true });
+  assert.deepEqual(g.bag, [0]);
+  g.tool = 1;
+  advance(g, s, 90, { mine: true });
+  assert(!g.hunter);
+  assert.deepEqual(g.bag, [0, 1]);
+  assert.equal(quote(g), 65);
+  market(g);
+  assert(sell(g, s));
+  assert(!sell(g, s));
+  assert.equal(s.cash, 65);
+  assert.equal(s.sales, 1);
+  assert.equal(s.xp, 16);
+  assert.equal(s.firstShift, 'complete');
+  assert.deepEqual(s.visited, []);
+  assert.deepEqual(s.book, ['Copper', 'Iron']);
+  const replay = firstShift(s);
+  assert(replay.lesson.practice);
+  replay.bag = [0, 1];
+  market(replay);
+  const before = structuredClone(s);
+  assert(sell(replay, s));
+  assert.deepEqual(s, before);
+});
+
+test('first shift helps a learner cross the gap after a missed jump', () => {
+  const s = readSave(null),
+    g = firstShift(s);
+  place(g, { x: 0, z: 16 });
+  g.nodes[0].hp = 0;
+  g.bag.push(0);
+  advance(g, s, 290, { forward: 1 });
+  assert.equal(g.falls, 1);
+  assert(g.z > 26);
+  assert.deepEqual(g.bag, [0]);
 });

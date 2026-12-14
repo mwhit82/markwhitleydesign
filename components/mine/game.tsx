@@ -61,6 +61,7 @@ import {
   counter,
   sites,
   objective,
+  payday,
   targetTile,
   coreQuota,
   ready,
@@ -82,6 +83,7 @@ import {
 import { createScene, dye } from './scene';
 import { Session, type Panel } from './session';
 import styles from './mine.module.css';
+import { hint } from './lesson';
 
 const modelUrl = '/mine/slime.glb?v=excavation';
 useLoader.preload(GLTFLoader, modelUrl);
@@ -301,6 +303,7 @@ function HUD({ s }: { s: Session }) {
     magic = g.tool > 1;
   const safe = !chase && sheltered(g);
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
+  const cue = hint(s);
   const ore = j >= 0 ? g.nodes[j] : tile;
   const scanning =
     room &&
@@ -343,7 +346,17 @@ function HUD({ s }: { s: Session }) {
   return (
     <div className={styles.hud}>
       <div className={styles.info}>
-        {chase ? (
+        {g.lesson ? (
+          <>
+            <span>
+              <b>First shift</b>
+              <strong>{quote(g)} cr</strong>
+            </span>
+            <span>
+              {g.bag.length}/2 ore <em>{g.lesson.practice ? 'Practice' : 'Iron order'}</em>
+            </span>
+          </>
+        ) : chase ? (
           <b>{timeString(g.clock)}</b>
         ) : (
           <>
@@ -376,7 +389,7 @@ function HUD({ s }: { s: Session }) {
           {w.lost > 0 ? 'Stay hidden' : 'Glide away'}
         </div>
       )}
-      {shop && (
+      {shop && !g.lesson && (
         <div className={styles.order}>
           {g.bag.includes(g.order) ? 'Order filled' : 'Order'} · {l.ores[g.order]} +{premium(g)} cr
         </div>
@@ -429,7 +442,7 @@ function HUD({ s }: { s: Session }) {
           </svg>
         </div>
       )}
-      {!shop && (
+      {!shop && !(g.lesson && payday(g)) && (
         <div className={styles.target} data-refuge={!!w}>
           <i style={{ transform: 'rotate(' + angle + 'rad)' }} />
           {target.label} &nbsp; {Math.round(dist(g, target))}m
@@ -444,7 +457,7 @@ function HUD({ s }: { s: Session }) {
           <div style={{ width: heat * 100 + '%' }} />
         </div>
       )}
-      {!w && !shop && !chase && !magic && (tile || j >= 0) && (
+      {!w && !shop && !chase && !magic && (!g.lesson || cue?.control === 'mine') && (tile || j >= 0) && (
         <progress
           className={styles.fracture}
           aria-label="Mining progress"
@@ -453,7 +466,7 @@ function HUD({ s }: { s: Session }) {
         />
       )}
       <i className={styles.reticle} data-ready={j >= 0 || !!tile || trade} />
-      {!touch && (
+      {!touch && !g.lesson && (
         <div className={styles.belt}>
           {!shop && (
             <span data-active="true">
@@ -475,7 +488,7 @@ function HUD({ s }: { s: Session }) {
         </div>
       )}
       {touch && (
-        <div className={styles.pad}>
+        <div className={styles.pad} data-hint={cue?.control}>
           <div className={styles.stick} data-control="stick" role="group" aria-label="Movement stick">
             <i
               style={{
@@ -491,28 +504,32 @@ function HUD({ s }: { s: Session }) {
             <Icon icon={ArrowUpDoubleIcon} size={24} />
             Jump
           </button>
-          {!chase && (
+          {!chase && (!g.lesson || shop || payday(g)) && (
             <button data-control="market">
               <Icon icon={shop ? ArrowLeft01Icon : Store01Icon} />
               {shop ? 'Return' : 'Shop'}
             </button>
           )}
-          {!chase && !shop && (
+          {!chase && !shop && (!g.lesson || (g.z >= 23 && !g.nodes[0].hp && !g.lesson.scanned)) && (
             <button data-control="scan" aria-label="Scan" disabled={g.recharge > 0}>
               <Icon icon={ScanIcon} />
               {g.recharge > 0 ? Math.ceil(g.recharge) + 's' : 'Scan'}
             </button>
           )}
-          {!shop && (
+          {!shop && (!g.lesson || ((g.lesson.scanned || g.tool === 1) && !payday(g))) && (
             <button data-control="tool" aria-label={'Switch · ' + gear[g.tool]}>
               <Icon icon={Exchange01Icon} />
               {gear[g.tool]}
             </button>
           )}
-          {(!chase || magic) && (!shop || trade) && (
+          {(!chase || magic) && (!shop || trade) && (!g.lesson || (shop ? payday(g) : !payday(g))) && (
             <button
               data-control={alarm || trade ? 'alarm' : 'mine'}
-              data-ready={trade || alarm || j >= 0 || !!tile}
+              data-ready={
+                g.lesson
+                  ? cue?.control === 'alarm' || cue?.control === 'mine'
+                  : trade || alarm || j >= 0 || !!tile
+              }
             >
               <Icon icon={alarm ? AlarmClockIcon : GemIcon} />
               {trade ? (value(g) ? 'Sell' : 'Gear') : alarm ? 'Alarm' : magic ? 'Cast' : 'Mine'}
@@ -520,7 +537,35 @@ function HUD({ s }: { s: Session }) {
           )}
         </div>
       )}
-      {prompt && (
+      {cue && (
+        <div className={styles.coach} role="status">
+          <svg viewBox="0 0 52 46" aria-hidden="true">
+            <path fill="#8d48da" d="M1 35Q8 31 10 17C14 -2 38 -2 42 17Q45 32 51 35Q52 43 26 43T1 35" />
+            <path fill="#c788ff" d="M2 34Q9 28 10 17C14 -2 38 -2 42 17Q44 28 50 34Q50 39 26 39T2 34" />
+            <ellipse
+              cx="19"
+              cy="10"
+              rx="5"
+              ry="2.5"
+              fill="#fff"
+              opacity=".5"
+              transform="rotate(-30 19 10)"
+            />
+            <path
+              d="M17 21v3m18-3v3M22 30q4 3 8 0"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+              stroke="#241534"
+              fill="none"
+            />
+          </svg>
+          <div>
+            <strong>{cue.title}</strong>
+            <span>{cue.action}</span>
+          </div>
+        </div>
+      )}
+      {!cue && prompt && (
         <div className={styles.prompt} data-reward={g.findTime > 0 || (shop && g.receipt > 0)}>
           <strong>{prompt}</strong>
           {shop && g.receipt > 0 && (
@@ -541,6 +586,7 @@ const labels: Partial<Record<Panel, string>> = {
   paused: 'Paused',
   map: 'Mine map',
   settings: 'Settings',
+  payday: 'First shift complete',
   caught: 'Caught!',
   clear: 'Haul secured',
   leave: 'Leave this mine?',
@@ -863,9 +909,16 @@ function Guide({ s }: { s: Session }) {
               </div>
             ))}
           </div>
-          <button className={styles.link} onClick={() => setDevice((device + 1) % 3)}>
-            {['Keyboard', 'Touch', 'Controller'][device]} <Icon icon={Exchange01Icon} size={17} />
-          </button>
+          <div className={styles.guideFooter}>
+            <button className={styles.link} onClick={() => setDevice((device + 1) % 3)}>
+              {['Keyboard', 'Touch', 'Controller'][device]} <Icon icon={Exchange01Icon} size={17} />
+            </button>
+            {s.menu && (
+              <button onClick={() => s.train()}>
+                {s.save.firstShift === 'new' ? 'Start tutorial' : 'Replay tutorial'}
+              </button>
+            )}
+          </div>
         </>
       )}
     </>
@@ -944,15 +997,7 @@ function Overlay({ s }: { s: Session }) {
             <span>Untitled</span> Mine Game
           </h1>
           <div className={styles.actions}>
-            {action(
-              s.ready ? 'Play' : 'Loading…',
-              () => {
-                s.audio.open();
-                s.open('lift');
-              },
-              true,
-              !s.ready,
-            )}
+            {action(s.ready ? 'Play' : 'Loading…', () => s.play(), true, !s.ready)}
             <div>
               <button onClick={() => s.open('gear')}>
                 <Icon icon={ToolsIcon} />
@@ -982,7 +1027,7 @@ function Overlay({ s }: { s: Session }) {
         aria-label={labels[p]}
       >
         <header>
-          {!['paused', 'caught', 'clear'].includes(p) && (
+          {!['paused', 'caught', 'clear', 'payday'].includes(p) && (
             <button aria-label="Back" className={styles.back} onClick={() => s.back()}>
               <Icon icon={ArrowLeft01Icon} size={24} />
             </button>
@@ -1044,33 +1089,60 @@ function Overlay({ s }: { s: Session }) {
             <div className={styles.location}>
               <SceneArt index={g.i} />
               <span>
-                {levels[g.i].name}
+                {g.lesson ? 'First shift' : levels[g.i].name}
                 <Level save={save} />
               </span>
             </div>
             <div className={styles.pauseMenu}>
               {action('Resume', () => s.open('play'), true)}
-              {g.phase === 'dig' && (
+              {g.lesson ? (
+                <button onClick={() => s.skipLesson()}>
+                  {g.lesson.practice ? 'End practice' : 'Skip tutorial'}
+                </button>
+              ) : (
                 <>
-                  <button onClick={() => s.open('map')}>
-                    <Icon icon={MapsIcon} />
-                    Mine map
-                  </button>
-                  <button onClick={() => s.open('gear')}>
-                    <Icon icon={ToolsIcon} />
-                    Workshop
-                  </button>
-                  <button onClick={() => s.open('book')}>
-                    <Icon icon={GemIcon} />
-                    Minerals
+                  {g.phase === 'dig' && (
+                    <>
+                      <button onClick={() => s.open('map')}>
+                        <Icon icon={MapsIcon} />
+                        Mine map
+                      </button>
+                      <button onClick={() => s.open('gear')}>
+                        <Icon icon={ToolsIcon} />
+                        Workshop
+                      </button>
+                      <button onClick={() => s.open('book')}>
+                        <Icon icon={GemIcon} />
+                        Minerals
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => s.open(value(g) ? 'leave' : 'lift')}>
+                    <Icon icon={ArrowLeft01Icon} />
+                    Change mine
                   </button>
                 </>
               )}
-              <button onClick={() => s.open(value(g) ? 'leave' : 'lift')}>
-                <Icon icon={ArrowLeft01Icon} />
-                Change mine
-              </button>
             </div>
+          </>
+        )}
+        {p === 'payday' && (
+          <>
+            <div className={styles.receipt}>
+              <strong>
+                {g.lesson?.practice ? 'Practice sale · ' : '+'}
+                {g.banked} credits
+              </strong>
+              {!g.lesson?.practice && <b>+{g.earned} XP</b>}
+              <p>Copper 12 · Iron 23 · Order bonus 30</p>
+            </div>
+            <p>
+              {g.lesson?.practice
+                ? 'Your balance is unchanged.'
+                : 'You earned enough for an upgrade. Spend your credits in the workshop.'}
+            </p>
+            {action('Choose a mine', () => s.open('lift'), true)}
+            {action('Workshop', () => s.open('gear'))}
           </>
         )}
         {p === 'leave' && (

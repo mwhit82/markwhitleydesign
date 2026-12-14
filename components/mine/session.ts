@@ -1,6 +1,8 @@
 import {
   clamp,
   discover,
+  firstShift,
+  payday,
   looks,
   pursuing,
   gear,
@@ -32,6 +34,7 @@ export type Panel =
   | 'play'
   | 'paused'
   | 'caught'
+  | 'payday'
   | 'clear';
 export const storageKey = 'mw.mine.v1';
 export const deadzone = (v = 0) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.84, 0, 1);
@@ -141,6 +144,7 @@ export class Session {
     if (this.panel === 'play') {
       if (this.g.phase !== 'caught') this.open('paused');
     } else if (this.panel === 'paused') this.open('play');
+    else if (this.panel === 'payday') this.open('lift');
     else if (this.panel === 'lift') {
       this.restoreFocus = 'Play';
       this.open('title');
@@ -148,6 +152,24 @@ export class Session {
       this.restoreFocus = this.opener;
       this.open(this.previous);
     }
+  }
+  play() {
+    if (this.save.firstShift === 'new') return this.train();
+    this.audio.open();
+    this.open('lift');
+  }
+  train() {
+    this.audio.open();
+    this.g = firstShift(this.save);
+    this.enter();
+  }
+  skipLesson() {
+    if (this.save.firstShift === 'new') {
+      this.save.firstShift = 'skipped';
+      this.save.magicTip = this.save.wardenTip = false;
+      this.persist();
+    }
+    this.open('lift');
   }
   launch(i: number) {
     const first = !this.save.visited.includes(i);
@@ -159,6 +181,9 @@ export class Session {
       this.g.ttl = 3.2;
       this.g.msg = looks[i + 1].name + ' unlocked';
     }
+    this.enter();
+  }
+  private enter() {
     this.ready = false;
     this.menu = false;
     this.death = 0;
@@ -172,12 +197,13 @@ export class Session {
     this.open('play');
   }
   equip(i = this.g.tool + 1) {
-    this.g.tool = i % gear.length;
+    this.g.tool = i % (this.g.lesson ? 2 : gear.length);
     this.g.swing = 0;
     this.refresh();
   }
   travel() {
     if (this.g.phase !== 'dig') return;
+    if (this.g.lesson && !inShop(this.g) && !payday(this.g)) return;
     market(this.g);
     this.reset();
     this.refresh();
@@ -221,7 +247,13 @@ export class Session {
         }
         return;
       }
-      if (!e.repeat && e.type === 'keydown' && e.code === 'KeyM' && this.g.phase === 'dig') {
+      if (
+        !e.repeat &&
+        e.type === 'keydown' &&
+        e.code === 'KeyM' &&
+        this.g.phase === 'dig' &&
+        !this.g.lesson
+      ) {
         this.open('map');
         return;
       }
@@ -431,8 +463,7 @@ export class Session {
     }
     if (press(9)) {
       if (this.panel === 'title' && this.ready) {
-        this.audio.open();
-        this.open('lift');
+        this.play();
       } else this.back();
     }
     if (!playing && next.has(0)) this.acceptHeld = true;
@@ -476,6 +507,16 @@ export class Session {
     input.jump = this.jumpQueued || (!this.acceptHeld && input.jump) || held('Space');
     input.use = this.useQueued;
     if (input.use && counter(g)) {
+      if (g.lesson) {
+        this.useQueued = false;
+        if (sell(g, this.save)) {
+          this.audio.play('sale', this.reduced, g.i);
+          this.save.wardenTip = this.save.magicTip = true;
+          this.persist();
+          this.open('payday');
+        } else this.travel();
+        return;
+      }
       if (sell(g, this.save)) this.persist();
       else {
         this.open('gear');
@@ -488,11 +529,24 @@ export class Session {
       (Number(held('ArrowRight')) - Number(held('ArrowLeft')) + deadzone(pad?.axes[2])) * d * 2.6,
       (Number(held('ArrowDown')) - Number(held('ArrowUp')) + deadzone(pad?.axes[3])) * d * 1.6,
     );
-    this.buffer += d;
+    // Give first-time players time to read the cue and find the next control.
+    const escaping = this.save.wardenTip && !!pursuing(g);
+    const casting = this.save.magicTip && g.hunter > 0;
+    const learning = escaping || casting;
+    this.buffer += d * (learning ? 0.5 : 1);
     while (this.buffer >= dt) {
       tick(g, this.save, input);
       this.jumpQueued = this.useQueued = false;
       this.buffer -= dt;
+    }
+    if (learning && !g.lesson) {
+      const escaped = escaping && !pursuing(g) && !g.sounds.includes('caught');
+      const banished = casting && g.sounds.includes('echo') && !g.hunter;
+      if (escaped || banished) {
+        if (escaped) this.save.wardenTip = false;
+        if (banished) this.save.magicTip = false;
+        this.persist();
+      }
     }
     for (const sound of g.sounds)
       this.audio.play(

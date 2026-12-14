@@ -79,6 +79,8 @@ try {
       await p.getByRole('switch', { name: 'Performance display' }).tap();
       await tap('Back');
       await tap('Play');
+      await tap('Pause');
+      await tap('Skip tutorial');
       await tap(/Old Works/);
       await sleep(700);
       await snap('start-touch');
@@ -234,6 +236,10 @@ try {
         await sleep(130);
       };
       const axis = async (i, v) => p.evaluate(([i, v]) => (window.pads[0].axes[i] = v), [i, v]);
+      await press(0);
+      assert.match(await p.locator('body').innerText(), /First shift/i);
+      await press(9);
+      await press(13);
       await press(0);
       assert.match(await p.locator('body').innerText(), /Choose a mine/i);
       await press(0);

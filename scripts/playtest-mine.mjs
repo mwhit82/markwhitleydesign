@@ -63,6 +63,8 @@ const log = (...items) => {
     await p.getByRole('switch', { name: 'Performance display' }).click();
     await click('Back');
     await click('Play');
+    await click('Pause');
+    await click('Skip tutorial');
     await click(hollow ? /The Hollow/ : /Old Works/);
     await sleep(1200);
     for (let i = first; i < end; i++) {

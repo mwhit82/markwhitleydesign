@@ -397,7 +397,9 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       .copy(camera.position)
       .addScaledVector(camera.getWorldDirection(look), menu ? 0 : -1.15);
     spot.target.position.copy(camera.position).addScaledVector(camera.getWorldDirection(look), 7);
-    const drilling = g.rooms.some((r) => Math.abs(g.z - r.z) < 5 && (g.x - r.origin) * r.dir > 7);
+    const drilling =
+      (g.lesson && g.z > 25) ||
+      g.rooms.some((r) => Math.abs(g.z - r.z) < 5 && (g.x - r.origin) * r.dir > 7);
     spot.intensity = menu ? 39 : shop ? 64 : drilling ? 14 : 64;
     bounce.intensity = drilling ? 12 : shop ? 38 : 24;
     fill.intensity = menu ? 1.52 : 1.1;
