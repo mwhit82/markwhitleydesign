@@ -1240,6 +1240,42 @@ test("The Bach recording loops, ducks for calls, mutes separately and releases o
   assert.ok(source.stopped);
 });
 
+test("Watch replay restarts the recording and preserves the run and background preference", () => {
+  const center = new T.Vector3(10, 0, 8);
+  const world = Object.assign(Object.create(RallyWorld.prototype), {
+    mode: "finished",
+    vehicle: new T.Group(),
+    atmosphere: { layout: { center, angle: 0.3 } },
+    backgroundReplay: true,
+    replayClock: 12,
+    time: 22,
+    keys: new Set(),
+    haptics: { stop() {} },
+    callbacks: { mode() {} },
+    showSubtitle() {},
+  });
+  assert.equal(world.setReplayView(true), false);
+  const recording = { time: 22, samples: [[0, 1, 2, 0], [22, 4, 5, 0]] };
+  world.resultReplay = recording;
+  for (const autoplay of [true, false]) {
+    if (!autoplay) world.toggleReplay();
+    assert.equal(world.setReplayView(true), true);
+    assert.equal(world.replayEnabled, true);
+    assert.equal(world.replayClock, 0);
+    world.replayClock = 6;
+    world.vehicle.position.set(4, 0, 5);
+    world.setReplayView(false);
+    assert.equal(world.replayEnabled, autoplay);
+    assert.equal(world.vehicle.position.equals(center), !autoplay);
+    assert.equal(world.time, 22);
+    assert.equal(world.resultReplay, recording);
+  }
+  world.setReplayView(true);
+  world.setMode("garage");
+  assert.equal(world.replayEnabled, false);
+  assert.equal(world.setReplayView(true), false);
+});
+
 test("each thumb owns its steering or pedal through launch, slides and releases", async () => {
   const { DriveInput } = await load("rally-v2/drive-input");
   const input = new DriveInput();

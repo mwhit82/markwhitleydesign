@@ -228,7 +228,9 @@ export class RallyWorld {
   lapTimes:number[]=[];
   resultReplay:Replay|null=null;
   replayClock=0;
-  replayEnabled=!(typeof matchMedia!=="undefined"&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+  private watchingReplay = false;
+  get replayEnabled() { return this.watchingReplay || this.backgroundReplay; }
+  private backgroundReplay=!(typeof matchMedia!=="undefined"&&matchMedia("(prefers-reduced-motion: reduce)").matches);
   points: T.Vector3[];
   checkpoints: number[];
   keys = new Set<string>();
@@ -808,6 +810,7 @@ export class RallyWorld {
     this.velocity.set(0,0,0);this.atmosphere.celebrate();this.setMode("finished");
   }
   setMode(mode: Mode, freshRun=false) {
+    if (mode !== "finished") this.watchingReplay = false;
     if(!(this.mode==="countdown"&&mode==="race")){this.keys.clear();this.driveInput?.reset();this.touchSteer=0;this.touchHeld=false;this.touchActive=false;}this.haptics.stop();
     if(mode!=="race")this.showSubtitle("");
     if(mode==="race"&&this.mode==="paused")this.pace?.resync(this.paceDistance());
@@ -822,7 +825,22 @@ export class RallyWorld {
     this.cleanRun=false;
     if(!this.reasons.includes(reason)){this.reasons.push(reason);this.callbacks.practice?.([...this.reasons]);}
   }
-  toggleReplay(){this.replayEnabled=!this.replayEnabled;if(!this.replayEnabled){this.vehicle.position.copy(this.atmosphere.layout.center);this.vehicle.rotation.set(0,this.atmosphere.layout.angle,0);}}
+  private parkAfterReplay() {
+    this.vehicle.position.copy(this.atmosphere.layout.center);
+    this.vehicle.rotation.set(0, this.atmosphere.layout.angle, 0);
+  }
+  toggleReplay() {
+    this.backgroundReplay = !this.backgroundReplay;
+    if (!this.replayEnabled) this.parkAfterReplay();
+  }
+  // Watching a run explicitly never changes the background autoplay preference.
+  setReplayView(watch: boolean) {
+    if (watch && (this.mode !== "finished" || !this.resultReplay)) return false;
+    this.watchingReplay = watch;
+    if (watch) this.replayClock = 0;
+    else if (!this.backgroundReplay) this.parkAfterReplay();
+    return true;
+  }
   clearFeedback(){this.presentation?.clearTyres();this.plume?.reset();this.fountains?.reset();this.resultReplay=null;this.replayClock=0;this.surfaceEffects?.reset();if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=0;if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=0;this.checkpointEffects?.reset();this.splitReference=[];this.notifications.clear();this.callbacks.checkpoints?.([]);this.reasons=[];this.callbacks.practice?.([]);}
   resetPosition() {
     this.crest?.reset();
@@ -958,7 +976,7 @@ export class RallyWorld {
     } else if (event.code === "Escape") this.pause();
     else if (event.code === "KeyR" && this.mode === "race")
       this.resetPosition();
-    else if (event.code === "Enter" && this.mode === "finished") this.start();
+    else if (event.code === "Enter" && this.mode === "finished" && !this.watchingReplay) this.start();
   };
   keyup = (event: KeyboardEvent) => {
     this.keys.delete(event.code);
@@ -1255,8 +1273,13 @@ export class RallyWorld {
       if(this.presentation){
         // Give the results panel room while the replay gently follows the next turn.
         const motion=this.atmosphere.reduced?0:Math.sin(this.replayClock*.42);
-        if(this.viewport.width>this.viewport.height)target.add(new T.Vector3(9,0,-9));else target.y-=8;
+        if (!this.watchingReplay) {
+          if (this.viewport.width > this.viewport.height) target.add(new T.Vector3(9,0,-9));
+          else target.y -= 8;
+        }
         desired=target.clone().add(new T.Vector3(26+motion*4,29-motion*3,29-motion*4));
+        // Cut to the start on entry and each loop instead of flying across the course.
+        if (this.watchingReplay && this.replayClock <= dt) this.camera.position.copy(desired);
         this.camera.zoom=1.45+motion*.12;
       }else{
         target.add(new T.Vector3(8,0,-8));desired=target.clone().add(new T.Vector3(24,22,30));this.camera.zoom=1.1;

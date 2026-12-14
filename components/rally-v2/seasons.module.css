@@ -479,6 +479,48 @@
 .preview [data-mode] :is(button, input):focus-visible {
   outline-color: var(--accent);
 }
+.preview [data-replay-actions] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.preview [data-replay-actions] button[data-menu-default] {
+  grid-column: auto;
+  letter-spacing: 0.5px;
+  padding-inline: 6px;
+}
+.preview [data-watch-replay] svg,
+.preview [data-replay-view] svg {
+  color: var(--accent);
+}
+.preview [data-replay-view] {
+  position: absolute;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  z-index: 40;
+}
+.preview [data-replay-view] button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+  color: var(--readout);
+  background: var(--smoke);
+  border: var(--rim);
+  box-shadow: var(--glint);
+  font-size: 13px;
+  font-weight: 700;
+}
+@media (max-width: 370px) {
+  .preview [data-replay-actions] button {
+    padding-inline: 4px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .preview [data-replay-actions] svg {
+    width: 17px;
+  }
+}
 .preview [data-mode] [data-turn-pad] {
   position: relative;
   touch-action: none;

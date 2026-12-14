@@ -82,6 +82,11 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
   const [replayEnabled,setReplayEnabled]=useState(true);
+  const [watchingReplay, setWatchingReplay] = useState(false);
+  const wasWatching = useRef(false);
+  const showReplay = (watch: boolean) => {
+    if (api.current?.setReplayView(watch)) setWatchingReplay(watch);
+  };
   const [graphics,setGraphics]=useState<import('./miniature').Graphics>('high');
   const changeGraphics=()=>{const levels:import('./miniature').Graphics[]=['auto','low','balanced','high','ultra'];const next=edition?levels[(levels.indexOf(graphics)+1)%levels.length]:graphics==='auto'?'high':graphics==='high'?'low':'auto';setGraphics(next);api.current?.setGraphics(next);};
   const [screenWeather,setScreenWeather]=useState(true);
@@ -141,6 +146,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           ghost: setGhostStatus,
           ghostVisibility: setGhostShown,
           mode: next=>{
+            if(next!=="finished") setWatchingReplay(false);
             if(edition&&(next==="garage"||next==="countdown"))setNotice("");
             setMode(next);
           },
@@ -299,6 +305,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   };
   menuAction.current=action=>{
     if(action==='back'){
+      if(watchingReplay){showReplay(false);return;}
       const nestedBack=game.current?.querySelector<HTMLButtonElement>('[data-menu-back]');
       if(nestedBack){nestedBack.click();return;}
       if(api.current?.roomMenuOpen){api.current.onRoomBack?.();return;}
@@ -320,8 +327,11 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   useEffect(()=>{
     if(api.current)api.current.menuOpen=api.current.roomMenuOpen||Boolean(optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel);
     const menus=game.current?.querySelectorAll<HTMLElement>('[data-rally-menu]');const menu=menus?.[menus.length-1];
-    (menu?.querySelector<HTMLElement>('[data-menu-default]')||menu?.querySelector<HTMLElement>('button'))?.focus();
-  },[mode,optionPanel,setupPanel,leaderboard,installHelp,ready,garageShown,allBoards,settingsPanel]);
+    const returning = wasWatching.current && !watchingReplay;
+    wasWatching.current = watchingReplay;
+    const opener = returning ? menu?.querySelector<HTMLElement>('[data-watch-replay]') : null;
+    (opener || menu?.querySelector<HTMLElement>('[data-menu-default]') || menu?.querySelector<HTMLElement>('button'))?.focus();
+  },[mode,watchingReplay,optionPanel,setupPanel,leaderboard,installHelp,ready,garageShown,allBoards,settingsPanel]);
   const checkpointHud=<div className={styles.checkpointStack} data-paused={mode==='paused'} aria-live="polite" aria-atomic="false">
           {checkpointNotices.map(n=><div key={n.id} data-mobile-visible={n.id===mobileCheckpoint?.id} className={`${styles.checkpointToast} ${n.outcome==='missed'?styles.missedToast:''}`} style={{animationDuration:`${n.duration}s`}}>
             <span className={styles.checkpointSymbol}>{n.outcome==='missed'?'!':'✓'}</span>
@@ -371,17 +381,17 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           className={styles.canvas}
           aria-label={edition?"Pocket Rally V2 driving stage":"Isometric clay rally driving stage"}
         />
-        {screenWeather&&(['rain','snow','fog','haze'].includes(selection.weather)) && <div aria-hidden="true" className={`${styles.screenWeather} ${selection.weather==='rain'?styles.screenRain:selection.weather==='snow'?styles.screenSnow:styles.screenMist}`} data-paused={mode==='paused'}>
+        {screenWeather && ((!edition && selection.weather==='rain') || ['snow','fog','haze'].includes(selection.weather)) && <div aria-hidden="true" className={`${styles.screenWeather} ${selection.weather==='rain'?styles.screenRain:selection.weather==='snow'?styles.screenSnow:styles.screenMist}`} data-paused={mode==='paused'}>
           {Array.from({length:selection.weather==='rain'?8:selection.weather==='snow'?12:3},(_,i)=><i key={i} style={{left:`${i%2===0?2+(i*7)%19:78+(i*7)%19}%`,animationDelay:`${-i*1.3}s`,animationDuration:`${selection.weather==='rain'?5+i%3:8+i%4}s`}}/>)}
         </div>}
-        <div className={styles.topbar} aria-label="Game controls" inert={!!edition&&!garageShown&&!error}>
+        {!watchingReplay && <div className={styles.topbar} aria-label="Game controls" inert={!!edition&&!garageShown&&!error}>
           {(mode==='finished'||(!edition&&mode!=='garage'))&&<button aria-label={mode==='finished'?'Toggle background replay':'Toggle driver-seat camera'} title="Camera view" aria-pressed={mode==='finished'?replayEnabled:driverView} onClick={mode==='finished'?()=>{api.current?.toggleReplay();setReplayEnabled(Boolean(api.current?.replayEnabled));}:toggleCamera}><HudIcon name={mode==='finished'?'replay':'wheel'}/></button>}
           {(mode==='race'||mode==='countdown') && <><button data-mobile-control="true" aria-label="Control" title="Control" onClick={()=>{if(!api.current?.live)api.current?.pause();setSettingsPanel(true);}}><HudIcon name="wheel"/></button><button data-mobile-pause="true" aria-label="Pause" title="Pause" onClick={()=>api.current?.pause()}><HudIcon name="pause"/></button></>}
           {mode==='garage'&&<><button aria-label="Control" title="Control" onClick={()=>setSettingsPanel(true)}><HudIcon name="wheel"/></button>{<button aria-label="Leaderboards" title="Leaderboards" onClick={()=>setAllBoards(true)}><HudIcon name="list"/></button>}</>}
           <button data-sound-toggle disabled={!ready||audioBusy} aria-label={muted?'Enable sound':audioPlaying||mode==='paused'?'Mute sound':'Start sound'} title={muted?'Enable sound':audioPlaying||mode==='paused'?'Mute sound':'Sound'} aria-pressed={!muted&&(audioPlaying||mode==='paused')} onClick={toggleSound}><HudIcon name={muted?'muted':'sound'}/></button>
           <button aria-label={nativeFullscreen?'Exit fullscreen':'Fullscreen'} title={nativeFullscreen?'Exit fullscreen':'Fullscreen'} aria-pressed={nativeFullscreen} onClick={toggleFullscreen}><HudIcon name={nativeFullscreen?'contract':'expand'}/></button>
           {!inRoom && (mode==='race'||mode==='countdown') && ghostSource!=='off' && <button aria-label={ghostShown?'Hide ghost':'Show ghost'} title="Ghost · G" aria-pressed={ghostShown} onClick={()=>api.current?.toggleGhost()}><HudIcon name="ghost"/></button>}
-        </div>
+        </div>}
         {installHelp && (
           <div
             className={styles.installHelp}
@@ -419,7 +429,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             </button>
           </div>
         )}
-        {notice && mode!=='race' && mode!=='countdown' && (
+        {notice && !watchingReplay && mode!=='race' && mode!=='countdown' && (
           <div className={styles.notice} role="status">
             {notice}
           </div>
@@ -556,12 +566,26 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             </div>
           </div>
         )}
-        {mode === "finished"&&replayEnabled&&<div className={styles.replayFrame} aria-hidden="true"><b>▶ REPLAY</b></div>}
-        {mode === "finished" && !inRoom && <div className={`${styles.overlay} ${styles.finishResults}`} role="dialog" aria-label="Race results" data-rally-menu="true">
+        {watchingReplay && (
+          <div data-rally-menu="true" data-replay-view="true">
+            <button type="button" data-menu-default onClick={() => showReplay(false)}>
+              <HudIcon name="left"/> Back to results
+            </button>
+          </div>
+        )}
+        {mode === "finished"&&!watchingReplay&&replayEnabled&&<div className={styles.replayFrame} aria-hidden="true"><b>▶ REPLAY</b></div>}
+        {mode === "finished" && !watchingReplay && !inRoom && <div className={`${styles.overlay} ${styles.finishResults}`} role="dialog" aria-label="Race results" data-rally-menu="true">
           <div className={styles.resultSummary}><small>{result?.eligible?'STAGE COMPLETE':'PRACTICE FINISH'}</small><h2>{formatTime(result?.time??stats.time)}</h2><p>{trackName(selection)} · {car.name}</p>
           {result&&!result.eligible?<p className={styles.practiceReason}>{result.reasons.map(r=>reasonText[r]).join(' · ')} — not ranked</p>:<p>{best?'Best '+formatTime(best):'First finish'}</p>}
           <details><summary>Details</summary><p>{weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]} · {selection.reverse?'Reverse':'Forward'}{isCircuit(selection)?` · ${lapCount(selection)} laps`:''}</p>{Boolean(result?.penalty)&&<p>Recovery +{result!.penalty!.toFixed(2)}s included</p>}<p>Last lap: {stats.lastLap?formatTime(stats.lastLap):'—'}</p></details></div>
-          <div className={styles.resultActions}><button className={styles.start} data-menu-default disabled={Boolean(preparing)} onClick={()=>void api.current?.requestStart()}>Race again <HudIcon name="right"/></button>{<button onClick={()=>setLeaderboard(true)}><HudIcon name="list"/>{edition&&!result?.eligible?"View times":"Submit score"}</button>}<button onClick={mainMenu}><HudIcon name="left"/>Main menu</button></div>
+          <div className={styles.resultActions} data-replay-actions={edition ? "true" : undefined}>
+            <button className={styles.start} data-menu-default disabled={Boolean(preparing)} onClick={()=>void api.current?.requestStart()}>Race again <HudIcon name="right"/></button>
+            {edition && <button type="button" data-watch-replay disabled={Boolean(preparing)} onClick={() => showReplay(true)}>
+              <HudIcon name="replay"/> Watch replay
+            </button>}
+            <button onClick={()=>setLeaderboard(true)}><HudIcon name="list"/>{edition&&!result?.eligible?"View times":"Submit score"}</button>
+            <button onClick={mainMenu}><HudIcon name="left"/>Main menu</button>
+          </div>
         </div>}
         {(mode==='paused'||mode==='celebrating')&&checkpointHud}
         {<div className={styles.codriverSubtitle} data-call={edition?"true":undefined} role="status" style={{visibility:mode==='race'&&subtitle?'visible':'hidden'}}><small><HudIcon name="headset"/> CO-DRIVER</small>{subtitle}</div>}
