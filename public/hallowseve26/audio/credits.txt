@@ -1,5 +1,9 @@
-HALLOWSEVE26 — AUDIO CREDITS
+SANTA’S VILLAGE — AUDIO CREDITS
 
+Snowbound and Lantern Watch — original synthesized stereo scores.
+Composed and rendered locally with scripts/hallows-score.mjs.
+
+Legacy music assets retained below.
 Wintery Loop — Emma_MA
 https://opengameart.org/content/wintery-loop
 CC0 1.0. Original WAV converted to AAC, 25 ms endpoint fades.

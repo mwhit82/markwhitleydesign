@@ -1,3 +1,15 @@
+# Santa’s Village assets
+
+Run the commands from the project root. The game uses local assets only.
+
+- `blender --background --factory-startup --python scripts/hallows-village.py` generates the original Keep, cottages, workshop, inn, bakery, station, Christmas fir, toys and counter details. Tested in Blender 5.3.1. The script saves a working file at `/tmp/hallows-village.blend` and exports `public/hallowseve26/village.glb`. The palette and shading are vertex colours. The game shares geometry across copies and keeps procedural buildings as fallbacks.
+- `python3 scripts/hallows-bells.py` synthesizes the local visitor bells, whistle, fire, ice, playful voices, choir chord and sunset chime. These are original synthesized sounds. Existing music and foley credits remain in the game audio folder.
+- `node scripts/render-hallowseve-previews.mjs` regenerates the illustrated SVG catalogue from the procedural geometry. Portraits can differ from the final Blender buildings. Characters and ride animation still use the Three.js renderer.
+
+The Blender kit covers selected buildings and props. There are no third-party character meshes or downloaded textures. Painted texture atlases, authored distant meshes and a complete character rig set in Blender remain future work.
+
+---
+
 # HallowsEve26 v2 — asset provenance and dependency screening
 
 Reviewed 2026-10-30. This is a scoped integration review, not a security
@@ -67,3 +79,7 @@ Original resource/action icons are local SVG JSX. All building and troop portrai
 Nine original local WAV effects/ambience were authored using standard-library Python synthesis: river, chop, mine, saw, craft, step, clash, cannon and magic. The deterministic source is `scripts/render-hallowseve-foley.py`. No new downloaded asset, repository script, runtime package or external network service was introduced for v3. These are original project-owned assets, not recordings falsely attributed to Kenney. Music and the previous UI/impact sounds retain their documented CC0 licences. The manifest identifies each asset's licence category and checksum. No human listening audit is claimed.
 
 Character geometry and rig pivots are original code in `character-model.ts`, shared between live instances and generated portraits. Portrait generation remains offline. Construction models, dust/sparks and health/range indicators are local code-authored geometry. Browser checks and automated tests do not amount to an independent security audit or mobile hardware certification.
+
+- The title wordmark and Games cover are original AI-generated illustrations for Santa’s Village, encoded locally as logo.webp and cover.webp. The snow trim and control icons use local SVG artwork.
+- The four storybook illustrations share one original AI-generated image, guide.webp. The opening prompts reuse its character portraits.
+- Run `node scripts/hallows-score.mjs` on macOS to render Snowbound and Lantern Watch with the system AAC encoder. Each is a 74.4-second original synthesized stereo arrangement with a shared 6/8 pulse. The game starts both together and crossfades over three seconds. The v3 tracks remain archived.

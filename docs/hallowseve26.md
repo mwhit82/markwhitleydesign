@@ -1,4 +1,34 @@
-# HallowsEve26 v3 — The living Northlands
+# Santa’s Village v4
+
+Play at `/playground/hallowseve26`. One local campaign carries the village from Halloween through Christmas Eve. Continue after victory for five-minute holidays, changing wishes, renewable resources and optional night challenges. See the [playtest journal](hallowseve26-playtests/README.md) for evidence and remaining work.
+
+## First visit
+
+Choose Storybook, Adventurer or Commander when starting a story. After the first defence, open Build and select Market. The first cocoa stall needs timber, planks and stone. Confirm the suggested site or tap to move it. Protect the southern road before the next attack. Tap the date for the scouting report and an early nightfall option.
+
+The coin counter opens the visitor overview. Choose a family or elf to follow. Visitors choose up to three destinations, queue for available spaces, generate coins and Spirit, then return to the west road or inn. Spend 10 Spirit through Santa for a 45-second daytime celebration or a 20-second protective ward at night. Use coins for new attractions, emergency supplies or guild repairs.
+
+New stories automate staffing by default. Manual decisions override individual workplaces. Switch automatic crews off and back on in the visitor overview to reset those overrides. Automatic operators reserve raw materials when output stocks are high. Build more housing to replace capacity lost overnight.
+
+Shift-drag to select a group, or use Army to select by role. Save three groups and choose a line or block formation. Right-drag or use two fingers to rotate. Use View to hide controls and Escape to restore them. Pause to issue orders. Speeds range from half speed to 16×. The automatic sunset transition caps the current speed at 4×. The previous guide below records the earlier mechanics for reference.
+
+## Quick actions
+
+Tap clear snow to move Santa or send all guards there. In daylight choose Build to preview a building at that spot. Tap a guard for individual orders. With a squad selected, tap the destination and choose Move, Guard or Attack. Escape dismisses the action strip.
+
+At normal speed during daylight the village continues behind the Village and Visitors panels. Use the panel pause button to stop time. The panels pause automatically for the final 30 seconds before sunset, at night and at other speeds.
+
+After a raid, the number on Village shows missing buildings. Choose one to preview a replacement at the normal cost. Roads and walls are excluded. The scout report shows the remaining raid strength. Position guards before the attack or recruit at a workshop. When beds run out, the workshop offers a cottage shortcut.
+
+See the [release playtests](hallowseve26-playtests/santas-village/README.md) for the four latest runs.
+
+## Persistence
+
+The browser uses `hallowseve26-save-v4` and a separate `-dawn` checkpoint. A validated v3 or v2 kingdom can migrate without writing to its original key. A new story replaces the v4 save and clears that checkpoint. The optional postgame challenge stores a peaceful return point before starting.
+
+---
+
+## Archived v3 guide — The living Northlands
 
 Single-player browser settlement RTS at `/playground/hallowseve26`. This release builds on the toybox UI and uses the same Three.js/React rendering stack, without new runtime dependencies.
 
