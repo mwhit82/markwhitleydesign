@@ -1506,3 +1506,14 @@
   text-overflow: ellipsis;
   color: var(--gold);
 }
+.game .drop {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--gold);
+  padding: 6px 12px;
+}
+.drop small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}

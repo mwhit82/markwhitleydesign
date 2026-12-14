@@ -1,7 +1,18 @@
 import * as T from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { wardens } from './warden';
 import { streams } from './water';
-import { dist, floor, inShop, levels, looks, type Run, type Save } from '@/lib/mine/simulation';
+import {
+  danger,
+  stock,
+  dist,
+  floor,
+  inShop,
+  levels,
+  looks,
+  type Run,
+  type Save,
+} from '@/lib/mine/simulation';
 import { cave, dispose, random, type Models } from './world';
 
 export function dye(target: T.BufferGeometry, base: T.BufferGeometry, id: number, pattern: number) {
@@ -96,6 +107,43 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   const foreground = new T.Group();
   root.add(foreground);
   foreground.visible = !menu;
+  // Only the nearest polished face draws a second, low-resolution view.
+  const reflection = mesh(models.Slime.clone(), gum, root);
+  const mirrorHats = ['Hardhat', 'Crown', 'Cap'].map((key) => mesh(models[key], skin, reflection));
+  reflection.visible = false;
+  const mirrors = menu
+    ? []
+    : game.rock
+        .filter((p) => p.r === 2.15)
+        .map((p) => {
+          const face = new Reflector(new T.CircleGeometry(1.95, 8), {
+            textureWidth: 384,
+            textureHeight: 384,
+            multisample: 0,
+            color: 0xa5d2ea,
+          });
+          face.position.set(p.x, floor(game.i, p.z) + 1.83, -p.z + 2.22);
+          const frame = mesh(
+            new T.TorusGeometry(1.98, 0.105, 5, 8),
+            new T.MeshStandardMaterial({ color: '#77d7ff', emissive: '#25649d' }),
+            root,
+          );
+          frame.position.copy(face.position);
+          const render = face.onBeforeRender;
+          face.onBeforeRender = function (...args) {
+            if (args[0].xr.isPresenting) return;
+            reflection.visible = true;
+            foreground.visible = false;
+            try {
+              render.apply(face, args);
+            } finally {
+              foreground.visible = true;
+              reflection.visible = false;
+            }
+          };
+          root.add(face);
+          return { p, face };
+        });
   const jelly = gum.clone(),
     metal = skin.clone();
   const paw = models.Paw.clone();
@@ -301,8 +349,17 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     if (s.skin + looks.length * s.pattern !== equipped) {
       equipped = s.skin + looks.length * s.pattern;
       if (menu) dye(slime.geometry, models.Slime, s.skin, s.pattern);
-      else dye(paw, models.Paw, s.skin, s.pattern);
+      else {
+        dye(paw, models.Paw, s.skin, s.pattern);
+        dye(reflection.geometry, models.Slime, s.skin, s.pattern);
+      }
     }
+    for (const { p, face } of mirrors) face.visible = dist(g, p) < 16 && g.z < p.z - 2.2;
+    reflection.position.set(g.x, g.y + 0.78, -g.z);
+    reflection.rotation.y = Math.PI - g.yaw;
+    reflection.scale.set(1.15, 1.18 - slide * 0.42, 1.1);
+    mirrorHats.forEach((hat, j) => (hat.visible = j + 1 === s.outfit));
+    metal.emissive.set(s.pick && !g.lesson ? stock[s.pick - 1].color : '#000000').multiplyScalar(0.32);
     walkers?.();
     survey(t, low, reduced);
     water?.(reduced ? t * 0.4 : t, low);
@@ -363,7 +420,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       const push = g.tool === 0 ? swing : g.tool === 1 ? swing * 0.2 : cast * 0.38;
       const dip = (reduced ? 0 : swap * 0.18) + tuck * 0.15;
       const x = (narrow ? 0.207 : 0.49) + 0.022 * sway * Math.sin(walk * 0.5);
-      const dy = (narrow ? -0.384 : -0.3) + 0.02 * sway * Math.cos(walk) - dip;
+      const dy = (shop ? -0.66 : narrow ? -0.384 : -0.3) + 0.02 * sway * Math.cos(walk) - dip;
       hands[0].position.set(-x, dy - 0.052 - 0.04 * sway * Math.cos(walk), -0.59);
       hands[1].position.set(x - 0.31 * push, dy + 0.15 * push, -0.61 - 0.14 * push);
       for (const hand of hands)
@@ -384,8 +441,8 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         hands[1].position.y += 0.035 * contact;
         tool.position.copy(hands[1].position);
       }
-      rotor.rotation.y = t * (g.hit > 0 ? 36 : 1);
-      items[2].rotation.y = t * 0.95;
+      if (g.tool === 1 && g.swing > 0) rotor.rotation.y += d * 36;
+      if (g.cast > 0) items[2].rotation.y += d * 4;
       items.forEach((item, j) => (item.visible = j === selected));
       wave.visible = g.cast > 0 && !reduced;
       wave.position.set(0, 0, -0.83);
@@ -415,6 +472,11 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     bounce.intensity = drilling ? 12 : shop ? 38 : 24;
     fill.intensity = menu ? 1.52 : 1.1;
     key.intensity = menu ? 2.32 : 1.85;
+    const dim = 1 - danger(g) * (s.gentle ? 0.18 : 0.64);
+    key.intensity *= dim;
+    fill.intensity *= dim;
+    bounce.intensity *= dim;
+    spot.intensity *= 0.55 + 0.45 * dim;
     motes.position.set(actor.position.x, y + Math.sin(t * 0.51), actor.position.z);
     motes.rotation.y = t * 0.022;
     for (const { group, beacon, marker, shards, mat, n } of nodes) {
@@ -511,8 +573,10 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   }
   return {
     root,
+    foreground,
     animate,
     dispose() {
+      mirrors.forEach(({ face }) => face.dispose());
       key.shadow.dispose();
       dispose(root, models);
     },

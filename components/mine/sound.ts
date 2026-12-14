@@ -36,6 +36,7 @@ const tune = [
 ];
 
 export class MineAudio {
+  tension = 0;
   ctx?: BaseAudioContext;
   master?: GainNode;
   music?: GainNode;
@@ -156,6 +157,11 @@ export class MineAudio {
         const hz = pitch(midi + shift) + detune;
         this.voice(this.music!, time, hz, hz, duration, amp, pan, wave, attack);
       };
+      if (this.tension > 0.12 && (k === 0 || k === 4)) {
+        const bass = walk[bar][0];
+        note(bass - 12, 0.18 * this.tension, beat * 5, -0.3, 'triangle', 0.08);
+        note(bass + 18, 0.105 * this.tension, beat * 6, 0.44, 'sine', 0.12, -0.8);
+      }
       if (k % 2 === 0) {
         const bass = walk[bar][k / 2];
         note(bass, 0.27, beat * 3.8, -0.1, 'triangle', 0.012);
@@ -170,7 +176,7 @@ export class MineAudio {
       }
       const lead = tune[bar][k];
       if (lead && (lift || rush || Math.floor(n / 64) % 2 === 0 || bar % 2 === 1)) {
-        note(lead + 12, 0.11, beat * 4.3, -0.23);
+        note(lead + 12, 0.11 * (1 - this.tension * 0.8), beat * 4.3, -0.23);
         note(lead + 24, 0.026, beat * 1.4, -0.32, 'sine', 0.004, 1.4);
       }
       if (k % 2 === 0 || k === 3 || k === 7)

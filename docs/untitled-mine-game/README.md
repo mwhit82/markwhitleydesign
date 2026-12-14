@@ -27,13 +27,13 @@ There are no monsters here. After you finish, the slime helps with your first Wa
 
 | Action | Keyboard and mouse | Standard gamepad | Touch |
 | --- | --- | --- | --- |
-| Move | WASD | Left stick | Drag stick |
-| Look | Drag, arrows or trackpad. L locks the mouse where supported | Right stick | Swipe the cave |
+| Move | WASD | Left stick | Drag anywhere on the left half |
+| Look | Drag, arrows or trackpad. L locks the mouse where supported | Right stick | Swipe on the right half |
 | Mine or cast | Hold F or left click | RT | Hold Mine or Cast |
 | Scan nearby seams | C | View / Select | Scan |
 | Change tool | 1–4 or Q | RB | Tap the equipped tool |
 | Shop and return | R | Y | Shop or Return |
-| Sell, open workshop or ring alarm | E | X | Sell, Gear or Alarm |
+| Sell, buy, open workshop or ring alarm | E | X | Sell, Buy, Gear or Alarm |
 | Slide | Hold Shift | Hold LB or B | Toggle Slide |
 | Jump or rebound | Space | A | Jump |
 | Pack and mine map | M or I | D-pad up | Tap the pack counter |
@@ -52,7 +52,31 @@ In each of the 44 galleries you can take a core and turn back, or drill through 
 
 Every shift changes the rich seams, open pockets and relic positions. The main routes stay familiar. Each mine has a different relic. Your first one is a spiral fossil if you start in the Old Works. Sell it or finish a rush to add it to your collection, even with a full pack.
 
+## Shop shelves
+
+Face the purple slime and walk right for picks or left for field kit. Stand by a price tag and press **E**, **X** or **Buy**. Purchases save immediately. The strongest pick you own equips automatically.
+
+| Item | Credits | Effect |
+| --- | ---: | --- |
+| Copper pick | 90 | Two damage per hit on exposed crystals |
+| Tidal pick | 320 | Two damage per hit on crystals and buried seams |
+| Nova pick | 800 | Three damage per hit on either surface |
+| Hush soles | 180 | Halves the distance mining sounds travel |
+| Deep frost | 260 | Two extra seconds of freeze time |
+| Echo lure | 60 | The next scan leaves a six-second distraction where you stood. Move away while nearby patrols investigate. Carry up to nine. |
+
+Look for a blue rim on the rocks to the right of the entrance and near the alarm. Walk up to see your current colour, pattern and hat in the mirror.
+
+## Daily drop and secret dungeons
+
+The lift shows today's gallery, its credit reward and tomorrow's destination. Use the pack map to pin the marked gallery. Taking its core deposits the reward directly into your local save once a day. The destination changes at midnight UTC. Some destinations need a higher level.
+
+The final gallery of each mine has a hidden dungeon. Check the map for its level requirement, take the core and dig past the relic wall. Follow the purple passage around the alternating barriers. Collect the cache at the far end and sell your haul. The first dungeons unlock at level 4.
+
 ## Walking Wardens
+
+Ten patrols spawn in each mine with new positions each shift. Mint ghosts disappear when you ring the echo bell nearby. Violet shades need the frost wand first, then the bell before they thaw. Single-eyed Wardens resist both spells. Dimming light and lower jazz notes warn you when a monster is close.
+
 
 Watch for a single glowing eye and listen for heavy footsteps. Drilling carries further than tapping with the pick. A blue eye means a Warden is investigating a sound or searching your last known position. If a Warden sees you, its eye turns red and the compass points towards safety. Slide out of range, put a boulder or tunnel wall between you and the Warden for a second, or enter a mint circle. The entrance and exchange are safe too. Wardens are immune to the wand and bell. If you get tagged, you keep your haul and the Warden walks back to its route.
 
@@ -70,7 +94,7 @@ Start in any of the three original mines or choose **New mines → Frostline**. 
 
 ## Optional rush
 
-Find enough ore and cores in a single shift, ring the alarm at the far end and race to the lift. Slide downhill and jump off the ramps, or take the side paths. Keep moving to squeeze under low beams. A catch lets you retry the escape. A successful rush saves your best time and pays the shop quote, including any filled order, plus 25% rounded up. Watch the wooden spans in The Hollow. They collapse as you approach.
+Find enough ore and cores in a single shift, ring the alarm at the far end and race to the lift. Slide downhill and jump off the ramps, or take the side paths. Start a slide to roll under low beams. Walk around the sides if you need more time. A catch lets you retry the escape. A successful rush saves your best time and pays the shop quote, including any filled order, plus 25% rounded up. Watch the wooden spans in The Hollow. They collapse as you approach.
 
 | Mine | Minerals | Rush requirement |
 | --- | --- | --- |
@@ -88,3 +112,18 @@ Find enough ore and cores in a single shift, ring the alarm at the far end and r
 The jazz starts after a tap, click or keypress if the browser requires it. In Settings, use **Game** for scares and reduced motion, **Sound** for volume and music, or **Display** for graphics quality and frame times.
 
 [Playtest report](playtest.md) · [Audio sample](mine-audio.wav) · [Touch layout](touch.jpg)
+
+## Experimental VR
+
+Use a secure WebXR browser with floor tracking and two tracked controllers. Enter a mine, pause and choose **Enter VR**. The option only appears when the browser reports immersive VR support. Finish or skip First shift first.
+
+The slime's arms extend beyond your controllers. Use short strokes within your play space. Keep your hands away from the real floor and walls.
+
+- **Move.** Hold a grip and pull backwards, then release to reach forward again. This also works in open space.
+- **Push off.** An open palm can bounce off a surface. For a stronger push, grip the floor or rock, push down and back and release while moving. The slime keeps its momentum. A also jumps.
+- **Climb.** A hand glows gold on contact and mint when gripping. Plant one hand on a cave wall, rock or solid seam. Pull down, reach higher with the other hand and alternate. Hold still before releasing to drop gently. The shop, gates and locked doors aren't climbing routes.
+- **Slide.** Crouch or click the left stick to slide.
+
+Use the right stick to snap turn. The left trigger changes tools and the right trigger uses them. X interacts, B visits or leaves the shop and Y scans. Exit immersive mode to return to the pause menu. Shop upgrades and the map use the flat menus. Mirror rendering is disabled in VR.
+
+The arm controls have been checked with simulated tracking data only. Headset performance, physical reach and comfort remain unverified.

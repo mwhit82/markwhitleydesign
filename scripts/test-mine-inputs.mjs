@@ -107,8 +107,17 @@ try {
         fingers.delete(id);
         await send('touchEnd');
       };
-      const stick = await point('stick');
+      const stick = { x: 132, y: 463 };
+      await down(2, await point('mine'));
+      await sleep(170);
+      fingers.clear();
+      await send('touchCancel');
+      await sleep(550);
+      assert.equal(await p.locator('output').getAttribute('data-swing'), '0');
       await down(1, stick);
+      await sleep(110);
+      const floating = await point('stick');
+      assert(Math.hypot(stick.x - floating.x, stick.y - floating.y) < 2);
       await move(1, { x: stick.x - 10, y: stick.y - 46 });
       await sleep(880);
       await up(1);

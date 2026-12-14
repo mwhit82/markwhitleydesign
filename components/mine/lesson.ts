@@ -20,7 +20,7 @@ export function hint(s: Session): Hint | undefined {
   const { g, device, save } = s;
   const key = (keyboard: string, touch: string, pad: string) =>
     device === 'touch' ? touch : device === 'pad' ? pad : keyboard;
-  const move = key('WASD', 'Left stick', 'Left stick');
+  const move = key('WASD', 'Drag left side', 'Left stick');
   const look = key('Drag or use arrows', 'Swipe', 'Right stick');
   const swing = key('Hold F or click', 'Hold Mine', 'Hold RT');
   const change = (tool: number) =>
@@ -30,7 +30,7 @@ export function hint(s: Session): Hint | undefined {
   const w = pursuing(g);
   if (!g.lesson) {
     if (g.phase !== 'dig' || inShop(g)) return;
-    if (w && save.wardenTip) {
+    if (w && !w.kind && save.wardenTip) {
       if (w.lost) return { title: 'Stay out of sight', action: 'Keep a wall or rock between you.' };
       if (w.notice > 0)
         return { title: 'Red eye! It saw you.', action: 'Hide behind a rock to lose the Warden.' };

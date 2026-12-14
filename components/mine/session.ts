@@ -1,5 +1,11 @@
 import {
   clamp,
+  danger,
+  claimDrop,
+  stock,
+  shelf,
+  purchase,
+  owned,
   discover,
   firstShift,
   payday,
@@ -61,6 +67,18 @@ export class Session {
   audio = new MineAudio();
   keys = new Set<string>();
   attack = false;
+  lastShelf = -1;
+  stick?: Contact;
+  xrInput?: Input;
+  vrAvailable = false;
+  vrError = '';
+  requestVR?: () => Promise<void>;
+  endVR?: () => void;
+  scan() {
+    const before = this.save.lures;
+    scan(this.g, this.save);
+    if (before !== this.save.lures) this.persist();
+  }
   device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard';
   get controller() {
     return this.device === 'pad';
@@ -115,6 +133,7 @@ export class Session {
     this.keys.clear();
     this.attack = false;
     this.contacts.clear();
+    this.stick = undefined;
     this.touch = { ...idle };
     this.jumpQueued = this.useQueued = false;
     this.buffer = 0;
@@ -127,6 +146,7 @@ export class Session {
     }
     this.reset();
     this.panel = panel;
+    if (panel !== 'play') this.endVR?.();
     if (panel !== 'play' && document.pointerLockElement === this.container) document.exitPointerLock();
     if (panel !== 'play')
       this.audio.score(this.menu || panel === 'title' || panel === 'lift' ? 'lift' : 'quiet', 0);
@@ -171,7 +191,7 @@ export class Session {
     if (!discover(this.save, i)) return;
     this.persist();
     this.audio.open();
-    this.g = start(i, this.save.sales);
+    this.g = start(i, this.save.sales, Math.random);
     if (first) {
       this.g.ttl = 3.2;
       this.g.msg = looks[i + 1].name + ' unlocked';
@@ -192,6 +212,8 @@ export class Session {
     this.open('play');
   }
   equip(i = this.g.tool + 1) {
+    this.attack = this.touch.mine = false;
+    this.keys.delete('KeyF');
     this.g.tool = i % (this.g.lesson ? 2 : gear.length);
     this.g.swing = 0;
     this.refresh();
@@ -265,12 +287,12 @@ export class Session {
           }
           if (/^Digit[1-4]$/.test(e.code)) this.equip(Number(e.code.slice(-1)) - 1);
           if (e.code === 'KeyQ') this.equip();
-          if (e.code === 'KeyC') scan(this.g, this.save);
+          if (e.code === 'KeyC') this.scan();
           if (e.code === 'KeyR') this.travel();
           if (e.code === 'KeyL' && el.requestPointerLock && !document.pointerLockElement)
             Promise.resolve(el.requestPointerLock()).catch(() => {});
         }
-        this.keys.add(e.code);
+        if (!e.repeat || e.code !== 'KeyF') this.keys.add(e.code);
       } else this.keys.delete(e.code);
     };
     const updateStick = (p: Contact, e: PointerEvent) => {
@@ -286,20 +308,32 @@ export class Session {
       const touch = e.pointerType !== 'mouse';
       this.switchTo(touch ? 'touch' : 'keyboard');
       if (this.panel !== 'play' || !(e.target instanceof Element)) return;
+      if (touch && e.isPrimary && this.contacts.size) {
+        this.contacts.clear();
+        this.stick = undefined;
+        this.touch.forward = this.touch.right = 0;
+        this.touch.mine = this.touch.jump = false;
+      }
       if (document.pointerLockElement === el) {
         this.attack = e.button === 0;
         return;
       }
       const control = e.target.closest<HTMLElement>('[data-control]');
-      const kind = control?.dataset.control || (e.target instanceof HTMLCanvasElement ? 'look' : '');
+      const kind =
+        control?.dataset.control ||
+        (e.target instanceof HTMLCanvasElement
+          ? touch && e.clientX < innerWidth * 0.5
+            ? 'stick'
+            : 'look'
+          : '');
       if (!kind || Array.from(this.contacts.values()).some((c) => c.kind === kind)) return;
       e.preventDefault();
-      const rect = control?.getBoundingClientRect();
+      const rect = kind === 'stick' ? undefined : control?.getBoundingClientRect();
       const p = {
         kind,
         x: rect ? rect.left + rect.width / 2 : e.clientX,
         y: rect ? rect.top + rect.height / 2 : e.clientY,
-        radius: rect ? rect.width * 0.36 : 1,
+        radius: kind === 'stick' ? clamp(Math.min(innerWidth, innerHeight) * 0.11, 38, 58) : 1,
       };
       this.contacts.set(e.pointerId, p);
       el.setPointerCapture(e.pointerId);
@@ -308,6 +342,8 @@ export class Session {
           this.attack = !touch && e.button === 0;
           break;
         case 'stick':
+          this.stick = p;
+          this.refresh();
           updateStick(p, e);
           break;
         case 'jump':
@@ -324,7 +360,7 @@ export class Session {
           this.equip();
           break;
         case 'scan':
-          scan(this.g, this.save);
+          this.scan();
           break;
         case 'market':
           this.travel();
@@ -336,6 +372,7 @@ export class Session {
       if (control) this.refresh();
     };
     const move = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) this.attack = false;
       if (document.pointerLockElement === el && this.panel === 'play') {
         this.look(e.movementX * 0.003, e.movementY * 0.003);
         return;
@@ -364,12 +401,20 @@ export class Session {
       if (!p) return;
       this.contacts.delete(e.pointerId);
       if (p.kind === 'look') this.attack = false;
-      if (p.kind === 'stick') this.touch.forward = this.touch.right = 0;
+      if (p.kind === 'stick') {
+        this.stick = undefined;
+        this.touch.forward = this.touch.right = 0;
+        this.refresh();
+      }
       if (p.kind === 'jump') this.touch.jump = false;
       if (p.kind === 'mine') this.touch.mine = false;
       if (e.type === 'pointercancel') this.touch.slide = false;
     };
     const blur = () => {
+      if (this.xrInput) {
+        this.reset();
+        return;
+      }
       if (this.panel === 'play' && this.g.phase !== 'caught') this.open('paused');
       this.reset();
       this.audio.score('quiet', 0);
@@ -397,8 +442,27 @@ export class Session {
     el.addEventListener('contextmenu', context, opt);
     el.addEventListener('wheel', wheel, { ...opt, passive: false });
     el.addEventListener('pointermove', move, opt);
-    el.addEventListener('pointerup', up, opt);
-    el.addEventListener('pointercancel', up, opt);
+    // Releases can land outside the canvas, especially after an iOS interruption.
+    window.addEventListener('pointerup', up, { ...opt, capture: true });
+    window.addEventListener('pointercancel', up, { ...opt, capture: true });
+    window.addEventListener(
+      'mouseup',
+      () => {
+        this.attack = false;
+      },
+      opt,
+    );
+    const finishTouches = (e: TouchEvent) => {
+      if (e.touches.length || this.device !== 'touch') return;
+      this.contacts.clear();
+      this.stick = undefined;
+      this.touch.mine = this.touch.jump = false;
+      this.touch.right = this.touch.forward = 0;
+      this.refresh();
+    };
+    window.addEventListener('touchend', finishTouches, opt);
+    window.addEventListener('touchcancel', finishTouches, opt);
+    window.addEventListener('pagehide', blur, opt);
     el.addEventListener('lostpointercapture', up, opt);
     return () => {
       ac.abort();
@@ -473,14 +537,15 @@ export class Session {
     if (playing && press(0) && !this.acceptHeld) this.jumpQueued = true;
     if (playing && press(2)) this.useQueued = true;
     if (playing && press(5)) this.equip();
-    if (playing && press(8)) scan(this.g, this.save);
+    if (playing && press(8)) this.scan();
     if (playing && press(3)) this.travel();
     this.down = next;
     return p;
   }
   frame(d: number) {
-    const pad = this.gamepad(),
+    const pad = this.xrInput ? undefined : this.gamepad(),
       g = this.g;
+    this.audio.tension = this.panel === 'play' ? danger(g) * (this.save.gentle ? 0.35 : 1) : 0;
     this.audio.score(
       this.menu
         ? 'lift'
@@ -502,12 +567,33 @@ export class Session {
       return;
     }
     const held = (code: string) => this.keys.has(code);
-    const input = pad ? padInput(pad) : { ...this.touch };
+    const input = this.xrInput ? { ...this.xrInput } : pad ? padInput(pad) : { ...this.touch };
     input.forward += Number(held('KeyW')) - Number(held('KeyS'));
     input.right += Number(held('KeyD')) - Number(held('KeyA'));
     input.slide ||= held('ShiftLeft') || held('ShiftRight') || !!pad?.buttons[4]?.pressed;
     input.jump = this.jumpQueued || (!this.acceptHeld && input.jump) || held('Space');
-    input.use = this.useQueued;
+    input.use = this.useQueued || !!this.xrInput?.use;
+    const at = shelf(g);
+    if (at !== this.lastShelf) {
+      this.lastShelf = at;
+      if (inShop(g)) g.ttl = 0;
+    }
+    if (input.use && at >= 0 && !g.lesson) {
+      const bought = purchase(this.save, at);
+      g.msg = bought
+        ? stock[at].name + ' purchased'
+        : owned(this.save, at)
+          ? 'Already equipped'
+          : this.save.lures >= 9 && at === 5
+            ? 'Lures full'
+            : 'Need ' + (stock[at].price - this.save.cash) + ' more credits';
+      g.ttl = 2;
+      if (bought) {
+        this.persist();
+        g.sounds.push('sale');
+      }
+      input.use = this.useQueued = false;
+    }
     if (input.use && counter(g)) {
       if (g.lesson) {
         this.useQueued = false;
@@ -541,6 +627,7 @@ export class Session {
       this.jumpQueued = this.useQueued = false;
       this.buffer -= dt;
     }
+    if (g.sounds.includes('gem') && claimDrop(g, this.save)) this.persist();
     if (learning && !g.lesson) {
       const escaped = escaping && !pursuing(g) && !g.sounds.includes('caught');
       const banished = casting && g.sounds.includes('echo') && !g.hunter;

@@ -1,4 +1,5 @@
 'use client';
+import { headset } from './vr';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as T from 'three';
@@ -43,6 +44,11 @@ import {
   levels,
   rushBonus,
   multiplier,
+  daily,
+  stock,
+  shelf,
+  owned,
+  dungeonLevel,
   closestOre,
   outfits,
   dress,
@@ -265,6 +271,27 @@ function World({ s }: { s: Session }) {
   const gl = useThree((state) => state.gl),
     camera = useThree((state) => state.camera),
     stage = useThree((state) => state.scene);
+  const vr = useRef<ReturnType<typeof headset> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (window.isSecureContext && navigator.xr)
+      void navigator.xr
+        .isSessionSupported('immersive-vr')
+        .then((ok) => {
+          if (!alive || !ok) return;
+          vr.current = headset(gl, camera, s);
+          s.requestVR = vr.current.enter;
+          s.vrAvailable = true;
+          s.refresh();
+        })
+        .catch(() => {});
+    return () => {
+      alive = false;
+      vr.current?.dispose();
+      s.requestVR = undefined;
+      s.vrAvailable = false;
+    };
+  }, [s, camera, gl]);
   const group = useRef<T.Group>(null),
     world = useRef<ReturnType<typeof createScene> | null>(null);
   const g = s.g,
@@ -294,10 +321,12 @@ function World({ s }: { s: Session }) {
   useFrame(({ camera, gl, size, setDpr, viewport }, delta) => {
     if (document.hidden || !world.current) return;
     const d = Math.min(0.08, delta);
+    if (gl.xr.isPresenting) vr.current?.read(d);
     s.frame(d);
     if (g !== s.g) return;
     const portable = matchMedia('(pointer: coarse)').matches;
     const low =
+      gl.xr.isPresenting ||
       (portable && s.save.quality === 'Auto') ||
       s.save.quality === 'Performance' ||
       (s.save.quality === 'Auto' && s.low);
@@ -306,7 +335,7 @@ function World({ s }: { s: Session }) {
       devicePixelRatio,
       Math.max(0.5, Math.min(portable && low ? 1.2 : 1.5, 1920 / size.width) * factor),
     );
-    if (Math.abs(viewport.dpr - ratio) > 0.01) setDpr(ratio);
+    if (!gl.xr.isPresenting && Math.abs(viewport.dpr - ratio) > 0.01) setDpr(ratio);
     gl.shadowMap.enabled = !low;
     world.current.animate(
       camera as T.PerspectiveCamera,
@@ -314,6 +343,8 @@ function World({ s }: { s: Session }) {
       { ...s.save, reduced: s.reduced },
       low,
     );
+    if (gl.xr.isPresenting) vr.current?.draw(world.current.root, world.current.foreground);
+    else world.current.foreground.visible = !menu;
     s.sample(
       delta,
       gl.info.render.calls,
@@ -363,10 +394,13 @@ function HUD({ s }: { s: Session }) {
   const fork = g.rooms.find(
     (r) => Math.abs(g.z - r.z) < 5 && !r.found && (!g.waypoint || g.waypoint === r.name),
   );
+  const toolName = g.tool === 0 && s.save.pick && !g.lesson ? stock[s.save.pick - 1].name : gear[g.tool];
+  const deep = room && room === g.rooms.at(-1);
   const mine = touch ? 'Hold Mine' : k ? 'Hold RT' : 'Hold F or click';
   if (g.phase === 'caught') return null;
   const shop = inShop(g),
-    trade = counter(g),
+    rack = g.lesson ? -1 : shelf(g),
+    trade = counter(g) || rack >= 0,
     magic = g.tool > 1;
   const safe = !chase && sheltered(g);
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
@@ -377,20 +411,37 @@ function HUD({ s }: { s: Session }) {
     g.tiles.some((n) => n.relic && n.hp && g.rooms[n.index] === room && dist(g, n) <= scanRange(s.save));
   const use = touch ? '' : k ? 'X · ' : 'E · ';
   let prompt = '';
-  if (w) prompt = magic ? 'Wardens resist magic' : '';
+  if (w)
+    prompt =
+      w.kind === 2
+        ? 'Violet shade · Frost then bell'
+        : w.kind === 1
+          ? 'Mint ghost · Ring the bell'
+          : 'Warden · Hide or reach safety';
+  else if (rack >= 0)
+    prompt =
+      g.ttl > 0
+        ? g.msg
+        : stock[rack].name +
+          (rack === 5 ? ' × ' + s.save.lures : '') +
+          ' · ' +
+          (owned(s.save, rack)
+            ? 'Equipped'
+            : stock[rack].detail + ' · ' + use + stock[rack].price + ' cr');
   else if (shop && g.ttl > 0 && g.receipt > 0) prompt = g.msg;
   else if (shop)
     prompt = trade
       ? value(g)
         ? use + 'Sell for ' + quote(g) + ' credits'
         : touch
-          ? ''
+          ? 'Walk left for gear, right for picks'
           : use + 'Workshop'
       : 'Walk to the counter';
   else if (alarm) prompt = use + 'Escape for ' + (quote(g) + rushBonus(g)) + ' credits';
   else if (gap && Math.abs(g.x - centre(g.i, g.z)) < 4)
     prompt = touch ? 'Jump' : k ? 'A · Jump' : 'Space · Jump';
-  else if (gate && !g.slide && Math.abs(g.x - centre(g.i, gate)) < 5) prompt = 'Keep moving to roll';
+  else if (gate && !g.slide && Math.abs(g.x - centre(g.i, gate)) < 9.4)
+    prompt = touch ? 'Tap Slide' : k ? 'Hold LB to slide' : 'Hold Shift to slide';
   else if (g.findTime > 0) prompt = relics[g.i] + ' · +' + 100 * multiplier(g.i) + ' credits';
   else if (g.ttl > 0) prompt = g.msg;
   else if (!chase && g.hunter > 0)
@@ -402,6 +453,8 @@ function HUD({ s }: { s: Session }) {
       : g.hit
         ? ''
         : mine + ' · ' + (l.ores[ore.kind] || 'Shale');
+  else if (deep && room.found && !g.dungeonOpen) prompt = 'Dungeon opens at level ' + dungeonLevel(g.i);
+  else if (deep && room.found && !g.treasure) prompt = 'Drill through to the dungeon';
   else if (!chase && room?.found && !room.unearthed && (g.x - room.x) * room.dir > -2)
     prompt = 'Scan beyond the core';
   else if (!chase && fork && !room) prompt = 'Drill into ' + fork.name;
@@ -466,11 +519,13 @@ function HUD({ s }: { s: Session }) {
       </div>
       {w && (
         <div className={styles.danger} role="status">
-          <b>Warden · {Math.ceil(dist(g, w))} m</b>
+          <b>
+            {['Warden', 'Ghost', 'Shade'][w.kind]} · {Math.ceil(dist(g, w))} m
+          </b>
           {w.lost > 0 ? 'Stay hidden' : 'Slide away'}
         </div>
       )}
-      {shop && !g.lesson && (
+      {shop && !g.lesson && rack < 0 && (
         <div className={styles.order}>
           {g.bag.includes(g.order) ? 'Order filled' : 'Order'} · {l.ores[g.order]} +{premium(g)} cr
         </div>
@@ -479,11 +534,35 @@ function HUD({ s }: { s: Session }) {
         <div className={styles.survey}>
           <small>{room.name}</small>
           <svg
-            viewBox={room.dir > 0 ? '-1 -6 53 12' : '-52 -6 53 12'}
+            viewBox={
+              deep
+                ? room.dir > 0
+                  ? '-1 -7 74 14'
+                  : '-73 -7 74 14'
+                : room.dir > 0
+                  ? '-1 -6 53 12'
+                  : '-52 -6 53 12'
+            }
             role="img"
             aria-label="Tunnel survey. Yellow dot is you. White diamond marks the core."
           >
             <rect x={room.dir > 0 ? 0 : -51} y="-4.4" width="51" height="8.8" fill="#536174" />
+            {deep && (
+              <g transform={'translate(' + (room.x - room.origin) + ') scale(' + room.dir + ' 1)'}>
+                <rect x="16" y="-4.4" width="24" height="8.8" fill="#53355c" />
+                {[21, 27, 33].map((d, k) => (
+                  <rect
+                    key={d}
+                    x={d - 1}
+                    y={k % 2 ? -0.8 : -4.4}
+                    width="2"
+                    height="5.2"
+                    fill="#f192ff"
+                  />
+                ))}
+                {!g.treasure && <circle cx="37" cy="0" r="1.4" fill="#ffda40" />}
+              </g>
+            )}
             <path stroke="#ffda40" strokeDasharray="1 1" d="M0 -6 V6" />
             {g.tiles.map((n, k) =>
               n.hp && g.rooms[n.index] === room ? (
@@ -562,7 +641,7 @@ function HUD({ s }: { s: Session }) {
         <div className={styles.belt}>
           {!shop && (
             <span data-active="true">
-              {gear[g.tool]} {magic && g.cool > 0 ? g.cool.toFixed(1) : ''}
+              {toolName} {magic && g.cool > 0 ? g.cool.toFixed(1) : ''}
             </span>
           )}
           {!shop && <b>{k ? 'RB' : 'Q'} · Switch</b>}
@@ -581,7 +660,17 @@ function HUD({ s }: { s: Session }) {
       )}
       {touch && (
         <div className={styles.pad} data-hint={cue?.control}>
-          <div className={styles.stick} data-control="stick" role="group" aria-label="Movement stick">
+          <div
+            className={styles.stick}
+            style={
+              s.stick
+                ? { left: s.stick.x, top: s.stick.y, bottom: 'auto', transform: 'translate(-50%,-50%)' }
+                : { opacity: 0, pointerEvents: 'none' }
+            }
+            data-control="stick"
+            role="group"
+            aria-label="Movement stick"
+          >
             <i
               style={{
                 transform: 'translate(' + s.touch.right * 78 + '%, ' + -s.touch.forward * 78 + '%)',
@@ -621,9 +710,9 @@ function HUD({ s }: { s: Session }) {
             </button>
           )}
           {!shop && (!g.lesson || ((g.lesson.scanned || g.tool === 1) && !payday(g))) && (
-            <button data-control="tool" aria-label={'Switch · ' + gear[g.tool]}>
+            <button data-control="tool" aria-label={'Switch · ' + toolName}>
               <Icon icon={Exchange01Icon} />
-              {gear[g.tool]}
+              {toolName}
             </button>
           )}
           {(!chase || magic) && (!shop || trade) && (!g.lesson || (shop ? payday(g) : !payday(g))) && (
@@ -636,7 +725,19 @@ function HUD({ s }: { s: Session }) {
               }
             >
               <Icon icon={alarm ? AlarmClockIcon : GemIcon} />
-              {trade ? (value(g) ? 'Sell' : 'Gear') : alarm ? 'Alarm' : magic ? 'Cast' : 'Mine'}
+              {rack >= 0
+                ? owned(s.save, rack)
+                  ? 'Owned'
+                  : 'Buy'
+                : trade
+                  ? value(g)
+                    ? 'Sell'
+                    : 'Gear'
+                  : alarm
+                    ? 'Alarm'
+                    : magic
+                      ? 'Cast'
+                      : 'Mine'}
             </button>
           )}
         </div>
@@ -990,7 +1091,7 @@ function Guide({ s }: { s: Session }) {
   const [page, select] = useState(0);
   const actions = [
     [
-      ['Move', 'WASD', 'Stick', 'Left stick'],
+      ['Move', 'WASD', 'Drag left side', 'Left stick'],
       ['Look', 'Drag or arrows', 'Swipe', 'Right stick'],
       ['Jump', 'Space', 'Jump', 'A'],
       ['Slide', 'Shift', 'Slide', 'LB or B'],
@@ -1043,6 +1144,7 @@ function Guide({ s }: { s: Session }) {
 }
 function MineMap({ s }: { s: Session }) {
   const { g } = s;
+  const drop = daily();
   return (
     <div className={styles.map}>
       <div>
@@ -1066,7 +1168,15 @@ function MineMap({ s }: { s: Session }) {
             }}
           >
             <em>{i + 1}</em>
-            <span>{r.name}</span>
+            <span>
+              {r.name}
+              {drop.room === r.name && s.save.lastDrop < drop.day ? ' · Drop' : ''}
+              {i === g.rooms.length - 1
+                ? s.save.dungeons.includes(g.i)
+                  ? ' · Looted'
+                  : ' · Dungeon Lv ' + dungeonLevel(g.i)
+                : ''}
+            </span>
             {r.found ? (
               <Icon icon={Tick02Icon} />
             ) : g.waypoint === r.name ? (
@@ -1086,6 +1196,8 @@ function MineMap({ s }: { s: Session }) {
 function Overlay({ s }: { s: Session }) {
   const { panel: p, save, g } = s;
   const [bank, setBank] = useState(0);
+  const today = daily(),
+    tomorrow = daily(today.day + 1);
   const action = (text: string, go: () => void, primary = false, disabled = false) => (
     <button disabled={disabled} className={primary ? styles.gold : undefined} onClick={go}>
       {text}
@@ -1115,6 +1227,7 @@ function Overlay({ s }: { s: Session }) {
             <span>Untitled</span> Mine Game
           </h1>
           <div className={styles.actions}>
+            {s.vrAvailable && <small>For VR, choose a mine and open Pause → Enter VR.</small>}
             {action(s.ready ? 'Play' : 'Loading…', () => s.play(), true, !s.ready)}
             <div>
               <button onClick={() => s.open('gear')}>
@@ -1197,9 +1310,15 @@ function Overlay({ s }: { s: Session }) {
                 );
               })}
             </div>
-            <button className={styles.link} onClick={() => s.open('settings')}>
-              Jump scares · {save.gentle ? 'Gentle' : 'Standard'}
-              <Icon icon={Settings02Icon} size={17} />
+            <button className={styles.drop} onClick={() => setBank(Math.floor(today.mine / 5))}>
+              <span>
+                {save.lastDrop === today.day ? 'Drop collected' : 'Daily drop · ' + today.reward + ' cr'}{' '}
+                · {levels[today.mine].name} / {today.room}
+                <small>
+                  Tomorrow · {levels[tomorrow.mine].name} / {tomorrow.room}
+                </small>
+              </span>
+              <Icon icon={GemIcon} />
             </button>
           </>
         )}
@@ -1217,6 +1336,10 @@ function Overlay({ s }: { s: Session }) {
                 <Level save={save} />
               </span>
             </div>
+            {s.vrAvailable && !g.lesson && (
+              <button onClick={() => void s.requestVR?.()}>Enter VR · Grip and pull to move</button>
+            )}
+            {s.vrError && <p>{s.vrError}</p>}
             <div className={styles.pauseMenu}>
               {action('Resume', () => s.open('play'), true)}
               {g.lesson ? (
@@ -1375,6 +1498,7 @@ export default function Mine() {
         {s.save.stats && (
           <output
             className={styles.stats}
+            data-swing={s.g.swing}
             data-roll={s.g.roll}
             data-patrol={s.g.walkers
               .map((w) => [w.x, w.z, Number(w.hunting), w.lost].join(','))

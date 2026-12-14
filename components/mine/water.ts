@@ -91,7 +91,9 @@ export function streams(root: T.Group, g: Run, glow: T.Texture) {
           Math.sin(f * 6.3) * 0.6 +
             (pool ? 2.3 : 0.32) +
             (u - 0.5) * ((pool ? 12 : 2.85) + 0.5 * Math.sin(f * 14)) * Math.min(1, f * 8, (1 - f) * 7),
-          floor(g.i, z - offset) - y + 0.127,
+          g.gaps.some((p) => Math.abs(p.z - z + offset) < p.size / 2 + 0.5)
+            ? -5
+            : floor(g.i, z - offset) - y + 0.127,
           offset,
         ];
       });

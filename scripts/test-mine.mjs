@@ -5,6 +5,16 @@ import { readFile } from 'node:fs/promises';
 import { moduleUrl } from './rally-test-loader.mjs';
 const {
   start,
+  bounds,
+  handSurface,
+  dungeonLevel,
+  stock,
+  purchase,
+  shelfX,
+  shelf,
+  daily,
+  claimDrop,
+  danger,
   firstShift,
   rank,
   access,
@@ -189,7 +199,7 @@ test('roll carries the player through a beam after the movement button is releas
       s = readSave(null),
       z = g.gates[0];
     place(g, { z: z - forward * 3, x: centre(0, z) });
-    advance(g, s, 1, { forward });
+    advance(g, s, 1, { forward, slide: true });
     assert(g.roll > 0);
     advance(g, s, 60);
     assert.equal(g.roll, 0);
@@ -668,4 +678,328 @@ test('pin an ore, mine it in safety and restock after a sale in each new shaft',
       assert(g.nodes.some((d) => d.hp === 4 && d.kind === 1 && dist(d, r) === 0));
     assert.equal(g.nodes.at(-1).kind, 2);
   }
+});
+
+test('walking stops before the beam, sliding commits even from rest', () => {
+  for (const dir of [1, -1]) {
+    const g = firstShift(readSave(null)),
+      s = readSave(null);
+    place(g, { x: 0, z: 14 - dir * 4 });
+    advance(g, s, 80, { forward: dir });
+    assert((14 - g.z) * dir > 1);
+    assert(!g.roll);
+    advance(g, s, 26, { slide: true, forward: dir });
+    assert((g.z - 14) * dir > 1);
+  }
+});
+test('shop floor, roof, stock and upgraded strikes survive re-entry', () => {
+  const s = readSave('{"version":1,"cash":1900}'),
+    g = start(0);
+  market(g);
+  advance(g, s, 22, { jump: true });
+  assert(g.y <= 1.1);
+  for (const [j, item] of stock.entries()) {
+    const pos = { x: shelfX(j), z: -7 };
+    assert(!solid(g, pos.x, pos.z, 0, false));
+    assert.equal(shelf(pos), j);
+    assert(solid(g, pos.x, -10, 0, false));
+    const before = s.cash;
+    assert(purchase(s, j));
+    assert.equal(s.cash, before - item.price);
+    if (j !== 5) assert(!purchase(s, j));
+  }
+  const saved = readSave(JSON.stringify(s));
+  assert.deepEqual(saved, s);
+  market(g);
+  place(g, g.nodes[0]);
+  advance(g, saved, 1, { mine: true });
+  assert.equal(g.nodes[0].hp, 0);
+  scan(g, saved);
+  assert.equal(saved.lures, 0);
+  assert(g.lure > 5);
+});
+test('daily target rotates, pays once on discovery and respects stored collection', () => {
+  const seen = new Set();
+  for (let day = 110; day < 120; day++) {
+    const d = daily(day),
+      g = start(d.mine),
+      s = readSave(null);
+    seen.add(d.mine);
+    const r = g.rooms.find((r) => r.name === d.room);
+    place(g, r);
+    assert(!claimDrop(g, s, d));
+    r.found = true;
+    assert(claimDrop(g, s, d));
+    assert.equal(s.cash, d.reward);
+    assert(!claimDrop(g, readSave(JSON.stringify(s)), d));
+  }
+  assert.equal(seen.size, 10);
+});
+test('ten patrols spawn clear of walls and safety on each seeded shift', () => {
+  let seed = 1123;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (const i of levels.keys())
+    for (let k = 0; k < 30; k++) {
+      const g = start(i, k, rnd);
+      assert.equal(g.walkers.length, 10);
+      assert.equal(new Set(g.walkers.map((w) => w.kind)).size, 3);
+      assert.equal(danger(g), 0);
+      for (const w of g.walkers) {
+        assert(!sheltered(g, w));
+        assert(!solid(g, w.x, w.z, floor(i, w.z), false));
+      }
+    }
+});
+test('ghosts respond to the bell and shades require frost first', () => {
+  for (const kind of [1, 2]) {
+    const g = start(0),
+      s = readSave(null);
+    g.walkers.length = 1;
+    const w = g.walkers[0];
+    Object.assign(w, { kind, x: 1, z: 8 });
+    place(g, { x: 0, z: 6 });
+    assert(danger(g) > 0.6);
+    g.tool = 3;
+    advance(g, s, 1, { mine: true });
+    if (kind === 2) {
+      assert(!w.banished);
+      g.cool = 0;
+      g.tool = 2;
+      advance(g, s, 1, { mine: true });
+      assert(w.frozen);
+      g.tool = 3;
+      advance(g, s, 1, { mine: true });
+    }
+    assert(w.banished);
+    assert.equal(danger(g), 0);
+    assert.equal(g.bonus, 25);
+  }
+});
+test('all ten secret dungeons need rank and core, have a walkable route and award one cache', () => {
+  for (const i of levels.keys()) {
+    const g = start(i),
+      s = readSave(null),
+      r = g.rooms.at(-1);
+    const x = (d) => r.x + r.dir * d;
+    assert(solid(g, x(18), r.z, 0, false));
+    s.xp = (dungeonLevel(i) - 1) * 100;
+    advance(g, s, 1);
+    assert(solid(g, x(18), r.z, 0, false));
+    r.found = true;
+    for (let d = 17; d <= 37; d += 0.25) {
+      const z = r.z + (d < 24 || d > 30 ? 2 : -2);
+      assert(!solid(g, x(d), z, floor(i, z), false), levels[i].name + ' at ' + d);
+    }
+    place(g, { x: x(37), z: r.z });
+    advance(g, s, 20);
+    assert(g.treasure);
+    const bonus = g.bonus;
+    advance(g, s, 10);
+    assert.equal(g.bonus, bonus);
+    market(g);
+    assert(sell(g, s));
+    assert(s.dungeons.includes(i));
+  }
+});
+
+test('VR grip strokes, trigger release, crouch, tracking loss and exit with synthetic headset poses', async () => {
+  const { headset } = await import(await moduleUrl(resolve('components/mine/vr.ts')));
+  const { PerspectiveCamera, Group } = await import('three');
+  const buttons = Array.from({ length: 6 }, () => ({ pressed: false }));
+  const source = { handedness: 'right', gripSpace: {}, gamepad: { buttons, axes: [] } };
+  const xr = Object.assign(new EventTarget(), {
+    inputSources: [source],
+    visibilityState: 'visible',
+    end: async () => xr.dispatchEvent(new Event('end')),
+  });
+  const orientation = { x: 0, y: 0, z: 0, w: 1 };
+  const head = { transform: { position: { x: 0, y: 1.5, z: 0 }, orientation } };
+  const hand = { transform: { position: { x: 0.3, y: 1, z: -0.4 }, orientation } };
+  const frame = { getViewerPose: () => head, getPose: () => hand };
+  const gl = {
+    xr: {
+      getReferenceSpace: () => ({}),
+      getFrame: () => frame,
+      setReferenceSpaceType() {},
+      setFramebufferScaleFactor() {},
+      async setSession() {},
+    },
+  };
+  const s = {
+    g: start(0),
+    save: readSave(null),
+    audio: { open() {} },
+    open(name) {
+      this.panel = name;
+    },
+    reset() {},
+  };
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const oldXR = Object.getOwnPropertyDescriptor(navigator, 'xr');
+  try {
+    Object.defineProperty(navigator, 'xr', {
+      configurable: true,
+      value: { requestSession: async () => xr },
+    });
+    globalThis.document = {
+      createElement: () => ({ getContext: () => ({ clearRect() {}, fillRect() {}, fillText() {} }) }),
+    };
+    const camera = new PerspectiveCamera();
+    const vr = headset(gl, camera, s);
+    await vr.enter();
+    assert.equal(s.panel, 'play');
+    vr.read(1 / 90);
+    buttons[0].pressed = buttons[1].pressed = true;
+    hand.transform.position.z += 0.09;
+    vr.read(1 / 90);
+    assert(s.xrInput.forward > 0.2 && s.xrInput.mine);
+    vr.draw(new Group(), new Group());
+    assert(camera.parent);
+    buttons[0].pressed = false;
+    head.transform.position.y = 0.87;
+    vr.read(1 / 90);
+    assert(!s.xrInput.mine && s.xrInput.slide);
+    // At the right wall, a real controller lowering should lift the rig,
+    // and the rendered palm should stay in the same place in the world.
+    s.g.walkers = [];
+    place(s.g, { x: bounds(0, 3)[1] - 0.76, z: 3 });
+    const scene = new Group(),
+      overlay = new Group();
+    hand.transform.position.x = 0.55;
+    head.transform.position.y = 1.5;
+    for (let n = 0; n <= 12; n++) {
+      hand.transform.position.y = 1.52 - n * 0.024;
+      vr.read(1 / 60);
+      tick(s.g, s.save, s.xrInput);
+      vr.draw(scene, overlay);
+    }
+    assert(s.g.y > 0.45);
+    const anchor = s.g.arms.holds[1].anchor;
+    const visual = camera.parent.children.at(-1);
+    const pos = visual.getWorldPosition(visual.position.clone());
+    assert(Math.hypot(pos.x - anchor.x, pos.y - anchor.y, pos.z + anchor.z) < 0.001);
+    xr.visibilityState = 'hidden';
+    vr.read(1 / 90);
+    assert.deepEqual(s.xrInput, idle);
+    assert(!s.g.arms.holds.some(Boolean));
+    assert.equal(s.g.vy, 0);
+    await xr.end();
+    assert.equal(s.panel, 'paused');
+    assert.equal(camera.parent, null);
+    vr.dispose();
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'document', old);
+    else delete globalThis.document;
+    if (oldXR) Object.defineProperty(navigator, 'xr', oldXR);
+    else delete navigator.xr;
+  }
+});
+
+function hand(x, y, z, grip = true) {
+  return { x, y, z, grip };
+}
+function stroke(g, s, left, right = null) {
+  tick(g, s, { ...idle, palms: [left, right] });
+}
+test('VR hands plant on the floor, share the load and carry forward off a strong release', () => {
+  const g = start(0),
+    s = readSave(null);
+  g.walkers = [];
+  g.z = 2;
+  const push = (n, grip) =>
+    stroke(
+      g,
+      s,
+      hand(-0.25, 0.06 - n * 0.063, 0.65 - n * 0.06, grip),
+      hand(0.25, 0.06 - n * 0.063, 0.65 - n * 0.06, grip),
+    );
+  push(0);
+  assert.equal(g.arms.holds[0].anchor.surface, 'floor');
+  const origin = g.arms.holds[0].anchor;
+  for (let n = 1; n <= 7; n++) push(n);
+  assert.equal(g.arms.holds[0].anchor, origin);
+  assert(Math.abs(g.z - 2.42) < 0.01);
+  assert(Math.abs(g.y - 0.441) < 0.01);
+  push(7, false);
+  assert(g.vy > 8 && g.vz > 7 && g.vz <= 10 && !g.ground);
+  const from = g.z;
+  advance(g, s, 18, { palms: [null, null] });
+  assert(g.z > from + 2);
+  assert(g.y > 1.2);
+  advance(g, s, 100, { palms: [null, null] });
+  assert(g.ground && !g.falls);
+});
+test('VR hands climb a cave wall in alternating strokes, hang and drop without a launch', () => {
+  const s = readSave(null);
+  for (const i of levels.keys()) {
+    const g = start(i);
+    g.walkers = [];
+    const edge = bounds(i, 3)[1];
+    place(g, { x: edge - 0.79, z: 3 });
+    for (let j = 0; j < 4; j++) {
+      for (let n = 0; n <= 12; n++) {
+        const p = hand(0.9, 1.74 - n * 0.06, 0);
+        stroke(g, s, j % 2 ? null : p, j % 2 ? p : null);
+        assert.equal(g.arms.holds[j % 2].anchor.surface, 'wall');
+      }
+    }
+    const y = g.y;
+    assert(Math.abs(y - 2.88) < 0.02);
+    advance(g, s, 45, { palms: [null, hand(0.9, 1.02, 0)] });
+    assert(Math.abs(y - g.y) < 0.001);
+    stroke(g, s, null, hand(0.9, 1.02, 0, false));
+    assert.equal(g.arms.carry, 0);
+    advance(g, s, 52, { palms: [null, null] });
+    assert(g.ground && g.x < edge && !g.falls);
+  }
+});
+test('VR grips catch pillars and kick away, tracking loss and teleport cancel holds', () => {
+  const s = readSave(null);
+  for (const kind of ['kick', 'loss', 'shop', 'recenter']) {
+    const g = start(0);
+    g.walkers = [];
+    const rock = g.rock[0];
+    place(g, { x: rock.x - rock.r - 0.66, z: rock.z });
+    for (let j = 0; j <= 5; j++) stroke(g, s, hand(0.69 + j * 0.05, 1.52 - j * 0.045, 0));
+    assert.equal(g.arms.holds[0].anchor.surface, 'rock');
+    if (kind === 'shop') market(g);
+    if (kind === 'loss') stroke(g, s, null);
+    if (kind === 'recenter') stroke(g, s, hand(-1, 0, 0));
+    if (kind === 'kick') {
+      stroke(g, s, hand(0.94, 1.3, 0, false));
+      assert(g.vx < -5 && g.vy > 5);
+    } else {
+      assert.equal(g.arms.carry, 0);
+      assert.equal(g.vx, 0);
+      assert(g.vy <= 0);
+    }
+    assert(!g.arms.holds[0]);
+  }
+});
+test('VR never anchors in a spike pit, on a removed seam, or in the shop', () => {
+  const g = start(0),
+    s = readSave(null);
+  const z = g.gaps[0].z;
+  assert.equal(handSurface(g, { x: centre(0, z), y: floor(0, z), z }), null);
+  const n = g.tiles[0],
+    target = { x: n.x, z: n.z, y: floor(0, n.z) + 1 };
+  assert.equal(handSurface(g, target), 'seam');
+  n.hp = 0;
+  assert.equal(handSurface(g, target), null);
+  market(g);
+  stroke(g, s, hand(0, -0.1, 0));
+  assert(!g.arms.holds[0]);
+});
+
+test('an open hand can push off the ground without a grip or a repeated impulse', () => {
+  const g = start(0),
+    s = readSave(null);
+  g.walkers = [];
+  g.z = 3;
+  stroke(g, s, hand(0.25, 0.13, 0.42, false));
+  stroke(g, s, hand(0.25, 0.05, 0.37, false));
+  assert(g.vy > 5 && g.vz > 3);
+  const up = g.vy;
+  stroke(g, s, hand(0.25, 0.05, 0.37, false));
+  assert(g.vy < up && g.arms.holds.every((p) => p === null));
 });

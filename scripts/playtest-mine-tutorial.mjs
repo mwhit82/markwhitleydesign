@@ -121,6 +121,7 @@ try {
       await expectText('1/2 ore');
       await snap('beam');
       if (touch) await press('ride');
+      else await hold('ride', true);
       await hold('stick', true);
       if (touch) await until(18.1);
       else await until(19.2);
@@ -129,6 +130,7 @@ try {
       await hold('jump', false);
       await hold('stick', false);
       if (touch) await press('ride');
+      else await hold('ride', false);
       await snap('scan');
       await press('scan');
       await snap('switch');

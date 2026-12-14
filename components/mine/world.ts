@@ -1,5 +1,8 @@
 import * as T from 'three';
 import {
+  stock,
+  shelfX,
+  dungeonLevel,
   bounds,
   centre,
   clamp,
@@ -738,7 +741,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
           -Math.atan((centre(i, z + 1) - centre(i, z - 1)) * 0.5),
         );
     }
-    rubble(c, y + height + 3, z, 9, 4, 5, base);
+    rubble(c, y + height + 3, z, menu || g.lesson ? 9 : 18, 4, 5, base);
     if (z % 6 === 0) rubble(c + rand() * 9 - 4, y + height, z, 1.1, rand() * 3.4, 1.17, base);
     if (i === 2 && z % 10 === 0)
       for (let j = 0; j < 6; j++)
@@ -885,7 +888,38 @@ export function cave(g: Run, models: Models, menu: boolean) {
   let lastSection = '',
     lastTarget = -1,
     lastHits = -1;
+  const cache = new T.Group(),
+    lock = new T.Group();
+  const dungeon = g.rooms.at(-1);
+  if (!menu && dungeon) {
+    const r = dungeon,
+      y = floor(i, r.z),
+      x = (d: number) => r.x + d * r.dir;
+    root.add(cache, lock);
+    section = lock;
+    put(block, steel, '#503471', x(17.5), y + 2.5, r.z, 0.85, 6, 9);
+    for (let j = -3; j <= 3; j++) put(block, lit, '#ee85ff', x(17), y + 2, r.z + j, 0.12, 4, 0.12);
+    section = root;
+    for (const side of [-1, 1]) {
+      put(block, steel, '#493452', x(29), y + 2.6, r.z + side * 4.4, 24, 7, 0.9);
+      put(block, lit, '#ff9aed', x(29), y + 0.6, r.z + side * 3.88, 24, 0.06, 0.06);
+    }
+    put(block, steel, '#20172f', x(29), y + 5.4, r.z, 24, 1, 9);
+    for (let j = 0; j < 3; j++) {
+      const z = r.z + (j % 2 ? -1 : 1) * -1.7;
+      put(block, steel, '#493463', x(21 + j * 6), y + 2, z, 1.3, 6, 4.4);
+      put(block, lit, '#bf94ff', x(21 + j * 6), y + 2, z + (j % 2 ? -1 : 1) * 2.26, 1.38, 5, 0.09);
+    }
+    sign('DUNGEON LV ' + dungeonLevel(i), x(16), y + 3.55, r.z, 4, '#e6afff');
+    ornaments[ornaments.length - 1].rotation.y = (-r.dir * Math.PI) / 2;
+    section = cache;
+    put(block, steel, '#f6b434', x(37), y + 0.54, r.z, 1.7, 1, 1.7);
+    put(models.Gem, lit, '#ff9bff', x(37), y + 1.67, r.z, 0.48, 0.64, 0.48);
+    section = root;
+  }
   function survey(t: number, low: boolean, reduced: boolean) {
+    lock.visible = !g.dungeonOpen || !dungeon?.found;
+    cache.visible = !g.treasure;
     for (const { gap, planks } of spans) {
       const age = gap.brokenAt < 0 ? 0 : t - gap.brokenAt;
       planks.visible = age < 0.88 && Math.abs(g.z - gap.z) < 40 && (!reduced || gap.brokenAt < 0);
@@ -1115,15 +1149,16 @@ export function cave(g: Run, models: Models, menu: boolean) {
     occluder(z);
     const x = centre(i, z),
       y = floor(i, z);
-    put(block, steel, '#6c5241', x, y + 2.57, z, 8, 2.29, 1.44);
+    put(block, steel, '#6c5241', x, y + 2.57, z, 18.4, 2.29, 1.44);
     for (const s of [-1, 1]) {
       put(block, steel, '#26212b', x + s * 3.8, y + 2.44, z, 0.25, 2.6, 1.69);
-      sign(g.lesson ? 'Slide' : 'ROLL', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
-      for (let j = -6; j <= 6; j++)
+      sign('SLIDE', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
+      for (let j = -16; j <= 16; j++)
         put(block, lit, '#ffa52b', x + j * 0.55, y + 1.82, z + s * 0.735, 0.228, 0.62, 0.039, -0.48);
     }
   }
   section = root;
+  const spike = new T.ConeGeometry(0.43, 1.9, 6);
   for (const gap of menu ? [] : g.gaps) {
     const c = centre(i, gap.z),
       y = floor(i, gap.z);
@@ -1166,8 +1201,17 @@ export function cave(g: Run, models: Models, menu: boolean) {
           sign * dir * 0.48,
         );
     }
-    put(block, lit, i === 2 ? '#ff4914' : '#105b88', c, y - 2.5, gap.z, 24, 0.15, 10);
-    halo(c, y - 1, gap.z, i === 2 ? '#ff4a00' : '#2dd2ff', 9);
+    put(block, lit, '#380d18', c, y - 2.36, gap.z, 38, 0.2, gap.size);
+    for (let row = 0; row < 4; row++) {
+      const z = gap.z + gap.size * ((row + 0.5) / 4 - 0.5);
+      for (let j = -4; j <= 18; j++) {
+        const x = centre(i, z) - gap.safe * (j * 0.83 + (row % 2) * 0.32);
+        const h = floor(i, z);
+        put(spike, steel, '#c4b4bb', x, h - 1.22, z, 1, 1, 1);
+        put(spike, lit, '#ff6248', x, h - 0.43, z, 0.19, 0.19, 0.19);
+      }
+    }
+    halo(c, y - 0.88, gap.z, '#ff4615', 7);
   }
   if (!menu) {
     const { x, z } = g.bell,
@@ -1258,12 +1302,42 @@ export function cave(g: Run, models: Models, menu: boolean) {
     put(block, steel, jade, 0, 2.14, -12.47, 4.93, 2.96, 0.16);
     for (const side of [-1, 1]) put(block, steel, brass, side * 2.47, 2.14, -12.34, 0.088, 2.96, 0.14);
     for (const h of [0.66, 3.62]) put(block, steel, brass, 0, h, -12.34, 5, 0.09, 0.13);
-    put(block, steel, '#341a30', 0, 5.25, -8, 12, 0.4, 10);
-    for (let k = -12; k <= 12; k++) {
+    put(block, steel, '#341a30', 0, 5.25, -8, 34, 0.6, 11);
+    for (const side of [-1, 1]) {
+      put(block, steel, '#452937', side * 16.3, 2, -8, 1, 7, 11);
+      put(block, steel, jade, side * 10.4, 2, -11.8, 11.4, 7, 2);
+      put(block, steel, walnut, side * 10.4, 1.93, -4, 11, 5.7, 0.58);
+      for (const y of [0.3, 4.36]) put(block, lit, brass, side * 10.4, y, -10.66, 11.4, 0.08, 0.1);
+      sign(side > 0 ? 'FIELD KIT' : 'PICKAXES', side * 10.4, 3.86, -10.64, 4, mint, true);
+    }
+    stock.forEach((item, j) => {
+      const x = shelfX(j);
+      put(block, steel, walnut, x, 0.52, -10.34, 3.42, 1.04, 1.4);
+      put(block, steel, brass, x, 1.05, -10.34, 3.54, 0.12, 1.55);
+      put(tube, steel, '#2e2430', x, 1.23, -10.22, 0.77, 0.29, 0.77);
+      put(tube, lit, item.color, x, 1.39, -10.22, 0.73, 0.04, 0.73);
+      if (j < 3) {
+        put(models.Pick, pigment, item.color, x, 1.82, -10.23, 1.31, 1.31, 1.31, 0.3, 0, Math.PI);
+      } else if (j === 3) {
+        for (const d of [-1, 1])
+          put(models.Paw, pigment, item.color, x + d * 0.36, 1.67, -10.16, 1.8, 1.8, 1.8);
+      } else if (j === 4) {
+        for (let k = -1; k <= 1; k++)
+          put(models.Gem, gemMat, item.color, x + k * 0.39, 1.97, -10.2, 0.26, 0.73, 0.3, -k * 0.39);
+      } else {
+        for (let k = 0; k < 4; k++)
+          put(tube, lit, item.color, x, 1.56 + k * 0.3, -10.18, 0.52 - k * 0.1, 0.13, 0.52 - k * 0.1);
+      }
+      halo(x, 2, -10.48, item.color, 3.45);
+      sign(item.name, x, 3.09, -10.5, 2.96, item.color, true);
+      sign(item.price + ' cr', x, 0.65, -9.61, 2.27, '#ffdc68', true);
+      put(tube, lit, '#ffd280', x, 4.75, -8, 0.47, 0.17, 0.47);
+    });
+    for (let k = -35; k <= 35; k++) {
       put(block, steel, k % 2 ? '#8b5036' : '#724332', k * 0.46, 0.04, -8, 0.44, 0.1, 10);
     }
     for (const side of [-1, 1]) {
-      put(block, steel, '#44273a', side * 5.6, 2.52, -8, 0.45, 5.5, 10);
+      put(block, steel, brass, side * 4.94, 2.6, -10.5, 0.22, 5, 0.3);
       put(block, steel, jade, side * 4.5, 2.5, -3, 2.9, 5, 0.27);
       put(block, lit, mint, side * 3.15, 2, -3, 0.08, 4, 0.25);
       for (let j = 0; j < 4; j++) {
@@ -1298,7 +1372,11 @@ export function cave(g: Run, models: Models, menu: boolean) {
     for (let j = -12; j <= 12; j++) put(block, steel, brass, j * 0.39, 0.54, -9.9, 0.036, 0.65, 0.06);
     put(block, steel, '#292633', -1.93, 1.44, -10.3, 0.79, 0.5, 0.62);
     sign('SELL', -1.93, 1.53, -9.97, 0.72, mint, true);
-    sign('ORE EXCHANGE', 0, 3.08, -12.16, 4.65, mint, true);
+    sign('ORE EXCHANGE', 0, 3.08, -12.16, 4.3, mint, true);
+    if (!g.lesson) {
+      sign('← FIELD KIT', 1.63, 0.61, -9.82, 2.58, mint, true);
+      sign('PICKS →', -1.63, 0.61, -9.82, 2.58, '#ffd77b', true);
+    }
     for (let j = 0; j < 7; j++) {
       const h = 0.09 + rand() * 0.25;
       put(
@@ -1314,7 +1392,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
       );
     }
     put(block, steel, '#3c303c', 0, 3.75, -3, 6.3, 1.55, 0.35);
-    sign('SELL ROOM', 0, 3.4, -2.79, 4.34, mint, true);
+    sign('SHOP', 0, 3.4, -2.79, 4.34, mint, true);
     sign('TO MINE', 0, 3.4, -3.22, 4.34, mint);
   }
   for (const z of menu ? [11] : [-2]) {

@@ -61,7 +61,7 @@ export function wardens(root: T.Group, g: Run, armour: T.BufferGeometry) {
   return () => {
     for (const batch of batches) batch.count = 0;
     for (const w of g.walkers) {
-      if (g.phase !== 'dig' || dist(w, g) > 45) continue;
+      if (w.banished || g.phase !== 'dig' || dist(w, g) > 40) continue;
       const pulse = w.hunting
           ? w.notice > 0 && Math.sin(w.notice * 6) > 0
             ? '#fff9aa'
@@ -79,6 +79,27 @@ export function wardens(root: T.Group, g: Run, armour: T.BufferGeometry) {
         'YXZ',
       );
       body.updateMatrix();
+      if (w.kind) {
+        const col = w.frozen ? '#99efff' : w.kind === 1 ? '#6fffc6' : '#b578ff';
+        const y = 1.6 + Math.sin(g.time * 3 + w.home) * 0.16;
+        add(stone, coal, 0, y, 0, 0.64, 0.74, 0.61);
+        for (const side of [-1, 1]) {
+          add(glow, col, side * 0.23, y + 0.08, 0.53, 0.145, 0.18, 0.1);
+          add(stone, col, side * 0.46, y + 0.52, 0, 0.15, 0.5, 0.16, 0, -side * 0.36);
+        }
+        for (let k = -2; k <= 2; k++)
+          add(
+            stone,
+            col,
+            k * 0.21,
+            y - 0.66,
+            0.18 * Math.sin(g.time * 3 + k),
+            0.12,
+            0.3 + 0.16 * Math.cos(k + g.time * 4),
+            0.14,
+          );
+        continue;
+      }
       add(shell, '#ffffff', 0, bob, 0, 1, 1, 1);
       const blink = Math.sin(g.time * 2 + w.home) > 0.99 && !w.hunting ? 0.04 : 0.255;
       add(stone, coal, 0, 1.31 + bob, 0, 0.63, 0.64, 0.45);
