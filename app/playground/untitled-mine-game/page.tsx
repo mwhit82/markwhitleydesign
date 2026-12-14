@@ -8,7 +8,7 @@ export const viewport: Viewport = {
 };
 export const metadata: Metadata = {
   title: 'Untitled Mine Game | Mark Whitley',
-  description: 'Explore five caves as a slime. Hide from walking Wardens, collect 15 minerals and sell your haul for XP, upgrades and new colours.',
+  description: 'Explore ten caves as a slime. Hide from walking Wardens, collect 30 minerals and sell your haul for XP, upgrades and new colours.',
   alternates: { canonical: '/playground/untitled-mine-game' },
 };
 export default function MinePage() {

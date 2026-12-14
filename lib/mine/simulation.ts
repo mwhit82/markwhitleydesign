@@ -45,6 +45,51 @@ export const levels = [
     ores: ['Turquoise', 'Amethyst', 'Sunstone'],
     colors: ['#12dfdc', '#bd70ff', '#ffcc43'],
   },
+  {
+    name: 'Frostline',
+    foe: 'The Skitter',
+    depth: 152,
+    need: 6,
+    tint: '#8dfbff',
+    ores: ['Silver', 'Aquamarine', 'Frost opal'],
+    colors: ['#c9e6ff', '#28ebe3', '#9768ff'],
+  },
+  {
+    name: 'Honeycomb',
+    foe: 'The Knocker',
+    depth: 174,
+    need: 7,
+    tint: '#ffbb37',
+    ores: ['Sulphur', 'Citrine', 'Honey quartz'],
+    colors: ['#ffef65', '#ff9534', '#ff5094'],
+  },
+  {
+    name: 'Storm Forge',
+    foe: 'The Maw',
+    depth: 196,
+    need: 8,
+    tint: '#ff7356',
+    ores: ['Nickel', 'Cobalt', 'Thunderite'],
+    colors: ['#92ddcd', '#5975ff', '#ff5850'],
+  },
+  {
+    name: 'Coral Rift',
+    foe: 'The Skitter',
+    depth: 214,
+    need: 9,
+    tint: '#ff779a',
+    ores: ['Pearl', 'Spinel', 'Sea glass'],
+    colors: ['#ffdbd3', '#ff407e', '#35ffad'],
+  },
+  {
+    name: 'Starfall',
+    foe: 'The Maw',
+    depth: 245,
+    need: 10,
+    tint: '#bf87ff',
+    ores: ['Meteorite', 'Alexandrite', 'Starlight'],
+    colors: ['#999aff', '#31ffce', '#fff59e'],
+  },
 ];
 export const upgrades = ['Swift swing', 'Ore pack', 'Slime slide', 'Echo scanner'];
 export const gear = ['Pickaxe', 'Drill', 'Frost wand', 'Echo bell'];
@@ -59,9 +104,14 @@ export const looks = [
   { name: 'Dragon fruit', color: '#ff4832', mine: 2 },
   { name: 'Glow moss', color: '#85ff5e', mine: 3 },
   { name: 'Royal jelly', color: '#b980ff', mine: 4 },
+  { name: 'Mint ice', color: '#8dfbff', mine: 5 },
+  { name: 'Marmalade', color: '#ffbb37', mine: 6 },
+  { name: 'Steel blue', color: '#598ace', mine: 7 },
+  { name: 'Guava', color: '#ff779a', mine: 8 },
+  { name: 'Moonlight', color: '#bf87ff', mine: 9 },
 ];
 export const rank = (s: Save) => 1 + Math.floor(s.xp / 100);
-export const access = [1, 1, 1, 2, 4];
+export const access = [1, 1, 1, 2, 4, 1, 2, 3, 4, 5];
 export const limit = (s: Save) => 3 + Math.max(0, s.visited.length - 1);
 export function discover(s: Save, i: number) {
   if (!levels[i] || rank(s) < access[i]) return false;
@@ -73,7 +123,18 @@ export function wear(s: Save, i: number) {
   s.skin = i;
   return true;
 }
-export const relics = ['Spiral fossil', 'Frozen pearl', 'Ember heart', 'Glow moth', 'Tidal idol'];
+export const relics = [
+  'Spiral fossil',
+  'Frozen pearl',
+  'Ember heart',
+  'Glow moth',
+  'Tidal idol',
+  'Ice fang',
+  'Queen bee',
+  'Storm coil',
+  'Nautilus',
+  'Comet heart',
+];
 export const outfits = ['Bare', 'Hard hat', 'Star crown', 'Spore cap'];
 export const canDress = (s: Save, n: number) =>
   [true, s.orders > 0, s.relics.length > 0, s.orders >= 3][n];
@@ -184,15 +245,17 @@ export function buy(s: Save, i: number) {
 export type Point = { x: number; z: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 export const centre = (i: number, z: number) =>
-  [4, 8, 10, 6, 9][i] * Math.sin(Math.max(0, z - 12) / [17, 19, 22, 14, 17][i]);
+  [4, 8, 10, 6, 9, 5, 7, 6, 9, 10][i] *
+  Math.sin(Math.max(0, z - 12) / [17, 19, 22, 14, 17, 19, 15, 17, 21, 23][i]);
 export const floor = (i: number, z: number) =>
-  Math.max(0, z - 6) * [0.075, 0.093, 0.111, 0.065, 0.084][i] + 1.5 * Math.sin(Math.max(0, z - 6) / 12);
+  Math.max(0, z - 6) * [0.075, 0.093, 0.111, 0.065, 0.084, 0.052, 0.073, 0.096, 0.058, 0.101][i] +
+  1.5 * Math.sin(Math.max(0, z - 6) / 12);
 export const vault = (i: number) => levels[i].depth - 19;
 export const side = (i: number) => (i % 2 ? -1 : 1);
 export const width = (i: number, z: number) => 7.5 + 1.75 * Math.cos(z / 7 + i) + (i === 1 ? 2 : 0);
 const depositZ = (l: (typeof levels)[number], j: number) =>
   Math.round(7 + ((l.depth - 17) * j) / (l.need + 2));
-export const coreQuota = (i: number) => (i >= 2 ? 3 : 2);
+export const coreQuota = (i: number) => (i >= 2 && i !== 5 && i !== 6 ? 3 : 2);
 export const sites = levels.map((l, i) =>
   [
     ['Foundry', 'Pump house', 'Railhead'],
@@ -200,9 +263,14 @@ export const sites = levels.map((l, i) =>
     ['Caldera', 'Kiln', 'Fault', 'Crater', 'Ash pit'],
     ['Firefly grove', 'Root cellar', 'Dewfall', 'Glowcap'],
     ['East temple', 'Aqueduct', 'Oracle', 'Oasis', 'Star vault'],
+    ['Snowdrift', 'Glacier', 'Cold snap', 'Polar star'],
+    ['Waxworks', 'Hive', 'Nectar', 'Queen\u2019s hall'],
+    ['Dynamo', 'Bellows', 'Furnace', 'Anvil', 'Power core'],
+    ['Shallows', 'Kelp maze', 'Tide pool', 'Reef', 'Shipwreck'],
+    ['Orbit', 'Eclipse', 'Nebula', 'Dark side', 'Zenith'],
   ][i].map((name, index) => {
     const z = depositZ(l, index * 2 + 1),
-      dir = (index + (i === 3 ? 1 : 0)) % 2 ? -1 : 1,
+      dir = (index + (i === 3 || i === 6 || i === 8 ? 1 : 0)) % 2 ? -1 : 1,
       origin = centre(i, z);
     const rows = 3 + Math.min(i, 2) + (index % 2);
     return {
@@ -237,7 +305,7 @@ export function layout(i: number, shift = 0) {
   const nodes = Array.from({ length: l.need + 3 }, (_, j) => {
     const z = depositZ(l, j);
     const x = centre(i, z) + (j === 0 ? -1.65 : (j % 2 ? 1 : -1) * (2.8 + (j % 3)));
-    const kind = j % 3 === 1 || j === l.need + 2 ? 1 : 0;
+    const kind = (j + shift) % 3 === 1 || (!shift && j === l.need + 2) ? 1 : 0;
     return { x, z, kind, hp: 3 + kind, full: 3 + kind };
   });
   nodes.push({ z: vault(i), x: centre(i, vault(i)) + side(i) * 14, kind: 2, hp: 5, full: 5 });
@@ -290,6 +358,12 @@ export function layout(i: number, shift = 0) {
       };
     }),
   );
+  // A rich deposit off the rails at each refuge. Keep the vault last.
+  if (i >= 5)
+    for (const r of rooms.filter((_, j) => j % 2 === 0)) {
+      const z = r.z - 10;
+      nodes.splice(-1, 0, { x: centre(i, z) - 4.45, z, kind: 1, hp: 4, full: 4 });
+    }
   return { rooms, tiles, nodes, gaps, rock, gates, bell: { x: centre(i, l.depth), z: l.depth } };
 }
 export type Input = {
@@ -446,10 +520,11 @@ export function firstShift(s: Save): Run {
 export const payday = (g: Run) => g.bag.includes(0) && g.bag.includes(1);
 
 export const capacity = (g: Run, s: Save) => levels[g.i].need + 1 + s.mods[1];
+export const multiplier = (i: number) => (i < 5 ? i + 1 : i - 4);
 export const value = (g: Run) =>
-  g.bonus + g.bag.reduce((sum, k) => sum + [12, 23, 80][k] * (g.i + 1), 0);
+  g.bonus + g.bag.reduce((sum, k) => sum + [12, 23, 80][k] * multiplier(g.i), 0);
 // Orders follow the haul, even through a retry at the alarm.
-export const premium = (g: Run) => [18, 30, 75][g.order] * (g.i + 1);
+export const premium = (g: Run) => [18, 30, 75][g.order] * multiplier(g.i);
 export const quote = (g: Run) => value(g) + (g.bag.includes(g.order) ? premium(g) : 0);
 export const rushBonus = (g: Run) => Math.ceil(quote(g) * 0.25);
 export const scanRange = (s: Save) => 17 + s.mods[3] * 4;
@@ -490,6 +565,12 @@ export function targetTile(g: Run) {
   }
   return best;
 }
+export function closestOre(g: Run, kind: number) {
+  let closest: Run['nodes'][number] | undefined;
+  for (const n of g.nodes)
+    if (n.hp && n.kind === kind && (!closest || dist(g, n) < dist(g, closest))) closest = n;
+  return closest;
+}
 export function objective(g: Run) {
   if (g.lesson) {
     if (inShop(g) || payday(g)) return { x: 0, z: -6.4, label: 'Shop' };
@@ -514,12 +595,17 @@ export function objective(g: Run) {
     z: r.z,
     label: r.name,
   });
+  const orePin = levels[g.i].ores.indexOf(g.waypoint);
   if (inside?.found && (g.x - inside.x) * inside.dir > 2) return { ...inside, label: 'Core room' };
   if (inside)
-    return inside.found || (pin && pin !== inside)
+    return inside.found || orePin >= 0 || (pin && pin !== inside)
       ? { x: inside.origin, z: inside.z, label: 'Main shaft' }
       : { ...inside, label: 'Core' };
   if (pin) return entrance(pin);
+  if (orePin >= 0) {
+    const n = closestOre(g, orePin);
+    if (n) return { ...n, label: g.waypoint };
+  }
   if (ready(g)) return { ...g.bell, label: 'Alarm' };
   const n = g.nodes.filter((n) => n.hp).sort((a, b) => dist(a, g) - dist(b, g))[0];
   if (g.cores < coreQuota(g.i)) {
@@ -699,10 +785,7 @@ export function sell(g: Run, s: Save) {
   // The shift changes at the counter, away from the player. Vary the buried
   // seams and surface minerals while preserving the gallery entrances.
   const fresh = layout(g.i, g.cycle);
-  for (const [j, n] of g.nodes.entries()) {
-    if (n.kind !== 2) n.kind = (j + g.cycle) % 3 === 1 ? 1 : 0;
-    n.hp = n.full = 3 + n.kind;
-  }
+  for (const [j, n] of g.nodes.entries()) Object.assign(n, fresh.nodes[j]);
   for (const [j, r] of g.rooms.entries()) Object.assign(r, fresh.rooms[j]);
   // Preserve references used by the renderer.
   for (const [j, n] of g.tiles.entries()) Object.assign(n, fresh.tiles[j]);
@@ -726,7 +809,7 @@ function magic(g: Run) {
   } else if (g.hunter > 0) {
     if (cold) message(g, 'Frozen!', 1);
     else {
-      const prize = (g.ice > 0 ? 30 : 10) * (g.i + 1);
+      const prize = (g.ice > 0 ? 30 : 10) * multiplier(g.i);
       g.bonus += prize;
       g.hunter = 0;
       g.ice = 0;
@@ -761,7 +844,7 @@ function stalk(g: Run, s: Save) {
     return;
   }
   if (g.hunter < 10 && d > 1.5) {
-    const v = (dt * (1.15 + 0.29 * g.i)) / d;
+    const v = (dt * (1.15 + 0.29 * (multiplier(g.i) - 1))) / d;
     const x = g.hunterX + (g.x - g.hunterX) * v,
       z = g.hunterZ + (g.z - g.hunterZ) * v;
     if (!solid(g, x, z, floor(g.i, z), true)) {
@@ -957,13 +1040,13 @@ export function tick(g: Run, s: Save, input: Input) {
       room.found = true;
       if (g.waypoint === room.name) g.waypoint = '';
       g.cores++;
-      g.bonus += 35 * (i + 1);
+      g.bonus += 35 * multiplier(i);
       g.sounds.push('gem');
       message(
         g,
         room.name +
           ' core  +' +
-          35 * (i + 1) +
+          35 * multiplier(i) +
           (room.exit ? ' · Bypass open' : ready(g) ? ' · Alarm ready' : ''),
         2.5,
       );
@@ -996,22 +1079,23 @@ export function tick(g: Run, s: Save, input: Input) {
             }
           g.sounds.push(g.tool === 1 ? 'drill' : 'hit');
           if (n.hp === 0) {
+            if (j >= 0 && g.waypoint === l.ores[n.kind]) g.waypoint = '';
             if (k >= 0) g.sounds.push('crumble');
             const buried = g.tiles[k];
             if (buried?.relic) {
               g.rooms[buried.index].unearthed = true;
               g.finds++;
               g.findTime = 2.6;
-              g.bonus += 100 * (i + 1);
+              g.bonus += 100 * multiplier(i);
             }
             if (n.kind >= 0) {
               if (replace) g.bag.splice(g.bag.indexOf(Math.min(...g.bag)), 1);
               if (!full || replace) g.bag.push(n.kind);
-              else g.bonus += 4 * (i + 1);
+              else g.bonus += 4 * multiplier(i);
               g.sounds.push('gem');
               message(
                 g,
-                (buried?.relic ? relics[i] + '  +' + 100 * (i + 1) + ' cr · ' : '+ ') +
+                (buried?.relic ? relics[i] + '  +' + 100 * multiplier(i) + ' cr · ' : '+ ') +
                   l.ores[n.kind] +
                   (full && !replace ? ' dust' : '') +
                   (ready(g) ? ' · Alarm ready' : ''),
@@ -1044,7 +1128,10 @@ export function tick(g: Run, s: Save, input: Input) {
   // A noisy haul attracts the Knocker. Skitter alternates sprints and pauses.
   const noise = i === 0 ? Math.max(0, g.bag.length - l.need) * 0.55 : 0;
   g.enemyX += clamp(g.x - g.enemyX, -dt * (6 + i), dt * (6 + i));
-  const v = [8.8, 9.65, 10.75, 10.15, 10.9][i] + noise + (i === 1 ? Math.sin(g.chaseTime * 3) * 1.7 : 0);
+  const v =
+    [8.8, 9.65, 10.75, 10.15, 10.9, 9, 9.65, 10.3, 10.6, 11.1][i] +
+    noise +
+    (i === 1 ? Math.sin(g.chaseTime * 3) * 1.7 : 0);
   g.enemy = Math.min(
     g.z + 22,
     g.enemy -
@@ -1130,7 +1217,7 @@ function patrol(g: Run, s: Save) {
     }
     const seeking = w.investigate > 0 || w.search > 0;
     const back = w.trail.at(-1);
-    const span = [5, 4, 5, 3.5, 5][g.i];
+    const span = [5, 4, 5, 3.5, 5, 4, 5, 4, 3.5, 5][g.i];
     const turn = w.z < w.home - span - 1 || w.z > w.home + span;
     if (!w.hunting && !back && turn) w.dir = w.z < w.home ? 1 : -1;
     const tz = w.hunting || seeking ? w.lastZ : (back?.z ?? w.z + w.dir);
@@ -1149,12 +1236,12 @@ function patrol(g: Run, s: Save) {
     const speed = w.hunting
       ? s.gentle
         ? 4.7
-        : 6.1 + g.i * 0.34
+        : 6.1 + (multiplier(g.i) - 1) * 0.34
       : seeking
         ? 2.85
         : back
           ? 3.4
-          : 1.6 + 0.15 * g.i;
+          : 1.6 + 0.15 * (multiplier(g.i) - 1);
     const step = Math.min(speed * dt, len);
     const x = w.x + ((tx - w.x) * step) / len,
       z = w.z + ((tz - w.z) * step) / len;

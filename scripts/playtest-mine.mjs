@@ -326,7 +326,7 @@ const log = (...items) => {
     await snap('book');
     log('book', await p.locator('body').innerText());
     if (survey) assert.match(await p.locator('body').innerText(), /3\/5 galleries/i);
-    if (rare) assert.match(await p.locator('body').innerText(), hollow ? /3 of 15/ : /15 of 15/);
+    if (rare) assert.match(await p.locator('body').innerText(), hollow ? /3 of 30/ : /30 of 30/);
     await p.reload();
     await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
     if (survey) {
@@ -341,7 +341,10 @@ const log = (...items) => {
     await snap('reload');
     log('reload', await p.locator('body').innerText());
     assert(await p.getByRole('button', { name: /The Hollow/ }).isEnabled());
-    assert.equal(await p.getByText(/Best /i).count(), end - first);
+    let records = await p.getByText(/Best /i).count();
+    await click('New mines');
+    records += await p.getByText(/Best /i).count();
+    assert.equal(records, end - first);
   } catch (e) {
     log(e.stack?.slice(0, 900));
     await snap('failed');

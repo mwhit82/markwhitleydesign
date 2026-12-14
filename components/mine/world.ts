@@ -231,8 +231,30 @@ export function cave(g: Run, models: Models, menu: boolean) {
     section.add(s);
     ornaments.push(s);
   }
-  const palette = ['#776458', '#495878', '#743943', '#284940', '#434661'],
-    accent = ['#ffb857', '#5bfcff', '#ff5725', '#92fd63', '#ffc364'][i];
+  const palette = [
+      '#776458',
+      '#495878',
+      '#743943',
+      '#284940',
+      '#434661',
+      '#527996',
+      '#8b5029',
+      '#552d36',
+      '#245866',
+      '#423563',
+    ],
+    accent = [
+      '#ffb857',
+      '#5bfcff',
+      '#ff5725',
+      '#92fd63',
+      '#ffc364',
+      '#8dfbff',
+      '#ffbb37',
+      '#ff7356',
+      '#ff779a',
+      '#bf87ff',
+    ][i];
   const ground = new T.BufferGeometry(),
     v: number[] = [],
     uv: number[] = [],
@@ -358,6 +380,25 @@ export function cave(g: Run, models: Models, menu: boolean) {
     for (let z = 9; z < end; z += 28) {
       const x = centre(i, z),
         y = floor(i, z);
+      if (i === 9) {
+        put(models.Gem, gemMat, '#925af3', x, y + 7, z, 1.5, 2, 1.5);
+        for (let k = 0; k < 36; k++) {
+          const a = (k * Math.PI) / 18;
+          put(
+            block,
+            lit,
+            '#ffd492',
+            x + Math.sin(a) * 3,
+            y + 7 + Math.cos(a) * 3,
+            z,
+            0.49,
+            0.08,
+            0.09,
+            -a,
+          );
+        }
+        halo(x, y + 7, z, '#905fff', 11);
+      }
       if (i === 0) {
         put(models.Cart, pigment, 'white', x + 3.94, y, z, 0.96, 0.96, 0.96, 0, 0, 0.48);
         const fixture = new T.Group();
@@ -464,7 +505,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     const c = centre(i, z),
       y = floor(i, z),
       [a, b] = bounds(i, z, !!g.lesson);
-    const height = [10, 16, 14, 14, 17][i] + 2 * Math.sin(z * 0.21);
+    const height = [10, 16, 14, 14, 17, 16, 12, 15, 15, 18][i] + 2 * Math.sin(z * 0.21);
     const base = new T.Color(palette[i]).multiplyScalar(0.7 + rand() * 0.62);
     for (const dir of [-1, 1]) {
       const edge = dir < 0 ? a : b;
@@ -482,6 +523,102 @@ export function cave(g: Run, models: Models, menu: boolean) {
           size * 0.8,
           base.clone().add(light),
         );
+      }
+      // Reuse batched rock, steel and gem meshes for each shaft's landmarks.
+      if (i >= 5 && z % 6 === 0) {
+        const x = edge - dir * 1.1;
+        if (i === 5) {
+          cluster(x, y, z, 3 + rand() * 4, '#75cfff');
+          for (let j = 0; j < 6; j++) {
+            const h = 1 + rand() * 4;
+            put(
+              models.Gem,
+              gemMat,
+              '#b3f6ff',
+              x - dir * j * 0.68,
+              y + 10,
+              z + j * 0.48,
+              0.52,
+              h,
+              0.52,
+              Math.PI,
+            );
+          }
+        }
+        if (i === 6) {
+          for (let row = 0; row < 3; row++) {
+            const px = x - dir * (row % 2) * 1.4,
+              py = y + 2 + row * 2.45;
+            for (let k = 0; k < 6; k++) {
+              const a = (k * Math.PI) / 3;
+              put(
+                block,
+                steel,
+                '#ffb238',
+                px + Math.sin(a) * 1.35,
+                py + Math.cos(a) * 1.35,
+                z,
+                1.72,
+                0.28,
+                1.42,
+                -a,
+              );
+            }
+            put(models.Gem, lit, row === 1 ? '#ffdb48' : '#ef7010', px, py, z, 0.98, 1.16, 0.82);
+          }
+          halo(x, y + 4, z - 1, '#ff8f16', 8);
+        }
+        if (i === 7) {
+          put(tube, steel, '#434552', x, y + 5, z, 0.87, 11, 0.87);
+          for (let j = 0; j < 5; j++) {
+            put(tube, steel, '#8187a4', x, y + j * 2 + 0.6, z, 1.1, 0.54, 1.1);
+            put(tube, lit, '#ff5721', x, y + j * 2 + 1, z, 1, 0.18, 1);
+          }
+          put(block, steel, '#47566b', x - dir * 2, y + 7, z, 0.75, 6, 0.7, dir * 0.92);
+          halo(x, y + 3, z - 1, '#ff4729', 6);
+        }
+        if (i === 8) {
+          for (let j = -3; j <= 3; j++) {
+            const h = 2 + rand() * 3,
+              a = j * 0.34,
+              px = x - Math.sin(a) * h,
+              py = y + Math.cos(a) * h;
+            put(tube, gemMat, '#ff6078', (x + px) / 2, (y + py) / 2, z, 0.2, h, 0.2, a);
+            for (const side of [-1, 1]) {
+              put(
+                tube,
+                gemMat,
+                '#ff89af',
+                px + side * 0.27,
+                py + 0.47,
+                z,
+                0.12,
+                1.2,
+                0.12,
+                -side * 0.52,
+              );
+              put(models.Gem, lit, '#ffb6bc', px + side * 0.56, py + 0.96, z, 0.17, 0.23, 0.17);
+            }
+          }
+          halo(x, y + 3, z, '#ff4b89', 7);
+        }
+        if (i === 9) {
+          for (let j = 0; j < 12; j++) {
+            const d = 0.05 + rand() ** 4 * 0.29;
+            put(
+              models.Gem,
+              lit,
+              j % 2 ? '#ffda89' : '#aaaaff',
+              x - dir * rand() * 6,
+              y + 4 + rand() * 7,
+              z + rand() * 6,
+              d,
+              d,
+              d,
+            );
+          }
+          cluster(x, y, z, 4, '#a361ff');
+        }
       }
       if ((i === 1 && z % 6 === 0) || (z % 26 === 0 && i === 2))
         cluster(
@@ -611,7 +748,18 @@ export function cave(g: Run, models: Models, menu: boolean) {
   const chambers = (menu ? [] : g.rooms).map((r) => {
     const y = floor(i, r.z),
       at = (d: number) => r.origin + r.dir * d;
-    const tone = ['#58868e', '#5880c8', '#bd514a', '#bffd53', '#eda950'][i];
+    const tone = [
+      '#58868e',
+      '#5880c8',
+      '#bd514a',
+      '#bffd53',
+      '#eda950',
+      '#8dfbff',
+      '#ffbb37',
+      '#ff7356',
+      '#ff779a',
+      '#bf87ff',
+    ][i];
     const title = r.name.toUpperCase();
     sign(r.dir === 1 ? title + '  →' : '←  ' + title, at(4.7), 3.32 + y, r.z + 1.5, 4.3, gold);
     for (const dir of [-1, 1]) {

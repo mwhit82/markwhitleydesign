@@ -245,7 +245,7 @@ export class Session {
       if (
         !e.repeat &&
         e.type === 'keydown' &&
-        e.code === 'KeyM' &&
+        (e.code === 'KeyM' || e.code === 'KeyI') &&
         this.g.phase === 'dig' &&
         !this.g.lesson
       ) {
@@ -461,7 +461,8 @@ export class Session {
       if (press(0) && this.ready) items[j]?.click();
       if (press(1)) this.back();
     }
-    if (playing && this.g.lesson && press(15)) this.skipLesson();
+    if (playing && !this.g.lesson && this.g.phase === 'dig' && press(12)) this.open('map');
+    else if (playing && this.g.lesson && press(15)) this.skipLesson();
     else if (press(9)) {
       if (this.panel === 'title' && this.ready) {
         this.play();

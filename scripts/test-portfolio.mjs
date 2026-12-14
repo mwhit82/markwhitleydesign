@@ -20,7 +20,7 @@ test('Pocket Racers falls back internally and uses the supplied store URL when c
   assert.equal(gameDestination(configured),configured.metaStoreUrl);
 });
 test('existing homepage projects and games remain, with four additions',async()=>{
-  assert.deepEqual(games.map(game=>game.slug),['untitled-mine-game','rally','soccer98','the-anomalous','hallowseve26','pocket-racers-vr']);
+  assert.deepEqual(games.map(game=>game.slug),['rally-v2','untitled-mine-game','rally','soccer98','the-anomalous','hallowseve26','pocket-racers-vr']);
   assert.equal(portfolioTiles.length,8);
   for(const slug of ['agent-toolkit','agent-analytics-in-novus','frontend-101']){
     const study=portfolioStudies.find(item=>item.slug===slug);assert.ok(study?.focus);assert.equal(study.source,undefined);assert.equal(study.conceptual,true);

@@ -42,6 +42,8 @@ import {
 import {
   levels,
   rushBonus,
+  multiplier,
+  closestOre,
   outfits,
   dress,
   canDress,
@@ -141,53 +143,113 @@ function Mineral({ index, colour }: { index: number; colour: string }) {
 function Chart({ s }: { s: Session }) {
   const g = s.g,
     l = levels[g.i];
-  const at = (z: number) => 14 + (Math.max(0, z) / l.depth) * 292;
+  const selected = closestOre(g, l.ores.indexOf(g.waypoint));
+  const horizontal = (z: number) => 16 + (308 * Math.max(0, z)) / l.depth;
+  const vertical = (x: number) => 75 + 1.07 * x;
+  const point = (z: number, x = centre(g.i, z)) => horizontal(z) + ',' + vertical(x);
+  const path = (end: number) =>
+    Array.from({ length: Math.ceil(end / 2) + 1 }, (_, j) => point(Math.min(j * 2, end))).join(' ');
   return (
     <div className={styles.chart}>
       <small>
-        Shift {g.cycle + 1} · {Math.round(g.furthest)}m explored
+        {l.name} · {Math.max(0, Math.round(g.z))} / {l.depth} m
       </small>
       <svg
-        viewBox="0 0 320 72"
+        viewBox="0 0 340 150"
         role="img"
-        aria-label="Shaft map. Yellow marks you, teal marks explored routes and dotted tunnels are uncharted."
+        aria-label="Shaft map. Yellow points along your heading. Dotted routes are unexplored."
       >
-        <path d="M14 36H306" stroke="#5b6771" strokeDasharray="3 4" strokeWidth={4} />
-        <path d={'M14 36 H' + at(g.furthest)} stroke="#6de6d2" strokeWidth={4} />
-        {g.rooms.map((r, i) => {
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points={path(l.depth)} stroke="#455365" strokeWidth="12" />
+          <polyline points={path(l.depth)} stroke="#b7c7da" strokeDasharray="2 5" strokeWidth="2" />
+          <polyline points={path(g.furthest)} stroke="#6de6d2" strokeWidth="5" />
+        </g>
+        {g.rooms.map((r, j) => {
           const seen = r.seen || s.save.charted.includes(r.name),
-            y = 36 + r.dir * 23,
-            x = at(r.z);
+            pinned = g.waypoint === r.name;
+          const line = [point(r.z), point(r.z, r.x)];
+          if (r.exit) line.push(point(r.exit, r.x), point(r.exit));
+          const x = horizontal(r.z),
+            y = vertical(r.x + 15 * r.dir);
           return (
             <g key={r.name}>
-              <path
-                d={'M' + x + ' 36V' + y + (r.exit && seen ? 'H' + at(r.exit) + 'V36' : '')}
-                stroke={seen ? '#6de6d2' : '#909ca4'}
-                strokeWidth={2}
-                strokeDasharray={seen ? '' : '2 3'}
+              <polyline
+                points={line.join(' ')}
                 fill="none"
+                stroke={pinned ? '#ffda35' : seen ? '#6de6d2' : '#9faec1'}
+                strokeWidth="3"
+                strokeDasharray={seen ? '' : '2 5'}
               />
               <circle
                 cx={x}
                 cy={y}
-                r={10}
+                r="10"
                 fill={r.found ? '#18766c' : '#263543'}
-                stroke={g.waypoint === r.name ? '#ffda35' : '#adb4bd'}
+                stroke={pinned ? '#ffda35' : '#adb4bd'}
               />
-              <text x={x} y={y + 4} textAnchor="middle" fill="white" fontSize="11">
-                {seen ? i + 1 : '?'}
+              <text x={x} y={y + 4} textAnchor="middle" fill="white" fontSize="12">
+                {j + 1}
               </text>
             </g>
           );
         })}
-        <circle cx={at(g.z)} cy={36} r="5" fill="#ffda35" stroke="#171a20" />
+        {g.refuges.map((r) => (
+          <circle
+            key={r.z}
+            cx={horizontal(r.z)}
+            cy={vertical(r.x)}
+            r="6"
+            fill="#10151c"
+            stroke="#6de6d2"
+            strokeWidth="2"
+          />
+        ))}
+        {g.nodes.map(
+          (n, j) =>
+            n.hp > 0 && (
+              <path
+                key={j}
+                transform={'translate(' + point(n.z, n.x) + ')'}
+                d="M0 -5L4 0L0 5L-4 0Z"
+                fill={l.colors[n.kind]}
+                stroke={selected === n ? '#ffda35' : '#10151c'}
+                strokeWidth={selected === n ? 2 : 1}
+              />
+            ),
+        )}
+        <text x="3" y="54" fill="#dce5f1" fontSize="11">
+          Shop
+        </text>
+        <text x="338" y="44" textAnchor="end" fill="#dce5f1" fontSize="11">
+          Alarm
+        </text>
+        <path
+          transform={'translate(' + point(g.z, g.x) + ') rotate(' + (g.yaw * 180) / Math.PI + ')'}
+          d="M11 0L-8 8L-5 0L-8 -8Z"
+          stroke="#10151c"
+          strokeWidth="2"
+          fill="#ffda35"
+        />
       </svg>
+      <small className={styles.legend}>
+        <b style={{ color: '#ffda35' }}>➤</b> You　<b style={{ color: '#6de6d2' }}>○</b> Safe zone　◆ Pin
+        ore
+      </small>
       <div className={styles.cargo}>
         {l.ores.map((o, j) => (
-          <span key={o}>
+          <button
+            key={o}
+            disabled={!closestOre(g, j)}
+            aria-pressed={g.waypoint === o}
+            title={'Pin nearest ' + o}
+            onClick={() => {
+              g.waypoint = g.waypoint === o ? '' : o;
+              s.open('play');
+            }}
+          >
             <Mineral index={j} colour={l.colors[j]} />
             {o} × {g.bag.filter((n) => n === j).length}
-          </span>
+          </button>
         ))}
       </div>
       {g.finds > 0 && (
@@ -265,7 +327,13 @@ function World({ s }: { s: Session }) {
       <color attach="background" args={['#10161c']} />
       <fogExp2
         attach="fog"
-        args={[[0x293444, 0x113651, 0x521b25, 0x103531, 0x242143][g.i], menu ? 0.066 : 0.043]}
+        args={[
+          [
+            0x293444, 0x113651, 0x521b25, 0x103531, 0x242143, 0x275274, 0x633917, 0x442735, 0x114054,
+            0x25194a,
+          ][g.i],
+          menu ? 0.066 : 0.043,
+        ]}
       />
       <group ref={group} />
     </>
@@ -323,7 +391,7 @@ function HUD({ s }: { s: Session }) {
   else if (gap && Math.abs(g.x - centre(g.i, g.z)) < 4)
     prompt = touch ? 'Jump' : k ? 'A · Jump' : 'Space · Jump';
   else if (gate && !g.slide && Math.abs(g.x - centre(g.i, gate)) < 5) prompt = 'Keep moving to roll';
-  else if (g.findTime > 0) prompt = relics[g.i] + ' · +' + 100 * (g.i + 1) + ' credits';
+  else if (g.findTime > 0) prompt = relics[g.i] + ' · +' + 100 * multiplier(g.i) + ' credits';
   else if (g.ttl > 0) prompt = g.msg;
   else if (!chase && g.hunter > 0)
     prompt = g.ice > 0 ? 'Ring the echo bell' : l.foe + ' · Frost or echo';
@@ -345,6 +413,16 @@ function HUD({ s }: { s: Session }) {
   return (
     <div className={styles.hud}>
       <div className={styles.info}>
+        {!g.lesson && !chase && (
+          <button
+            className={styles.packMap}
+            aria-label="Inventory and mine map"
+            title="Inventory and mine map"
+            onClick={() => s.open('map')}
+          >
+            <Icon icon={MapsIcon} size={20} />
+          </button>
+        )}
         {g.lesson ? (
           <>
             <span>
@@ -377,7 +455,11 @@ function HUD({ s }: { s: Session }) {
                 : ready(g)
                   ? 'Rush ready'
                   : 'Cores ' + g.cores + '/' + coreQuota(g.i)}
-              {w && g.waypoint ? <em>{g.waypoint}</em> : safe ? <em>Safe zone</em> : null}
+              {w && g.waypoint ? (
+                <em className={styles.detour}>{g.waypoint}</em>
+              ) : safe ? (
+                <em>Safe zone</em>
+              ) : null}
             </span>
           </>
         )}
@@ -654,6 +736,7 @@ function SceneArt({ index }: { index: number }) {
 
 function Workshop({ s }: { s: Session }) {
   const [category, setCategory] = useState(0);
+  const [extra, showExtra] = useState(s.save.skin > 5);
   const { save } = s;
   const lockedLabel = (locked: string, active: boolean) =>
     locked ? (
@@ -679,16 +762,23 @@ function Workshop({ s }: { s: Session }) {
             </Suspense>
           </Canvas>
           <b>{looks[save.skin].name}</b>
-          <small>
-            {
-              [
-                limit(save) + ' upgrade tiers',
-                save.visited.length + ' mines visited',
-                save.orders + ' orders · ' + save.relics.length + ' relics',
-                save.charted.length + ' galleries charted',
-              ][category]
-            }
-          </small>
+          {category === 1 ? (
+            <button className={styles.moreColours} onClick={() => showExtra(!extra)}>
+              {extra ? 'Original colours' : 'More colours'}
+              <Icon icon={ArrowRight01Icon} size={15} />
+            </button>
+          ) : (
+            <small>
+              {
+                [
+                  limit(save) + ' upgrade tiers',
+                  save.visited.length + ' mines visited',
+                  save.orders + ' orders · ' + save.relics.length + ' relics',
+                  save.charted.length + ' galleries charted',
+                ][category]
+              }
+            </small>
+          )}
         </div>
         <div className={styles.rack} key={category}>
           {category === 0 &&
@@ -719,6 +809,7 @@ function Workshop({ s }: { s: Session }) {
             })}
           {category === 1 &&
             looks.map((look, i) => {
+              if (i > 5 !== extra) return null;
               const locked = i !== 0 && !save.visited.includes(look.mine);
               return (
                 <button
@@ -735,6 +826,7 @@ function Workshop({ s }: { s: Session }) {
                 </button>
               );
             })}
+
           {category === 2 &&
             outfits.map((name, i) => (
               <button
@@ -813,7 +905,9 @@ function Collection({ s }: { s: Session }) {
       <div className={styles.relic}>
         <Icon icon={GemIcon} />
         {save.relics.includes(relics[index]) ? relics[index] : 'Hidden relic'}
-        <small>{save.relics.length}/5 relics</small>
+        <small>
+          {save.relics.length}/{levels.length} relics
+        </small>
       </div>
     </div>
   );
@@ -900,6 +994,7 @@ function Guide({ s }: { s: Session }) {
       ['Look', 'Drag or arrows', 'Swipe', 'Right stick'],
       ['Jump', 'Space', 'Jump', 'A'],
       ['Slide', 'Shift', 'Slide', 'LB or B'],
+      ['Pack & map', 'M or I', 'Tap pack', 'D-pad up'],
       ['Pause', 'Esc', 'Pause', 'Start'],
     ],
     [
@@ -990,6 +1085,7 @@ function MineMap({ s }: { s: Session }) {
 }
 function Overlay({ s }: { s: Session }) {
   const { panel: p, save, g } = s;
+  const [bank, setBank] = useState(0);
   const action = (text: string, go: () => void, primary = false, disabled = false) => (
     <button disabled={disabled} className={primary ? styles.gold : undefined} onClick={go}>
       {text}
@@ -1061,17 +1157,23 @@ function Overlay({ s }: { s: Session }) {
               {save.cash} cr
             </b>
           )}
-          {p === 'book' && <b>{save.book.length} of 15</b>}
+          {p === 'book' && (
+            <b>
+              {save.book.length} of {levels.length * 3}
+            </b>
+          )}
           {p === 'paused' && shortcuts}
           {p === 'lift' && <b>Level {rank(save)}</b>}
         </header>
         {p === 'lift' && (
           <>
+            <Choices items={['Original mines', 'New mines']} active={bank} choose={setBank} />
             <div className={styles.mines}>
               {levels.map((l, i) => {
+                if (Math.floor(i / 5) !== bank) return null;
                 const locked = rank(save) < access[i];
                 return (
-                  <button key={l.name} disabled={locked} onClick={() => s.launch(i)}>
+                  <button data-destination key={l.name} disabled={locked} onClick={() => s.launch(i)}>
                     <SceneArt index={i} />
                     <span>
                       {l.name}
@@ -1241,6 +1343,7 @@ export default function Mine() {
     s.restoreFocus = '';
     const target =
       restored ||
+      buttons.find((b) => b.hasAttribute('data-destination')) ||
       buttons.find((button) => button.classList.contains(styles.gold)) ||
       buttons.find((button) => !button.classList.contains(styles.back)) ||
       buttons[0];

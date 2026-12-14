@@ -36,15 +36,19 @@ There are no monsters here. After you finish, the slime helps with your first Wa
 | Sell, open workshop or ring alarm | E | X | Sell, Gear or Alarm |
 | Slide | Hold Shift | Hold LB or B | Toggle Slide |
 | Jump or rebound | Space | A | Jump |
-| Mine map | M | Start, then Mine map | Pause → Mine map |
+| Pack and mine map | M or I | D-pad up | Tap the pack counter |
 | Pause or back | Esc | Start to pause, B to go back | Pause or Back |
 | Menus | Tab and Enter | D-pad and A | Tap |
 
 Use **1 Pickaxe** for exposed crystals and **2 Drill** to cut through rock. When a floating monster appears, cast **3 Frost wand**, then **4 Echo bell** while it's frozen to earn extra credits. You'll keep your ore if the monster catches you while exploring.
 
+## Find your way
+
+Open your pack while exploring to pause and check the map. The yellow arrow shows where you are facing. Teal rings mark safe zones, diamonds mark exposed ore and numbers match the gallery list. Choose a gallery or an ore in your pack to guide the compass. Choose it again to clear the pin. If a Warden spots you, the compass points to safety until you lose it.
+
 ## Beyond the core
 
-In each of the 21 galleries you can take a core and turn back, or drill through four more rows of rock into a treasure chamber. At the core, press **Scan**. Look for a gold square on the tunnel map. Move sideways to follow the signal, then dig through it. The starter scanner reaches 17 metres for six seconds. Upgrades increase range and reduce the time to recharge. Open **Mine map** for a count of each mineral in your pack.
+In each of the 44 galleries you can take a core and turn back, or drill through four more rows of rock into a treasure chamber. At the core, press **Scan**. Look for a gold square on the tunnel map. Move sideways to follow the signal, then dig through it. The starter scanner reaches 17 metres for six seconds. Upgrades increase range and reduce the time to recharge. Open **Mine map** for a count of each mineral in your pack.
 
 Every shift changes the rich seams, open pockets and relic positions. The main routes stay familiar. Each mine has a different relic. Your first one is a spiral fossil if you start in the Old Works. Sell it or finish a rush to add it to your collection, even with a full pack.
 
@@ -60,7 +64,7 @@ Common, rich and rare minerals earn 3, 5 and 12 XP each. A core earns 42 XP with
 
 Chart one gallery for Ripples and two for Stardust. Fill one order for a hard hat and three for a spore cap. Bring home a relic for a star crown. Choose your pattern, colour and accessory in the workshop.
 
-Start in any of the three original mines. Spore Gardens opens at level 2 and Sunken Ruins at level 4. Each first visit earns a free skin. Open **Workshop → Colours** to change your colour. You start with three upgrade tiers. Each different mine after the first increases the cap by one, up to seven. You can spend your credits in any workshop.
+Start in any of the three original mines or choose **New mines → Frostline**. Honeycomb, Storm Forge, Coral Rift and Starfall open at levels 2, 3, 4 and 5 respectively. Spore Gardens opens at level 2 and Sunken Ruins at level 4. Each first visit earns a free skin. Open **Workshop → Colours** to change your colour. You start with three upgrade tiers. Each different mine after the first increases the cap by one, up to twelve. You can spend your credits in any workshop.
 
 [Depth selection](depths.jpg) · [Workshop](workshop.jpg) · [Spore Gardens](spore-gardens.jpg) · [Sunken Ruins](sunken-ruins.jpg)
 
@@ -75,6 +79,11 @@ Find enough ore and cores in a single shift, ring the alarm at the far end and r
 | The Hollow | Obsidian, ruby, Voidstone | 9 ore and 3 cores |
 | Spore Gardens | Jade, amber, Mooncap | 8 ore and 3 cores |
 | Sunken Ruins | Turquoise, amethyst, Sunstone | 10 ore and 3 cores |
+| Frostline | Silver, aquamarine, frost opal | 6 ore and 2 cores |
+| Honeycomb | Sulphur, citrine, honey quartz | 7 ore and 2 cores |
+| Storm Forge | Nickel, cobalt, thunderite | 8 ore and 3 cores |
+| Coral Rift | Pearl, spinel, sea glass | 9 ore and 3 cores |
+| Starfall | Meteorite, alexandrite, starlight | 10 ore and 3 cores |
 
 The jazz starts after a tap, click or keypress if the browser requires it. In Settings, use **Game** for scares and reduced motion, **Sound** for volume and music, or **Display** for graphics quality and frame times.
 

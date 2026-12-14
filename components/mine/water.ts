@@ -4,8 +4,8 @@ import { centre, floor, levels, waters, type Run } from '@/lib/mine/simulation';
 // One shared material for all cascades and meandering shallow runs.
 // The second UV channel flags falling water. V follows the direction of flow.
 export function streams(root: T.Group, g: Run, glow: T.Texture) {
-  const lava = g.i === 2,
-    pool = g.i === 1 || g.i === 4;
+  const lava = g.i === 2 || g.i === 7,
+    pool = [1, 4, 5, 8].includes(g.i);
   const t = { value: 0 };
   const mat = new T.ShaderMaterial({
     uniforms: { t, lava: { value: lava } },

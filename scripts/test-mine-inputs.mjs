@@ -246,6 +246,9 @@ try {
       await press(0);
       await sleep(720);
       await snap('pad');
+      await press(12);
+      assert.match((await read())[2], /Mine map/i);
+      await press(1);
       await axis(1, -1);
       await sleep(890);
       await axis(1, 0);

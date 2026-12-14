@@ -87,3 +87,15 @@ node scripts/test-mine-inputs.mjs
 node scripts/playtest-mine-free.mjs
 node scripts/playtest-mine.mjs --survey
 ```
+
+## Five new mines and the pack map · 14 December 2026
+
+The expansion test runs Chrome against a production build. It starts Frostline on a fresh save and gives the other four browser profiles enough XP to enter. Each route skips the lesson, enters a mine, opens the pack, pins a gallery, mines the first deposit and checks the inventory before selling. These are short exploration runs. The simulation suite separately exercises alarm, capture, retry and payout in all ten mines.
+
+| Observation | Change and acceptance check |
+| --- | --- |
+| First run sold all five ores, but the pack wrapped at 390px, the landscape map ran below the screen and the colour rack shifted the Workshop tabs. | Move the map icon down on small screens, tighten the landscape chart and move the colour switch to the preview. Check the map bounds at five viewport sizes and check tab positions and touch targets. |
+| Matching a shop order required comparing tiny coloured dots. | Make each available mineral in the pack a shortcut to the nearest exposed deposit. Check the target after a gallery pin and check that mining it clears the pin. |
+| In the second run a Warden interrupted the Aquamarine pin. The safety arrow took priority and the destination vanished. | Show the saved destination beside the core count while the compass leads to safety. Draw the ore over the refuge ring so both symbols remain visible. Repeat all five sales with the ore shortcut. |
+
+Use `SITE_URL=http://127.0.0.1:3172 node scripts/playtest-mine-expansion.mjs` with Playwright and Chrome. The script prints the screenshot directory. Phone and tablet viewports and gamepad inputs are emulated.

@@ -44,7 +44,18 @@ export function wardens(root: T.Group, g: Run, armour: T.BufferGeometry) {
     batch.setMatrixAt(batch.count, part.matrix);
     batch.setColorAt(batch.count++, color.set(tint));
   }
-  const slate = ['#414053', '#274571', '#562c3c', '#234448', '#523577'][g.i],
+  const slate = [
+      '#414053',
+      '#274571',
+      '#562c3c',
+      '#234448',
+      '#523577',
+      '#467ca1',
+      '#965421',
+      '#692e2b',
+      '#b25076',
+      '#623cb1',
+    ][g.i],
     coal = '#191827',
     gold = '#c17a32';
   return () => {

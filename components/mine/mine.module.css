@@ -560,7 +560,7 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
-.cargo span,
+.cargo button,
 .minerals > div {
   display: grid;
   gap: 5px;
@@ -1010,7 +1010,9 @@
   border-radius: 5px;
   background: #ffffff20;
   color: var(--white);
-  font: 650 13px/1.25 var(--font-body), sans-serif;
+  font:
+    650 13px/1.25 var(--font-body),
+    sans-serif;
 }
 @media (max-width: 720px), (max-height: 540px) {
   .game .skip {
@@ -1418,4 +1420,89 @@
     bottom: calc(var(--base) + 5px);
     max-width: 44%;
   }
+}
+
+.info:has(.packMap) {
+  padding-right: 40px;
+}
+.game .packMap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  justify-content: flex-end;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--gold);
+  border: 0;
+}
+.panel[data-screen='map'] .chart > svg {
+  height: auto;
+}
+
+.game .moreColours {
+  padding: 6px 10px;
+  font-size: 14px;
+  gap: 3px;
+}
+.cargo button {
+  padding: 5px 1px;
+  gap: 3px;
+  justify-content: stretch;
+  line-height: 1.14;
+}
+.cargo button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.cargo button svg {
+  width: 22px;
+  height: 22px;
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .info:has(.packMap) {
+    padding-right: 8px;
+  }
+  .info:has(.packMap) span:last-child {
+    padding-right: 20px;
+  }
+  .game .packMap {
+    padding: 0 5px 5px 0;
+    align-items: flex-end;
+  }
+  .info:has(.packMap) strong {
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .info:has(.packMap) b {
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .panel[data-screen='map'] .chart > svg {
+    height: 115px;
+  }
+  .chart {
+    padding: 6px;
+    gap: 3px;
+  }
+  .map p {
+    display: inline-block;
+    margin: 4px 6px 0 0;
+    font-size: 12px;
+  }
+  .legend {
+    font-size: 12px;
+  }
+  .preview:has(.moreColours) > div:first-child {
+    max-height: 90px;
+  }
+}
+
+.info .detour {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--gold);
 }

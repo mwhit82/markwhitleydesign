@@ -206,7 +206,18 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, far: 30 });
   key.shadow.bias = -0.0008;
   const rim = new T.PointLight(
-    ['#47dbff', '#18eaff', '#ff493b', '#82ff83', '#8c80ff'][game.i],
+    [
+      '#47dbff',
+      '#18eaff',
+      '#ff493b',
+      '#82ff83',
+      '#8c80ff',
+      '#98faff',
+      '#ffbc40',
+      '#ff4025',
+      '#ff8093',
+      '#bc7aff',
+    ][game.i],
     menu ? 63 : 31,
     12,
   );
@@ -287,8 +298,8 @@ export function createScene(game: Run, models: Models, menu: boolean) {
       p.material.color.set(['#ffffff', '#ffaa27', '#fff07e', '#ff72d7'][s.outfit]);
       p.material.opacity = 1 - phase;
     });
-    if (s.skin + 10 * s.pattern !== equipped) {
-      equipped = s.skin + 10 * s.pattern;
+    if (s.skin + looks.length * s.pattern !== equipped) {
+      equipped = s.skin + looks.length * s.pattern;
       if (menu) dye(slime.geometry, models.Slime, s.skin, s.pattern);
       else dye(paw, models.Paw, s.skin, s.pattern);
     }
@@ -466,7 +477,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     monster.visible = !menu && (caught || warning || g.phase === 'chase');
     if (!caught) scare = 0;
     if (monster.visible) {
-      const size = [1.3, 1.11, 2.12, 1.35, 1.95][g.i];
+      const size = [1.3, 1.11, 2.12, 1.35, 1.95, 1.1, 1.4, 1.85, 1.5, 2.2][g.i];
       const gentle = s.gentle || reduced;
       if (caught) {
         scare += d;

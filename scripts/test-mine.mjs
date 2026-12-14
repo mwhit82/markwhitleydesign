@@ -631,3 +631,41 @@ test('first shift helps a learner cross the gap after a missed jump', () => {
   assert(g.z > 26);
   assert.deepEqual(g.bag, [0]);
 });
+
+test('all ten destinations preserve discoveries, colours and upgrades across reloads', () => {
+  const s = readSave('{"version":1,"xp":400,"best":[88000],"book":["Copper"]}');
+  assert.equal(levels.length, 10);
+  assert.equal(new Set(levels.flatMap((l) => l.ores)).size, 30);
+  assert.equal(new Set(levels.flatMap((_, i) => start(i).rooms.map((r) => r.name))).size, 44);
+  for (const i of levels.keys()) {
+    assert(discover(s, i));
+    assert(wear(s, i + 1));
+  }
+  assert.equal(limit(s), 12);
+  s.mods.fill(12);
+  assert.equal(s.best[0], 88000);
+  assert.deepEqual(readSave(JSON.stringify(s)), s);
+});
+
+test('pin an ore, mine it in safety and restock after a sale in each new shaft', () => {
+  for (let i = 5; i < levels.length; i++) {
+    const s = readSave('{"version":1,"xp":400}'),
+      g = start(i);
+    assert(discover(s, i));
+    g.waypoint = levels[i].ores[1];
+    const n = objective(g);
+    assert.equal(n.label, g.waypoint);
+    assert(sheltered(g, n));
+    assert(!solid(g, n.x, n.z, floor(i, n.z), false));
+    place(g, n);
+    advance(g, s, 130, { mine: true });
+    assert.deepEqual(g.bag, [1]);
+    assert.equal(g.waypoint, '');
+    market(g);
+    assert(sell(g, s));
+    assert(s.book.includes(levels[i].ores[1]));
+    for (const r of g.refuges)
+      assert(g.nodes.some((d) => d.hp === 4 && d.kind === 1 && dist(d, r) === 0));
+    assert.equal(g.nodes.at(-1).kind, 2);
+  }
+});
