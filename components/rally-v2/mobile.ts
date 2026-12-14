@@ -27,6 +27,11 @@ export function mobileRendering() {
   );
 }
 
+// Keep the same extra corner preview on climbs and across quality changes.
+export function raceZoom(mobile: boolean, elevationReveal = 0) {
+  return (1.19 - 0.2 * elevationReveal) * (mobile ? 0.94 : 1);
+}
+
 // Touch layout is independent from rendering pressure. Only scale WebGL.
 export const pixelCaps = [2400000, 1200000, 600000, 300000, 170000];
 export function renderRatio(

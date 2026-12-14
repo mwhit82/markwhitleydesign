@@ -386,12 +386,25 @@ type Cell = {
 class Scatter {
   private transforms: Float32Array;
   private colors: Float32Array;
+  private bounds?: Float32Array;
   constructor(
     private mesh: T.InstancedMesh,
-    private margin = 6,
+    useBounds = false,
   ) {
     this.transforms = new Float32Array(mesh.instanceMatrix.array);
     this.colors = new Float32Array(mesh.instanceColor!.array);
+    // Large props vary widely in size. Bake individual bounds once so a
+    // single tall cactus doesn't expand the whole batch's visibility margin.
+    if (useBounds) {
+      this.bounds = new Float32Array(mesh.count * 4);
+      const sphere = new T.Sphere(), matrix = new T.Matrix4();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
+        sphere.center.toArray(this.bounds, i * 4);
+        this.bounds[i * 4 + 3] = sphere.radius + 4.5;
+      }
+    }
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   }
@@ -400,16 +413,18 @@ class Scatter {
       src = this.transforms,
       dst = this.mesh.instanceMatrix;
     const rgb = this.mesh.instanceColor!,
-      marginX = 1 + this.margin * Math.hypot(m[0], m[4], m[8]),
-      marginY = 1 + this.margin * Math.hypot(m[1], m[5], m[9]);
+      scaleX = Math.hypot(m[0], m[4], m[8]),
+      scaleY = Math.hypot(m[1], m[5], m[9]);
     let count = 0;
     for (let i = 0; i < src.length; i += stride * 16) {
-      const x = src[i + 12],
-        y = src[i + 13],
-        z = src[i + 14];
+      const k = i / 4,
+        x = this.bounds?.[k] ?? src[i + 12],
+        y = this.bounds?.[k + 1] ?? src[i + 13],
+        z = this.bounds?.[k + 2] ?? src[i + 14],
+        margin = this.bounds?.[k + 3] ?? 6;
       if (
-        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]) > marginX ||
-        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]) > marginY
+        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]) > 1 + margin * scaleX ||
+        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]) > 1 + margin * scaleY
       )
         continue;
       for (let j = 0; j < 16; j++) dst.array[16 * count + j] = src[i + j];
@@ -1087,12 +1102,7 @@ export class Field {
       let scatter: Scatter | undefined;
       if (detail) scatter = new Scatter(mesh);
       else if (this.mobile && !canopy) {
-        const bounds = geometry.boundingSphere!;
-        const scale = items.reduce((max, item) => Math.max(max, item.size), 0);
-        scatter = new Scatter(
-          mesh,
-          6 + scale * (bounds.center.length() + bounds.radius),
-        );
+        scatter = new Scatter(mesh, true);
       }
       this.cells.push({
         mesh,

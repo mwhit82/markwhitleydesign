@@ -7,7 +7,7 @@ import {sitesFor,climbs,type Site} from "../rally-v2/landmarks";
 import {DriveInput} from "../rally-v2/drive-input";
 import {carrySlide, cornerGrip, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
-import {mobileRendering} from '../rally-v2/mobile';
+import {mobileRendering,raceZoom} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {MiniatureRenderer,groundGrain,clayMaps,textureClay,miniatureTrees,roadsideDetails,type Graphics} from './miniature';
@@ -1411,7 +1411,7 @@ export class RallyWorld {
       desired=target.clone().addScaledVector(new T.Vector3(Math.sin(bearing)*radius,36-14*reveal+5*portrait,Math.cos(bearing)*radius),1+.24*portrait);
       this.camera.position.copy(desired);
       const zoom=Math.min(1.95,2.12*this.viewport.width/this.viewport.height);
-      this.camera.zoom=T.MathUtils.lerp(1.19,zoom,reveal);
+      this.camera.zoom=T.MathUtils.lerp(raceZoom(this.miniature.mobile),zoom,reveal);
     } else if(this.mode==="celebrating" || this.mode==="finished") {
       target.lerp(this.atmosphere.layout.center,.6);
       if(this.mode==="finished"){if(this.host.clientWidth>this.host.clientHeight)target.add(new T.Vector3(8,0,-8));else target.y-=8;}
@@ -1432,7 +1432,7 @@ export class RallyWorld {
       const reveal=mountain&&!this.atmosphere.reduced?T.MathUtils.smoothstep(this.chase.y,2,19):0;
       desired = target.clone().add(new T.Vector3(28, 36-6*reveal, 28));
       if(this.presentation)this.camera.position.copy(desired);
-      this.camera.zoom = this.presentation ? 1.19-.20*reveal : 1;
+      this.camera.zoom = this.presentation ? raceZoom(this.miniature.mobile,reveal) : 1;
     }
     this.camera.position.lerp(
       desired,

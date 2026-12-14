@@ -538,7 +538,21 @@ test("All four presets limit scenery work across 104 desktop camera positions", 
 test("All four presets limit scenery work across 104 mobile camera positions", () =>
   checkScenery(true));
 
+test("Mobile race view shows 6–7% more road in both orientations", async () => {
+  const { raceZoom } = await load("rally-v2/mobile");
+  for (const aspect of [393 / 852, 852 / 393, 1024 / 768]) {
+    for (const reveal of [0, 0.5, 1]) {
+      const desktop = raceZoom(false, reveal);
+      assert.equal(desktop, 1.19 - 0.2 * reveal);
+      const width = 62 * aspect / raceZoom(true, reveal);
+      const gain = width / (62 * aspect / desktop);
+      assert.ok(gain > 1.06 && gain < 1.07);
+    }
+  }
+});
+
 async function checkScenery(mobile) {
+  const { raceZoom } = await load("rally-v2/mobile");
   const { Atmosphere } = await load("rally/atmosphere");
   const { Supporters } = await load("rally-v2/supporters");
   const { RouteIndex } = await load("rally/route-index");
@@ -610,7 +624,7 @@ async function checkScenery(mobile) {
       }
       if (stage !== "desert") assert.ok(field.bridges.length, stage + " creek");
       const camera = new T.OrthographicCamera(-49.6, 49.6, 31, -31, 0.1, 350);
-      camera.zoom = 1.19;
+      camera.zoom = raceZoom(mobile);
       camera.updateProjectionMatrix();
       field.group.updateMatrixWorld();
       const f = new T.Frustum(),
