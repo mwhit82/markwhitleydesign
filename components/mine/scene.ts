@@ -5,6 +5,7 @@ import { streams } from './water';
 import {
   danger,
   stock,
+  auras,
   dist,
   floor,
   inShop,
@@ -45,7 +46,10 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   const { survey, root, glow, motes, obstacles, cut } = cave(game, models, menu),
     level = levels[game.i],
     rand = random(59);
-  const skin = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+  const skin = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.78,
+  });
   function mesh<M extends T.Material>(
     geo: T.BufferGeometry,
     m: M,
@@ -101,49 +105,68 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   }
   const coins = new T.Group();
   root.add(coins);
-  const gold = new T.MeshStandardMaterial({ color: '#ffbc11', emissive: '#bc6404', metalness: 0.35 });
+  const gold = new T.MeshStandardMaterial({
+    color: '#ffbc11',
+    emissive: '#bc6404',
+    metalness: 0.35,
+  });
   const coin = new T.CylinderGeometry(0.091, 0.091, 0.03, 12);
   if (!menu) for (let j = 0; j < 10; j++) mesh(coin, gold, coins);
   const foreground = new T.Group();
   root.add(foreground);
   foreground.visible = !menu;
-  // Only the nearest polished face draws a second, low-resolution view.
+  // Hide the first-person hands during each planar reflection pass.
   const reflection = mesh(models.Slime.clone(), gum, root);
+  const reflectedPick = mesh(models.Pick, skin.clone(), reflection, 0.77, 0, 0.32);
+  reflectedPick.rotation.z = -0.25;
   const mirrorHats = ['Hardhat', 'Crown', 'Cap'].map((key) => mesh(models[key], skin, reflection));
   reflection.visible = false;
+  const glitter = Array.from({ length: 21 }, () =>
+    mesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), menu ? slime : reflection),
+  );
   const mirrors = menu
     ? []
-    : game.rock
-        .filter((p) => p.r === 2.15)
-        .map((p) => {
-          const face = new Reflector(new T.CircleGeometry(1.95, 8), {
-            textureWidth: 384,
-            textureHeight: 384,
-            multisample: 0,
-            color: 0xa5d2ea,
-          });
-          face.position.set(p.x, floor(game.i, p.z) + 1.83, -p.z + 2.22);
-          const frame = mesh(
-            new T.TorusGeometry(1.98, 0.105, 5, 8),
-            new T.MeshStandardMaterial({ color: '#77d7ff', emissive: '#25649d' }),
-            root,
-          );
-          frame.position.copy(face.position);
-          const render = face.onBeforeRender;
-          face.onBeforeRender = function (...args) {
-            if (args[0].xr.isPresenting) return;
-            reflection.visible = true;
-            foreground.visible = false;
-            try {
-              render.apply(face, args);
-            } finally {
-              foreground.visible = true;
-              reflection.visible = false;
-            }
-          };
-          root.add(face);
-          return { p, face };
+    : [
+        ...game.rock.filter((p) => p.r === 2.15),
+        ...(game.lesson
+          ? []
+          : [
+              { x: -3.75, z: -9.7 },
+              { x: 3.75, z: -9.7 },
+            ]),
+      ].map((p) => {
+        const shop = p.z < 0;
+        const face = new Reflector(new T.CircleGeometry(1, 12), {
+          textureWidth: 384,
+          textureHeight: 384,
+          multisample: 0,
+          color: 0xa5d2ea,
         });
+        face.scale.set(shop ? 1.01 : 1.57, 1.31, 1);
+        face.position.set(p.x, shop ? 1.46 : floor(game.i, p.z - 2.24) + 1.39, -p.z + (shop ? 0 : 2.24));
+        if (shop) face.rotation.y = Math.PI;
+        const frame = mesh(
+          new T.TorusGeometry(1.02, 0.054, 5, 12),
+          new T.MeshStandardMaterial({ color: '#77d7ff', emissive: '#25649d' }),
+          root,
+        );
+        frame.position.copy(face.position);
+        frame.scale.copy(face.scale);
+        const render = face.onBeforeRender;
+        face.onBeforeRender = function (...args) {
+          if (args[0].xr.isPresenting) return;
+          reflection.visible = true;
+          foreground.visible = false;
+          try {
+            render.apply(face, args);
+          } finally {
+            foreground.visible = true;
+            reflection.visible = false;
+          }
+        };
+        root.add(face);
+        return { p, face };
+      });
   const jelly = gum.clone(),
     metal = skin.clone();
   const paw = models.Paw.clone();
@@ -161,8 +184,16 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   foreground.add(tool);
   const items = [mesh(models.Pick, metal, tool), new T.Group(), new T.Group(), new T.Group()];
   tool.add(...items.slice(1));
-  const copper = new T.MeshStandardMaterial({ color: '#ed8628', metalness: 0.48, roughness: 0.26 });
-  const steel = new T.MeshStandardMaterial({ color: '#434260', metalness: 0.35, roughness: 0.36 });
+  const copper = new T.MeshStandardMaterial({
+    color: '#ed8628',
+    metalness: 0.48,
+    roughness: 0.26,
+  });
+  const steel = new T.MeshStandardMaterial({
+    color: '#434260',
+    metalness: 0.35,
+    roughness: 0.36,
+  });
   const ice = new T.MeshStandardMaterial({
     color: '#66dfff',
     emissive: '#047fad',
@@ -215,7 +246,11 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   mesh(new T.TorusGeometry(0.19, 0.019, 8, 24), mint, bell, 0, -0.115).rotation.x = 1.57;
   const wave = mesh(
     new T.TorusGeometry(1, 0.036, 7, 56),
-    new T.MeshBasicMaterial({ transparent: true, color: '#87fbff', depthWrite: false }),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      color: '#87fbff',
+      depthWrite: false,
+    }),
     foreground,
   );
   const bands = [0, 1].flatMap((idx) =>
@@ -233,7 +268,12 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   );
   const water = menu ? null : streams(root, game, glow);
   const debris = ['#bf9c83', ...level.colors].map(
-    (color) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }),
+    (color) =>
+      new T.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.35,
+      }),
   );
   const actor = new T.Group();
   const shadow = mesh(
@@ -251,7 +291,13 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   const fill = new T.HemisphereLight('#fff0df', '#7664ab', 1.52);
   const key = new T.DirectionalLight('#ffebbc', 2.32);
   key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, far: 30 });
+  Object.assign(key.shadow.camera, {
+    left: -6,
+    right: 6,
+    top: 6,
+    bottom: -6,
+    far: 30,
+  });
   key.shadow.bias = -0.0008;
   const rim = new T.PointLight(
     [
@@ -334,7 +380,11 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     hats.forEach((hat, j) => (hat.visible = j + 1 === s.outfit));
     for (const { band, j } of bands) band.visible = j < Math.ceil(s.mods[0] / 2);
     trails.forEach((p, j) => {
-      p.visible = !menu && !!(s.outfit || s.mods[2]) && !reduced && (slide > 0.1 || g.scan > 0);
+      p.visible =
+        !menu &&
+        !!(s.aura || s.outfit || s.mods[2]) &&
+        !reduced &&
+        (slide > 0.1 || g.scan > 0 || (!!s.aura && move > 0.5));
       if (!p.visible) return;
       const phase = (t * 1.4 + j / 8) % 1;
       p.position.set(
@@ -343,7 +393,9 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         -0.83 + 0.2 * phase,
       );
       p.scale.set(0.008, 0.008, 0.022);
-      p.material.color.set(['#ffffff', '#ffaa27', '#fff07e', '#ff72d7'][s.outfit]);
+      p.material.color.set(
+        s.aura ? auras[s.aura].color : ['#ffffff', '#ffaa27', '#fff07e', '#ff72d7'][s.outfit],
+      );
       p.material.opacity = 1 - phase;
     });
     if (s.skin + looks.length * s.pattern !== equipped) {
@@ -354,12 +406,34 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         dye(reflection.geometry, models.Slime, s.skin, s.pattern);
       }
     }
-    for (const { p, face } of mirrors) face.visible = dist(g, p) < 16 && g.z < p.z - 2.2;
+    for (const { p, face } of mirrors)
+      face.visible =
+        p.z < 0
+          ? inShop(g) && Math.abs(g.x - p.x) < 7
+          : !inShop(g) && dist(g, p) < 16 && g.z < p.z - 2.24;
+    glitter.forEach((star, j) => {
+      star.visible = !!s.aura && j < 6 + s.aura * 5;
+      if (!star.visible) return;
+      const a = j * 2.4 + (reduced ? 0 : t * 0.8);
+      star.position.set(
+        Math.cos(a) * 1.03,
+        0.22 + Math.sin(j * 21 + a * 0.5) * 0.86,
+        Math.sin(a) * 0.85,
+      );
+      star.scale.setScalar(0.036 + 0.024 * Math.sin(6 * a));
+      star.material.color.set(s.aura === 3 && j % 2 ? '#ffeb97' : auras[s.aura].color);
+    });
     reflection.position.set(g.x, g.y + 0.78, -g.z);
     reflection.rotation.y = Math.PI - g.yaw;
     reflection.scale.set(1.15, 1.18 - slide * 0.42, 1.1);
     mirrorHats.forEach((hat, j) => (hat.visible = j + 1 === s.outfit));
-    metal.emissive.set(s.pick && !g.lesson ? stock[s.pick - 1].color : '#000000').multiplyScalar(0.32);
+    reflectedPick.visible = !!s.pick;
+    reflectedPick.material.emissive
+      .set(s.pick ? stock[s.pick - 1].color : '#000000')
+      .multiplyScalar(0.58);
+    metal.emissive
+      .set(s.pick && !g.lesson ? stock[s.pick - 1].color : '#000000')
+      .multiplyScalar(s.pick === 3 ? 0.95 : 0.32);
     walkers?.();
     survey(t, low, reduced);
     water?.(reduced ? t * 0.4 : t, low);

@@ -98,12 +98,42 @@ export const waters = [8, 38, 73, 120, 153];
 export const inShop = (g: Point) => g.z < -3;
 export const counter = (g: Point) => g.z <= -5.25 && Math.abs(g.x) < 4.6;
 export const stock = [
-  { name: 'Copper pick', price: 90, detail: 'Cracks exposed ore twice as hard', color: '#ff9952' },
-  { name: 'Tidal pick', price: 320, detail: 'Double strength on ore and seams', color: '#45e5ff' },
-  { name: 'Nova pick', price: 800, detail: 'Triple strength on ore and seams', color: '#ed93ff' },
-  { name: 'Hush soles', price: 180, detail: 'Mining noise travels half as far', color: '#9dffb4' },
-  { name: 'Deep frost', price: 260, detail: 'Freeze spirits for two extra seconds', color: '#8aaaff' },
-  { name: 'Echo lure', price: 60, detail: 'Next scan distracts patrols for 6s', color: '#ffcf54' },
+  {
+    name: 'Copper pick',
+    price: 90,
+    detail: 'Cracks exposed ore twice as hard',
+    color: '#ff9952',
+  },
+  {
+    name: 'Tidal pick',
+    price: 3500,
+    detail: 'Double strength on ore and seams',
+    color: '#45e5ff',
+  },
+  {
+    name: 'Nova pick',
+    price: 350000,
+    detail: 'One strike · double speed',
+    color: '#ed93ff',
+  },
+  {
+    name: 'Hush soles',
+    price: 180,
+    detail: 'Mining noise travels half as far',
+    color: '#9dffb4',
+  },
+  {
+    name: 'Deep frost',
+    price: 18000,
+    detail: 'Freeze spirits for two extra seconds',
+    color: '#8aaaff',
+  },
+  {
+    name: 'Echo lure',
+    price: 60,
+    detail: 'Next scan distracts patrols for 6s',
+    color: '#ffcf54',
+  },
 ];
 export const shelfX = (j: number) => (j < 3 ? -1 : 1) * (6.6 + 3.7 * (j % 3));
 export function shelf(g: Point) {
@@ -166,6 +196,24 @@ export const relics = [
   'Nautilus',
   'Comet heart',
 ];
+export const auras = [
+  { name: 'None', color: '#acbfd4', price: 0 },
+  { name: 'Firefly', color: '#ffb34c', price: 650 },
+  { name: 'Aurora', color: '#50ffdf', price: 38000 },
+  { name: 'Supernova', color: '#ef8cff', price: 525000 },
+];
+export function equipAura(s: Save, i: number) {
+  const item = auras[i];
+  if (!item) return false;
+  if (!s.auras.includes(i)) {
+    if (s.cash < item.price) return false;
+    s.cash -= item.price;
+    s.auras.push(i);
+  }
+  s.aura = i;
+  return true;
+}
+export const atMirror = (g: Point) => g.z <= -5.25 && Math.abs(g.x) > 2.57 && Math.abs(g.x) < 4.8;
 export const outfits = ['Bare', 'Hard hat', 'Star crown', 'Spore cap'];
 export const canDress = (s: Save, n: number) =>
   [true, s.orders > 0, s.relics.length > 0, s.orders >= 3][n];
@@ -192,6 +240,8 @@ export type Save = {
   xp: number;
   visited: number[];
   skin: number;
+  aura: number;
+  auras: number[];
   outfit: number;
   pattern: number;
   orders: number;
@@ -242,6 +292,15 @@ export function readSave(value: string | null): Save {
     magicTip: typeof s.magicTip === 'boolean' ? s.magicTip : firstShift === 'new',
     orders: num(s.orders, sales),
     relics: relics.filter((name) => Array.isArray(s.relics) && s.relics.includes(name)),
+    aura: num(s.aura, auras.length - 1),
+    auras: [
+      0,
+      ...new Set<number>(
+        Array.isArray(s.auras)
+          ? s.auras.filter((i: number) => Number.isInteger(i) && i > 0 && i < auras.length)
+          : [],
+      ),
+    ],
     outfit: 0,
     pattern: num(s.pattern, 2),
     sales,
@@ -271,11 +330,13 @@ export function readSave(value: string | null): Save {
     quality: s.quality === 'High' || s.quality === 'Performance' ? s.quality : 'Auto',
     stats: s.stats === true,
   };
+  if (!save.auras.includes(save.aura)) save.aura = 0;
   if (save.pattern > save.charted.length) save.pattern = 0;
   dress(save, num(s.outfit, outfits.length - 1));
   return save;
 }
-export const cost = (tier: number) => 60 * (tier + 1);
+export const cost = (tier: number) =>
+  [60, 150, 400, 900, 2200, 5000, 11000, 24000, 48000, 96000, 180000, 320000][tier] ?? Infinity;
 export function buy(s: Save, i: number) {
   const price = cost(s.mods[i]);
   if (s.mods[i] < limit(s) && s.cash >= price) {
@@ -351,11 +412,22 @@ export function layout(i: number, shift = 0) {
     const kind = (j + shift) % 3 === 1 || (!shift && j === l.need + 2) ? 1 : 0;
     return { x, z, kind, hp: 3 + kind, full: 3 + kind };
   });
-  nodes.push({ z: vault(i), x: centre(i, vault(i)) + side(i) * 14, kind: 2, hp: 5, full: 5 });
+  nodes.push({
+    z: vault(i),
+    x: centre(i, vault(i)) + side(i) * 14,
+    kind: 2,
+    hp: 5,
+    full: 5,
+  });
   for (let j = 1; j < l.need + 3; j++) {
     const z = Math.floor((nodes[j - 1].z + nodes[j].z) / 2);
     if (j % 4 === 2)
-      gaps.push({ z, brokenAt: -1, size: 3 + Math.min(i, 2) * 0.62, safe: (j + i) % 3 === 0 ? -1 : 1 });
+      gaps.push({
+        z,
+        brokenAt: -1,
+        size: 3 + Math.min(i, 2) * 0.62,
+        safe: (j + i) % 3 === 0 ? -1 : 1,
+      });
     else if (j % 4 === 3) gates.push(z);
     else
       rock.push({
@@ -366,7 +438,12 @@ export function layout(i: number, shift = 0) {
       });
   }
   for (const z of [9, l.depth - 9]) rock.push({ x: centre(i, z) + 9, z, h: 5, r: 2.15 });
-  const rooms = sites[i].map((r) => ({ ...r, found: false, seen: false, unearthed: false }));
+  const rooms = sites[i].map((r) => ({
+    ...r,
+    found: false,
+    seen: false,
+    unearthed: false,
+  }));
   const tiles = rooms.flatMap((r, index) =>
     Array.from({ length: (r.rows + 4) * 3 }, (_, j) => {
       const row = Math.floor(j / 3),
@@ -406,9 +483,23 @@ export function layout(i: number, shift = 0) {
   if (i >= 5)
     for (const r of rooms.filter((_, j) => j % 2 === 0)) {
       const z = r.z - 10;
-      nodes.splice(-1, 0, { x: centre(i, z) - 4.45, z, kind: 1, hp: 4, full: 4 });
+      nodes.splice(-1, 0, {
+        x: centre(i, z) - 4.45,
+        z,
+        kind: 1,
+        hp: 4,
+        full: 4,
+      });
     }
-  return { rooms, tiles, nodes, gaps, rock, gates, bell: { x: centre(i, l.depth), z: l.depth } };
+  return {
+    rooms,
+    tiles,
+    nodes,
+    gaps,
+    rock,
+    gates,
+    bell: { x: centre(i, l.depth), z: l.depth },
+  };
 }
 export type Input = {
   palms?: Palms;
@@ -419,7 +510,14 @@ export type Input = {
   mine: boolean;
   use: boolean;
 };
-export const idle: Input = { forward: 0, right: 0, slide: false, jump: false, mine: false, use: false };
+export const idle: Input = {
+  forward: 0,
+  right: 0,
+  slide: false,
+  jump: false,
+  mine: false,
+  use: false,
+};
 export type Sound =
   | 'step'
   | 'jump'
@@ -560,7 +658,17 @@ export function firstShift(s: Save): Run {
   g.nodes = [{ x: 0, z: 7, kind: 0, hp: 3, full: 3 }];
   g.rooms = [];
   g.tiles = [
-    { x: 0, z: 31, hp: 4, full: 4, kind: 1, index: 0, relic: false, pocket: false, deep: false },
+    {
+      x: 0,
+      z: 31,
+      hp: 4,
+      full: 4,
+      kind: 1,
+      index: 0,
+      relic: false,
+      pocket: false,
+      deep: false,
+    },
   ];
   g.rock = [];
   g.refuges = [];
@@ -829,18 +937,20 @@ function bank(g: Run, s: Save) {
 // The market is a real room behind the tracks. A recall also works from a dead end.
 export function market(g: Run) {
   if (g.phase !== 'dig') return;
+  relocate(g, !inShop(g));
+}
+function relocate(g: Run, toShop: boolean) {
   letGo(g.arms);
-  const leave = inShop(g);
   for (const w of g.walkers) {
     w.hunting = false;
     w.lost = w.search = w.investigate = 0;
   }
   Object.assign(g, {
     x: 0,
-    z: leave ? 0 : -6.4,
+    z: toShop ? -6.4 : 0,
     y: 0,
-    yaw: leave ? 0 : Math.PI,
-    pitch: leave ? 0.14 : 0.02,
+    yaw: toShop ? Math.PI : 0,
+    pitch: toShop ? 0.02 : 0.14,
     vx: 0,
     vy: 0,
     vz: 0,
@@ -877,6 +987,17 @@ export function sell(g: Run, s: Save) {
     g.sounds.push('sale');
     return true;
   }
+  g.banked = quote(g);
+  const extra = g.banked - value(g);
+  bank(g, s);
+  g.order = (s.sales + 1) % 3;
+  g.receipt = 1.4;
+  restock(g, s);
+  g.sounds.push('sale');
+  message(g, 'Sold for ' + g.banked + ' credits' + (extra ? ' · +' + extra + ' included' : ''), 2.5);
+  return true;
+}
+function restock(g: Run, s: Save) {
   // Restock away from the player. Return patrols to the open shaft before the walls grow back.
   for (const w of g.walkers) {
     w.x = centre(g.i, w.home) + w.side * 1.3;
@@ -885,11 +1006,6 @@ export function sell(g: Run, s: Save) {
     w.hunting = false;
     w.lost = 0;
   }
-  g.banked = quote(g);
-  const extra = g.banked - value(g);
-  bank(g, s);
-  g.order = (s.sales + 1) % 3;
-  g.receipt = 1.4;
   g.bag = [];
   g.bonus = g.cores = g.clock = g.hunter = g.alert = 0;
   for (const gap of g.gaps) gap.brokenAt = -1;
@@ -906,9 +1022,6 @@ export function sell(g: Run, s: Save) {
   g.treasure = false;
   g.lure = 0;
   if (g.walkers.length === 10) populate(g, Math.random);
-  g.sounds.push('sale');
-  message(g, 'Sold for ' + g.banked + ' credits' + (extra ? ' · +' + extra + ' included' : ''), 2.5);
-  return true;
 }
 export const hunterRange = (g: Run) => Math.hypot(g.x - g.hunterX, g.z - g.hunterZ);
 function magic(g: Run, s: Save) {
@@ -1025,7 +1138,7 @@ export function tick(g: Run, s: Save, input: Input) {
   if (input.mine && g.tool >= 2 && !inShop(g)) magic(g, s);
   if (!chase) {
     stalk(g, s);
-    patrol(g, s);
+    if (patrol(g, s)) return;
   }
   g.ttl -= dt;
   g.alert -= dt;
@@ -1246,13 +1359,14 @@ export function tick(g: Run, s: Save, input: Input) {
           g.hit = g.swingPeriod =
             (g.tool === 1 ? (k >= 0 ? 0.18 : 0.49) : 0.39) -
             (0.035 * Math.min(s.mods[0], 3) + 0.006 * Math.max(0, s.mods[0] - 3));
+          if (!g.lesson && g.tool === 0 && s.pick === 3) g.hit = g.swingPeriod = g.hit / 2;
           g.swing = g.hit;
           g.face = Math.atan2(n.x - g.x, n.z - g.z);
           const strength =
             g.lesson || g.tool !== 0
               ? 1
               : s.pick === 3
-                ? 3
+                ? n.hp
                 : s.pick === 2 || (s.pick === 1 && j >= 0)
                   ? 2
                   : 1;
@@ -1464,6 +1578,14 @@ function patrol(g: Run, s: Save) {
       w.hunting = false;
       w.rest = 6;
       g.sounds.push('caught');
+      if (w.kind === 0) {
+        relocate(g, false);
+        restock(g, s);
+        g.slide = false;
+        g.buffer = g.rollGate = g.wall = 0;
+        message(g, 'Warden · Ore lost', 2.6);
+        return true;
+      }
       g.vy = 4;
       g.ground = false;
       message(g, 'Tagged · Haul safe', 1.8);

@@ -103,7 +103,11 @@ export function cave(g: Run, models: Models, menu: boolean) {
     vertexColors: true,
     flatShading: true,
   });
-  const steel = new T.MeshStandardMaterial({ map, roughness: 0.57, metalness: 0.21 });
+  const steel = new T.MeshStandardMaterial({
+    map,
+    roughness: 0.57,
+    metalness: 0.21,
+  });
   const lit = new T.MeshBasicMaterial(),
     block = new T.BoxGeometry(),
     tube = new T.CylinderGeometry(1, 1, 1, 10);
@@ -173,7 +177,14 @@ export function cave(g: Run, models: Models, menu: boolean) {
     ry = 0,
   ) {
     const key = [section.uuid, geo.uuid, mat.uuid, Math.floor(z / 24)].join('/');
-    if (!batches.has(key)) batches.set(key, { geo, mat, parent: section, transforms: [], colors: [] });
+    if (!batches.has(key))
+      batches.set(key, {
+        geo,
+        mat,
+        parent: section,
+        transforms: [],
+        colors: [],
+      });
     const batch = batches.get(key)!;
     helper.position.set(x, y, -z);
     helper.scale.set(w, h, d);
@@ -318,8 +329,14 @@ export function cave(g: Run, models: Models, menu: boolean) {
   groundMesh.receiveShadow = true;
   root.add(groundMesh);
   const chipsGeo = new T.DodecahedronGeometry(1, 0);
-  const smallStone = new T.MeshStandardMaterial({ roughness: 0.69, flatShading: true });
-  const pigment = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.53 });
+  const smallStone = new T.MeshStandardMaterial({
+    roughness: 0.69,
+    flatShading: true,
+  });
+  const pigment = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.53,
+  });
   const rubble = (
     x: number,
     y: number,
@@ -1142,6 +1159,10 @@ export function cave(g: Run, models: Models, menu: boolean) {
   }
   for (const p of menu ? [] : g.rock) {
     const y = floor(i, p.z);
+    if (p.r === 2.15) {
+      put(tube, steel, '#283745', p.x, y + 1.36, p.z, 1.95, 2.72, 1.95);
+      continue;
+    }
     rubble(p.x, y + p.h * 0.47, p.z, p.r, p.h * 0.65, p.r, palette[i]);
     if (p.h < 3) put(block, steel, '#928686', p.x, y + p.h - 0.1, p.z, 2.95, 0.17, 2.95);
   }
@@ -1374,6 +1395,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     sign('SELL', -1.93, 1.53, -9.97, 0.72, mint, true);
     sign('ORE EXCHANGE', 0, 3.08, -12.16, 4.3, mint, true);
     if (!g.lesson) {
+      for (const side of [-1, 1]) sign('Mirror', side * 3.75, 3.09, -9.68, 1.79, mint, true);
       sign('← FIELD KIT', 1.63, 0.61, -9.82, 2.58, mint, true);
       sign('PICKS →', -1.63, 0.61, -9.82, 2.58, '#ffd77b', true);
     }

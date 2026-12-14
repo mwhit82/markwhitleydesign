@@ -1517,3 +1517,107 @@
   color: var(--muted);
   font-size: 13px;
 }
+.panel[data-screen='mirror'] {
+  width: min(100%, 712px);
+}
+.fitting {
+  display: grid;
+  grid-template-columns: 43% 1fr;
+  gap: 12px;
+}
+.mannequin {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  background: radial-gradient(ellipse, #384955, #101622 78%);
+  border-radius: 16px;
+  padding: 0 0 12px;
+  height: 290px;
+  min-width: 0;
+}
+.mannequin > div {
+  min-width: 0;
+}
+.game .mannequin button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  justify-content: center;
+  background: #ffffff12;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+  max-height: 290px;
+  overflow: auto;
+  padding: 4px;
+}
+.game .tiles button {
+  flex-direction: column;
+  gap: 5px;
+  justify-content: center;
+  min-height: 89px;
+  font-size: 14px;
+  padding: 9px 4px;
+  text-align: center;
+}
+.tiles button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+  background: #363630;
+  color: var(--gold);
+}
+.tiles progress {
+  width: 70%;
+  height: 6px;
+  accent-color: var(--gold);
+}
+.tiles small {
+  font-size: 12px;
+}
+.game button.depth {
+  background: var(--glass);
+  font-size: 14px;
+  gap: 9px;
+  min-height: 44px;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .fitting {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .mannequin {
+    height: clamp(146px, 26dvh, 220px);
+  }
+  .fitting .tiles {
+    max-height: 205px;
+  }
+  .game .tiles button {
+    font-size: 13px;
+  }
+  .panel:is([data-screen='gear'], [data-screen='mirror']) .choices button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .fitting .tiles,
+  .mannequin {
+    height: 160px;
+  }
+  .fitting .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .game .fitting .tiles button {
+    min-height: 70px;
+    font-size: 12px;
+    gap: 1px;
+  }
+}
+.game button.gold:disabled {
+  background: #252d39;
+  color: var(--muted);
+  box-shadow: none;
+}

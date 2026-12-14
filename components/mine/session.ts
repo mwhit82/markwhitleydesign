@@ -4,6 +4,7 @@ import {
   claimDrop,
   stock,
   shelf,
+  atMirror,
   purchase,
   owned,
   discover,
@@ -30,6 +31,8 @@ import { MineAudio } from './sound';
 
 export type Panel =
   | 'title'
+  | 'saves'
+  | 'mirror'
   | 'map'
   | 'leave'
   | 'lift'
@@ -106,9 +109,38 @@ export class Session {
   get reduced() {
     return this.save.reduced || this.motion.matches;
   }
+  slot = 0;
+  slots = ['Game 1', 'Fenn', 'Game 2', 'Game 3', 'Game 4', 'Game 5'];
+  private key(i: number) {
+    return i === 0 ? storageKey : storageKey + '.' + i;
+  }
+  readSlot(i: number) {
+    try {
+      const raw = localStorage.getItem(this.key(i));
+      return raw ? readSave(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+  switchSlot(i: number, reset = false) {
+    try {
+      const next = reset ? readSave(null) : (this.readSlot(i) ?? readSave(null));
+      localStorage.setItem(this.key(i), JSON.stringify(next));
+      localStorage.setItem(storageKey + '.active', String(i));
+      this.slot = i;
+      this.save = next;
+      this.audio.mix(next.volume, next.music);
+      this.back();
+    } catch {
+      this.persistent = false;
+      this.refresh();
+    }
+  }
   constructor(public refresh: () => void) {
     try {
-      this.save = readSave(localStorage.getItem(storageKey));
+      const active = Number(localStorage.getItem(storageKey + '.active'));
+      if (this.slots[active]) this.slot = active;
+      this.save = readSave(localStorage.getItem(this.key(this.slot)));
     } catch {
       this.persistent = false;
     }
@@ -116,7 +148,7 @@ export class Session {
   }
   persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(this.save));
+      localStorage.setItem(this.key(this.slot), JSON.stringify(this.save));
     } catch {
       this.persistent = false;
     }
@@ -139,7 +171,7 @@ export class Session {
     this.buffer = 0;
   }
   open(panel: Panel) {
-    if (['gear', 'book', 'settings', 'help', 'map', 'leave'].includes(panel)) {
+    if (['mirror', 'saves', 'gear', 'book', 'settings', 'help', 'map', 'leave'].includes(panel)) {
       this.previous = this.panel;
       const active = document.activeElement;
       this.opener = active?.getAttribute('aria-label') || active?.textContent || '';
@@ -360,7 +392,8 @@ export class Session {
           this.equip();
           break;
         case 'scan':
-          this.scan();
+          if (inShop(this.g) && !this.g.lesson) this.open('mirror');
+          else this.scan();
           break;
         case 'market':
           this.travel();
@@ -593,6 +626,10 @@ export class Session {
         g.sounds.push('sale');
       }
       input.use = this.useQueued = false;
+    }
+    if (input.use && !g.lesson && atMirror(g) && !this.xrInput) {
+      this.open('mirror');
+      return;
     }
     if (input.use && counter(g)) {
       if (g.lesson) {

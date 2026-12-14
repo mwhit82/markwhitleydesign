@@ -9,6 +9,8 @@ const {
   handSurface,
   dungeonLevel,
   stock,
+  auras,
+  equipAura,
   purchase,
   shelfX,
   shelf,
@@ -53,7 +55,15 @@ function advance(g, s, frames, input = {}) {
   for (let j = 0; j < frames; j++) tick(g, s, { ...idle, ...input });
 }
 function place(g, n) {
-  Object.assign(g, { x: n.x, z: n.z, y: floor(g.i, n.z), vx: 0, vy: 0, vz: 0, ground: true });
+  Object.assign(g, {
+    x: n.x,
+    z: n.z,
+    y: floor(g.i, n.z),
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    ground: true,
+  });
 }
 test('movement, slide momentum, jump, release, landing and diagonal limit', () => {
   const walk = start(0),
@@ -61,7 +71,11 @@ test('movement, slide momentum, jump, release, landing and diagonal limit', () =
     diag = start(0),
     s = readSave(null);
   for (const g of [walk, slide, diag])
-    advance(g, s, 35, { forward: 1, slide: g === slide, right: g === diag ? 1 : 0 });
+    advance(g, s, 35, {
+      forward: 1,
+      slide: g === slide,
+      right: g === diag ? 1 : 0,
+    });
   assert(walk.z > 3 && slide.z > walk.z + 1);
   assert(Math.hypot(diag.x, diag.z) <= walk.z + 0.01);
   const v = slide.vz;
@@ -108,7 +122,13 @@ test('versions, malformed storage, costs and upgrade maximum', () => {
   const s = readSave('}');
   assert.deepEqual(readSave('{"version":2}'), s);
   assert.deepEqual(
-    readSave(JSON.stringify({ version: 1, mods: [90, -1], book: ['Gold', 'Gold', 'Alien'] })).book,
+    readSave(
+      JSON.stringify({
+        version: 1,
+        mods: [90, -1],
+        book: ['Gold', 'Gold', 'Alien'],
+      }),
+    ).book,
     ['Gold'],
   );
   assert(!buy(s, 0));
@@ -126,6 +146,7 @@ for (const [i, l] of levels.entries())
   test(l.name + ' requires a quota, wakes, catches, retries and banks once', () => {
     const s = readSave(null),
       g = start(i);
+    g.walkers = []; // Isolate stationary mining from the warden penalty.
     place(g, g.bell);
     advance(g, s, 1, { use: true });
     assert.equal(g.phase, 'dig');
@@ -211,6 +232,7 @@ test('all side galleries block passage until mined, keep the hole open and give 
     for (const [index, r] of start(i).rooms.entries()) {
       const g = start(i),
         s = readSave(null);
+      g.walkers = []; // Isolate stationary mining from the warden penalty.
       g.bag = Array(capacity(g, s)).fill(1);
       place(g, { x: r.origin + r.dir * 8, z: r.z });
       advance(g, s, 100, { right: r.dir, jump: true });
@@ -247,6 +269,7 @@ test('a deliberate turn inside the wall reveals a rare seam', () => {
   const g = start(0),
     s = readSave(null),
     r = g.rooms[0];
+  g.walkers = []; // Isolate stationary mining from the warden penalty.
   place(g, { x: r.origin + 8, z: r.z });
   for (let j = 0; j < 210 && g.x - r.origin < 14.1; j++) advance(g, s, 1, { right: 1, mine: true });
   advance(g, s, 150, { forward: 1, mine: true });
@@ -256,6 +279,7 @@ test('a deliberate turn inside the wall reveals a rare seam', () => {
 test('pinning a later gallery overrides the nearest ore until the core is picked up', () => {
   const s = readSave('{"version":1,"charted":["Crater","Crater","unknown"]}'),
     g = start(0);
+  g.walkers = []; // Isolate stationary mining from the warden penalty.
   assert.deepEqual(s.charted, ['Crater']);
   const r = g.rooms.at(-1);
   g.waypoint = r.name;
@@ -270,6 +294,7 @@ test('the shop refreshes all caves, saves the sale once and renews seams indefin
   const s = readSave(null);
   for (const i of [0, 1, 2]) {
     const g = start(i);
+    g.walkers = []; // Isolate stationary mining from the warden penalty.
     const old = g.tiles.map((n) => n.kind);
     for (let j = 0; j < 12; j++) {
       const n = g.nodes[0];
@@ -302,6 +327,7 @@ test('the shop refreshes all caves, saves the sale once and renews seams indefin
 test('a visible monster can be frozen and banished for a single bonus', () => {
   const g = start(0),
     s = readSave(null);
+  g.walkers = []; // Isolate stationary mining from the warden penalty.
   g.bag = [0];
   place(g, g.nodes[1]);
   g.yaw = Math.PI / 2;
@@ -362,7 +388,13 @@ test('drilling into the outside edges of every gallery clears the entrance jamb'
 });
 test('older saves keep equipment, records and unlocks. XP and first visits control progression', () => {
   const old = readSave(
-    JSON.stringify({ version: 1, book: ['Copper', 'Emerald'], sales: 3, best: [1120], mods: [3, 2, 1] }),
+    JSON.stringify({
+      version: 1,
+      book: ['Copper', 'Emerald'],
+      sales: 3,
+      best: [1120],
+      mods: [3, 2, 1],
+    }),
   );
   assert.equal(rank(old), 2);
   assert.deepEqual(old.visited, [0, 1]);
@@ -400,7 +432,7 @@ test('older saves keep equipment, records and unlocks. XP and first visits contr
   assert(discover(s, 1));
   assert(discover(s, 2));
   assert.equal(limit(s), 7);
-  s.cash = 8000;
+  s.cash = 25000;
   for (let t = 0; t < 7; t++) assert(buy(s, 0));
   assert(!buy(s, 0));
   assert(wear(s, 5));
@@ -456,7 +488,7 @@ test('wardens see ahead, pursue through spells, disengage at safety and resume p
   assert(w.stride > stride);
   assert.equal(g.walkers[0], w);
 });
-test('actual walls break sight, distance ends a chase and a caught slime keeps its ore', () => {
+test('actual walls break sight, distance ends a chase and a warden sends you home empty', () => {
   const g = start(0),
     s = readSave(null),
     w = g.walkers[0],
@@ -471,12 +503,16 @@ test('actual walls break sight, distance ends a chase and a caught slime keeps i
   advance(g, s, 1);
   assert(!w.hunting);
   g.bag = [1];
+  g.cores = 1;
+  g.bonus = 80;
+  s.cash = 130;
   w.rest = 0;
   place(g, { x: w.x, z: w.z + 0.65 });
   advance(g, s, 70);
   assert(!w.hunting);
   assert(g.sounds.includes('caught'));
-  assert.deepEqual(g.bag, [1]);
+  assert.deepEqual([g.x, g.z, g.cores, value(g), s.cash], [0, 0, 0, 0, 130]);
+  assert.deepEqual(g.bag, []);
 });
 test('sliding out of range ends a pursuit in the open without using a sanctuary', () => {
   const g = start(0),
@@ -693,7 +729,7 @@ test('walking stops before the beam, sliding commits even from rest', () => {
   }
 });
 test('shop floor, roof, stock and upgraded strikes survive re-entry', () => {
-  const s = readSave('{"version":1,"cash":1900}'),
+  const s = readSave('{"version":1,"cash":500000}'),
     g = start(0);
   market(g);
   advance(g, s, 22, { jump: true });
@@ -806,7 +842,11 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
   const { headset } = await import(await moduleUrl(resolve('components/mine/vr.ts')));
   const { PerspectiveCamera, Group } = await import('three');
   const buttons = Array.from({ length: 6 }, () => ({ pressed: false }));
-  const source = { handedness: 'right', gripSpace: {}, gamepad: { buttons, axes: [] } };
+  const source = {
+    handedness: 'right',
+    gripSpace: {},
+    gamepad: { buttons, axes: [] },
+  };
   const xr = Object.assign(new EventTarget(), {
     inputSources: [source],
     visibilityState: 'visible',
@@ -814,7 +854,9 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
   });
   const orientation = { x: 0, y: 0, z: 0, w: 1 };
   const head = { transform: { position: { x: 0, y: 1.5, z: 0 }, orientation } };
-  const hand = { transform: { position: { x: 0.3, y: 1, z: -0.4 }, orientation } };
+  const hand = {
+    transform: { position: { x: 0.3, y: 1, z: -0.4 }, orientation },
+  };
   const frame = { getViewerPose: () => head, getPose: () => hand };
   const gl = {
     xr: {
@@ -842,7 +884,9 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
       value: { requestSession: async () => xr },
     });
     globalThis.document = {
-      createElement: () => ({ getContext: () => ({ clearRect() {}, fillRect() {}, fillText() {} }) }),
+      createElement: () => ({
+        getContext: () => ({ clearRect() {}, fillRect() {}, fillText() {} }),
+      }),
     };
     const camera = new PerspectiveCamera();
     const vr = headset(gl, camera, s);
@@ -1002,4 +1046,51 @@ test('an open hand can push off the ground without a grip or a repeated impulse'
   const up = g.vy;
   stroke(g, s, hand(0.25, 0.05, 0.37, false));
   assert(g.vy < up && g.arms.holds.every((p) => p === null));
+});
+
+test('sparkles cost once and cannot be equipped by a preview', () => {
+  const s = readSave(null);
+  assert(!equipAura(s, 3));
+  s.cash = auras[3].price;
+  assert(equipAura(s, 3));
+  assert.equal(s.cash, 0);
+  const loaded = readSave(JSON.stringify(s));
+  assert.equal(loaded.aura, 3);
+  assert(equipAura(loaded, 0) && equipAura(loaded, 3));
+  assert(!equipAura(loaded, 4));
+  assert.equal(readSave('{"version":1,"aura":3}').aura, 0);
+});
+
+test('a live warden hit restocks every depth without a sale or stranded cores', () => {
+  for (const i of levels.keys()) {
+    let seed = 1123;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const g = start(i, 0, random);
+    const s = readSave(null);
+    const w = g.walkers.find((walker) => walker.kind === 0);
+    place(g, w);
+    w.hunting = true;
+    g.nodes[0].hp = 0;
+    g.rooms[0].found = true;
+    g.bag.push(2);
+    g.cores = 1;
+    g.bonus = 500;
+    advance(g, s, 1);
+    assert.deepEqual([g.x, g.z, g.cores, quote(g), s.sales, s.cash], [0, 0, 0, 0, 0, 0]);
+    assert.equal(g.walkers.length, 10);
+    assert(g.nodes[0].hp > 0 && !g.rooms[0].found);
+  }
+});
+
+test('Nova breaks even a hard deposit on the first swing', () => {
+  const g = start(4);
+  const s = readSave(null);
+  s.cash = stock[2].price;
+  assert(purchase(s, 2));
+  const ore = g.nodes[0];
+  ore.hp = 8;
+  place(g, ore);
+  advance(g, s, 1, { mine: true });
+  assert.equal(ore.hp, 0);
+  assert(g.swingPeriod < 0.2);
 });

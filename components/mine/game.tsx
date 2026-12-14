@@ -46,6 +46,10 @@ import {
   multiplier,
   daily,
   stock,
+  atMirror,
+  auras,
+  equipAura,
+  purchase,
   shelf,
   owned,
   dungeonLevel,
@@ -95,7 +99,7 @@ import { hint } from './lesson';
 const modelUrl = '/mine/slime.glb?v=excavation';
 useLoader.preload(GLTFLoader, modelUrl);
 
-function Showcase({ save, reduced }: { save: Save; reduced: boolean }) {
+function Showcase({ save, reduced, kit }: { save: Save; reduced: boolean; kit: number }) {
   const { scene } = useLoader(GLTFLoader, modelUrl);
   const group = useRef<T.Group>(null);
   const body = useMemo(() => {
@@ -106,8 +110,10 @@ function Showcase({ save, reduced }: { save: Save; reduced: boolean }) {
   }, [scene, save.skin, save.pattern]);
   useEffect(() => () => body.dispose(), [body]);
   useFrame(({ clock }) => {
-    if (group.current) group.current.rotation.y = reduced ? -0.23 : clock.elapsedTime * 0.86 - 0.4;
+    if (group.current)
+      group.current.rotation.y = reduced ? -0.23 : Math.sin(clock.elapsedTime * 0.86) * 0.66;
   });
+  const pick = scene.getObjectByName('Pick') as T.Mesh;
   const hat = scene.getObjectByName(['', 'Hardhat', 'Crown', 'Cap'][save.outfit]) as T.Mesh;
   return (
     <>
@@ -117,6 +123,62 @@ function Showcase({ save, reduced }: { save: Save; reduced: boolean }) {
         <mesh geometry={body}>
           <meshPhysicalMaterial vertexColors roughness={0.24} clearcoat={0.7} />
         </mesh>
+        {kit >= 3 && (
+          <group position={[0.8, 0.1, 0.18]}>
+            {kit === 3
+              ? [-1, 1].map((j) => (
+                  <mesh
+                    key={j}
+                    geometry={(scene.getObjectByName('Paw') as T.Mesh).geometry}
+                    position={[j * 0.18, 0, 0]}
+                  >
+                    <meshStandardMaterial color={stock[kit].color} />
+                  </mesh>
+                ))
+              : kit === 4
+                ? [-1, 0, 1].map((j) => (
+                    <mesh
+                      key={j}
+                      position={[j * 0.19, 0, 0]}
+                      rotation={[0, 0, -j * 0.34]}
+                      scale={[0.15, 0.41, 0.18]}
+                    >
+                      <octahedronGeometry />
+                      <meshStandardMaterial color={stock[kit].color} emissive="#264aaa" />
+                    </mesh>
+                  ))
+                : [0, 1, 2, 3].map((j) => (
+                    <mesh key={j} position={[0, j * 0.14, 0]}>
+                      <cylinderGeometry args={[0.25 - j * 0.05, 0.25 - j * 0.05, 0.08, 16]} />
+                      <meshStandardMaterial color={stock[kit].color} emissive="#b06315" />
+                    </mesh>
+                  ))}
+          </group>
+        )}
+        {kit < 3 && !!save.pick && (
+          <mesh geometry={pick.geometry} position={[0.77, 0, 0.32]} rotation={[0, 0, -0.25]}>
+            <meshStandardMaterial
+              vertexColors
+              emissive={stock[save.pick - 1].color}
+              emissiveIntensity={0.58}
+            />
+          </mesh>
+        )}
+        {!!save.aura &&
+          Array.from({ length: 6 + save.aura * 5 }, (_, i) => (
+            <mesh
+              key={i}
+              position={[
+                Math.cos(i * 2.4) * 1.05,
+                0.18 + 0.82 * Math.sin(i * 21),
+                Math.sin(i * 2.4) * 0.8,
+              ]}
+              scale={[0.036, 0.083, 0.036]}
+            >
+              <octahedronGeometry />
+              <meshBasicMaterial color={save.aura === 3 && i % 2 ? '#ffeb97' : auras[save.aura].color} />
+            </mesh>
+          ))}
         {save.outfit > 0 && (
           <mesh geometry={hat.geometry}>
             <meshStandardMaterial vertexColors />
@@ -238,8 +300,8 @@ function Chart({ s }: { s: Session }) {
         />
       </svg>
       <small className={styles.legend}>
-        <b style={{ color: '#ffda35' }}>➤</b> You　<b style={{ color: '#6de6d2' }}>○</b> Safe zone　◆ Pin
-        ore
+        <b style={{ color: '#ffda35' }}>➤</b> You　
+        <b style={{ color: '#6de6d2' }}>○</b> Safe zone　◆ Pin ore
       </small>
       <div className={styles.cargo}>
         {l.ores.map((o, j) => (
@@ -378,7 +440,10 @@ function HUD({ s }: { s: Session }) {
     w = !chase ? pursuing(g) : undefined,
     target = w
       ? {
-          ...g.refuges.reduce((a, b) => (dist(g, a) < dist(g, b) ? a : b), { x: 0, z: 0 }),
+          ...g.refuges.reduce((a, b) => (dist(g, a) < dist(g, b) ? a : b), {
+            x: 0,
+            z: 0,
+          }),
           label: 'Safety',
         }
       : objective(g);
@@ -400,7 +465,8 @@ function HUD({ s }: { s: Session }) {
   if (g.phase === 'caught') return null;
   const shop = inShop(g),
     rack = g.lesson ? -1 : shelf(g),
-    trade = counter(g) || rack >= 0,
+    mirror = !g.lesson && atMirror(g),
+    trade = mirror || counter(g) || rack >= 0,
     magic = g.tool > 1;
   const safe = !chase && sheltered(g);
   const heat = chase ? Math.max(0, 1 - (g.enemy - g.z) / 22) : 0;
@@ -418,6 +484,7 @@ function HUD({ s }: { s: Session }) {
         : w.kind === 1
           ? 'Mint ghost · Ring the bell'
           : 'Warden · Hide or reach safety';
+  else if (mirror) prompt = use + 'Try on';
   else if (rack >= 0)
     prompt =
       g.ttl > 0
@@ -425,9 +492,7 @@ function HUD({ s }: { s: Session }) {
         : stock[rack].name +
           (rack === 5 ? ' × ' + s.save.lures : '') +
           ' · ' +
-          (owned(s.save, rack)
-            ? 'Equipped'
-            : stock[rack].detail + ' · ' + use + stock[rack].price + ' cr');
+          (owned(s.save, rack) ? 'Equipped' : use + stock[rack].price.toLocaleString('en-GB') + ' cr');
   else if (shop && g.ttl > 0 && g.receipt > 0) prompt = g.msg;
   else if (shop)
     prompt = trade
@@ -636,7 +701,7 @@ function HUD({ s }: { s: Session }) {
           value={j >= 0 ? 1 - g.nodes[j].hp / g.nodes[j].full : 1 - tile.hp / tile.full}
         />
       )}
-      <i className={styles.reticle} data-ready={j >= 0 || !!tile || trade} />
+      {!mirror && <i className={styles.reticle} data-ready={j >= 0 || !!tile || trade} />}
       {!touch && !g.lesson && (
         <div className={styles.belt}>
           {!shop && (
@@ -664,7 +729,12 @@ function HUD({ s }: { s: Session }) {
             className={styles.stick}
             style={
               s.stick
-                ? { left: s.stick.x, top: s.stick.y, bottom: 'auto', transform: 'translate(-50%,-50%)' }
+                ? {
+                    left: s.stick.x,
+                    top: s.stick.y,
+                    bottom: 'auto',
+                    transform: 'translate(-50%,-50%)',
+                  }
                 : { opacity: 0, pointerEvents: 'none' }
             }
             data-control="stick"
@@ -703,6 +773,12 @@ function HUD({ s }: { s: Session }) {
               {shop ? 'Return' : 'Shop'}
             </button>
           )}
+          {shop && !g.lesson && !mirror && (
+            <button data-control="scan" aria-label="Mirror">
+              <Icon icon={ScanIcon} />
+              Mirror
+            </button>
+          )}
           {!chase && !shop && (!g.lesson || (g.z >= 23 && !g.nodes[0].hp && !g.lesson.scanned)) && (
             <button data-control="scan" aria-label="Scan" disabled={g.recharge > 0}>
               <Icon icon={ScanIcon} />
@@ -725,19 +801,21 @@ function HUD({ s }: { s: Session }) {
               }
             >
               <Icon icon={alarm ? AlarmClockIcon : GemIcon} />
-              {rack >= 0
-                ? owned(s.save, rack)
-                  ? 'Owned'
-                  : 'Buy'
-                : trade
-                  ? value(g)
-                    ? 'Sell'
-                    : 'Gear'
-                  : alarm
-                    ? 'Alarm'
-                    : magic
-                      ? 'Cast'
-                      : 'Mine'}
+              {mirror
+                ? 'Try on'
+                : rack >= 0
+                  ? owned(s.save, rack)
+                    ? 'Owned'
+                    : 'Buy'
+                  : trade
+                    ? value(g)
+                      ? 'Sell'
+                      : 'Gear'
+                    : alarm
+                      ? 'Alarm'
+                      : magic
+                        ? 'Cast'
+                        : 'Mine'}
             </button>
           )}
         </div>
@@ -786,6 +864,8 @@ function HUD({ s }: { s: Session }) {
 const labels: Partial<Record<Panel, string>> = {
   lift: 'Choose a mine',
   gear: 'Workshop',
+  mirror: 'Mirror',
+  saves: 'Saved games',
   book: 'Minerals',
   help: 'Controls',
   paused: 'Paused',
@@ -835,140 +915,283 @@ function SceneArt({ index }: { index: number }) {
   );
 }
 
-function Workshop({ s }: { s: Session }) {
-  const [category, setCategory] = useState(0);
-  const [extra, showExtra] = useState(s.save.skin > 5);
-  const { save } = s;
-  const lockedLabel = (locked: string, active: boolean) =>
-    locked ? (
-      <small>
-        <Icon icon={LockIcon} size={13} />
-        {locked}
-      </small>
-    ) : active ? (
-      <Icon icon={Tick02Icon} size={18} />
-    ) : null;
+function Saves({ s }: { s: Session }) {
+  const [confirm, setConfirm] = useState(false);
+  const name = s.slots[s.slot];
+  if (!s.persistent) return <p>Device storage unavailable</p>;
+  if (confirm)
+    return (
+      <>
+        <h3>Erase {name}?</h3>
+        <button onClick={() => setConfirm(false)}>Cancel</button>
+        <button onClick={() => s.switchSlot(s.slot, true)}>Erase and restart</button>
+      </>
+    );
   return (
     <>
-      <Choices items={['Gear', 'Colours', 'Hats', 'Patterns']} active={category} choose={setCategory} />
-      <div className={styles.bench}>
-        <div className={styles.preview}>
-          <Canvas
-            dpr={1}
-            camera={{ position: [0, 0.12, 3.3], fov: 33 }}
-            frameloop={s.reduced ? 'demand' : 'always'}
-          >
-            <Suspense fallback={null}>
-              <Showcase save={save} reduced={s.reduced} />
-            </Suspense>
-          </Canvas>
-          <b>{looks[save.skin].name}</b>
-          {category === 1 ? (
-            <button className={styles.moreColours} onClick={() => showExtra(!extra)}>
-              {extra ? 'Original colours' : 'More colours'}
-              <Icon icon={ArrowRight01Icon} size={15} />
+      <div className={styles.tiles}>
+        {s.slots.map((label, i) => {
+          const save = s.slot === i ? s.save : s.readSlot(i);
+          return (
+            <button key={label} aria-pressed={i === s.slot} onClick={() => s.switchSlot(i)}>
+              {save ? (
+                <SlimeBadge color={looks[save.skin].color} />
+              ) : (
+                <Icon icon={GameController01Icon} size={32} />
+              )}
+              <b>{label}</b>
+              {save ? (
+                <small>
+                  Lv {rank(save)} · {save.cash.toLocaleString('en-GB')} cr
+                </small>
+              ) : (
+                <small>New game</small>
+              )}
             </button>
-          ) : (
-            <small>
-              {
-                [
-                  limit(save) + ' upgrade tiers',
-                  save.visited.length + ' mines visited',
-                  save.orders + ' orders · ' + save.relics.length + ' relics',
-                  save.charted.length + ' galleries charted',
-                ][category]
-              }
-            </small>
-          )}
-        </div>
-        <div className={styles.rack} key={category}>
-          {category === 0 &&
-            upgrades.map((u, i) => {
-              const full = save.mods[i] >= limit(save);
-              return (
-                <button
-                  key={u}
-                  disabled={full || save.cash < cost(save.mods[i])}
-                  onClick={() => {
-                    buy(save, i);
-                    s.persist();
-                  }}
-                >
-                  <Icon icon={[Mining01Icon, Backpack01Icon, FastWindIcon, Radar01Icon][i]} size={24} />
-                  <span>
-                    {u}{' '}
-                    <em>
-                      {save.mods[i]}/{limit(save)}
-                    </em>
-                    <small>
-                      {['Faster mining', '+1 space', 'Faster slide', scanRange(save) + ' m range'][i]}
-                    </small>
-                  </span>
-                  <b>{full ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
-                </button>
-              );
-            })}
-          {category === 1 &&
-            looks.map((look, i) => {
-              if (i > 5 !== extra) return null;
-              const locked = i !== 0 && !save.visited.includes(look.mine);
-              return (
-                <button
-                  key={look.name}
-                  aria-pressed={i === save.skin}
-                  disabled={locked}
-                  onClick={() => {
-                    if (wear(save, i)) s.persist();
-                  }}
-                >
-                  <i className={styles.swatch} style={{ backgroundColor: look.color }} />
-                  <span>{look.name}</span>
-                  {lockedLabel(locked ? levels[look.mine].name : '', i === save.skin)}
-                </button>
-              );
-            })}
-
-          {category === 2 &&
-            outfits.map((name, i) => (
-              <button
-                key={name}
-                aria-pressed={i === save.outfit}
-                disabled={!canDress(save, i)}
-                onClick={() => {
-                  dress(save, i);
-                  s.persist();
-                }}
-              >
-                <span>{i ? name : 'No hat'}</span>
-                {lockedLabel(
-                  canDress(save, i) ? '' : ['', '1 order', '1 relic', '3 orders'][i],
-                  i === save.outfit,
-                )}
-              </button>
-            ))}
-          {category === 3 &&
-            ['Plain', 'Ripples', 'Stardust'].map((pattern, i) => (
-              <button
-                key={pattern}
-                disabled={save.charted.length < i}
-                aria-pressed={i === save.pattern}
-                onClick={() => {
-                  save.pattern = i;
-                  s.persist();
-                }}
-              >
-                <span>{pattern}</span>
-                {lockedLabel(
-                  save.charted.length < i ? (i === 1 ? '1 gallery' : '2 galleries') : '',
-                  save.pattern === i,
-                )}
-              </button>
-            ))}
-        </div>
+          );
+        })}
       </div>
+      <button
+        onClick={() => {
+          s.persist();
+          s.back();
+        }}
+      >
+        <Icon icon={Tick02Icon} />
+        Save {name}
+      </button>
+      <button onClick={() => setConfirm(true)}>Reset {name}</button>
     </>
   );
 }
+function SlimeBadge({ color }: { color: string }) {
+  return (
+    <svg viewBox="0 0 64 40" width="54" height="34" aria-hidden="true">
+      <path d="M1 34Q10 31 14 17C22 -4 44 -2 51 18Q54 30 63 34Q55 38 35 35Q15 38 1 34" fill={color} />
+      <ellipse cx="24" cy="11" rx="6" ry="3" fill="#ffffff85" />
+      <g fill="#14101b">
+        <circle cx="26" cy="20" r="2.7" />
+        <circle cx="41" cy="20" r="2.7" />
+        <path
+          d="M28 29 Q33 26 39 29"
+          fill="none"
+          stroke="#14101b"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+      </g>
+    </svg>
+  );
+}
+function Workshop({ s }: { s: Session }) {
+  const { save } = s;
+  const [category, setCategory] = useState(s.panel === 'mirror' ? 1 : 0);
+  const [selected, select] = useState(s.panel === 'mirror' ? save.aura : 0);
+  const [info, details] = useState(false);
+  const names = [
+    upgrades,
+    auras.map((a) => a.name),
+    stock.map((a) => a.name),
+    looks.map((a) => a.name),
+    outfits,
+    ['Plain', 'Ripples', 'Stardust'],
+  ][category];
+  const i = selected;
+  const preview = {
+    ...save,
+    ...[{}, { aura: i }, { pick: i < 3 ? i + 1 : 0 }, { skin: i }, { outfit: i }, { pattern: i }][
+      category
+    ],
+  };
+  const icons = [Mining01Icon, Backpack01Icon, FastWindIcon, Radar01Icon];
+  const price = (j: number) =>
+    [
+      save.mods[j] >= limit(save) ? 0 : cost(save.mods[j]),
+      save.auras.includes(j) ? 0 : auras[j]?.price,
+      owned(save, j) ? 0 : stock[j]?.price,
+      0,
+      0,
+      0,
+    ][category];
+  const lock = (j: number) =>
+    category === 3 && j && !save.visited.includes(looks[j].mine)
+      ? levels[looks[j].mine].name
+      : category === 4 && !canDress(save, j)
+        ? ['', '1 order', '1 relic', '3 orders'][j]
+        : category === 5 && save.charted.length < j
+          ? j === 1
+            ? '1 gallery'
+            : '2 galleries'
+          : '';
+  const active = [-1, save.aura, save.pick - 1, save.skin, save.outfit, save.pattern][category];
+  const costNow = price(i);
+  const disabled =
+    !!lock(i) ||
+    costNow > save.cash ||
+    active === i ||
+    (category === 0 && !costNow) ||
+    (category === 2 && (!costNow || (i === 5 && save.lures >= 9)));
+  function apply() {
+    if (disabled) return;
+    switch (category) {
+      case 0:
+        buy(save, i);
+        break;
+      case 1:
+        equipAura(save, i);
+        break;
+      case 2:
+        purchase(save, i);
+        break;
+      case 3:
+        wear(save, i);
+        break;
+      case 4:
+        dress(save, i);
+        break;
+      case 5:
+        save.pattern = i;
+    }
+    s.persist();
+  }
+  return (
+    <>
+      <Choices
+        items={['Gear', 'Glow', 'Kit', 'Dye', 'Hats', 'Print']}
+        active={category}
+        choose={(j) => {
+          setCategory(j);
+          select(Math.max(0, [0, save.aura, save.pick - 1, save.skin, save.outfit, save.pattern][j]));
+          details(false);
+        }}
+      />
+      <div className={styles.fitting}>
+        <div className={styles.mannequin}>
+          <Canvas
+            dpr={1}
+            camera={{ position: [0, 0.12, 4.35], fov: 35 }}
+            frameloop={s.reduced ? 'demand' : 'always'}
+          >
+            <Suspense fallback={null}>
+              <Showcase kit={category === 2 ? i : -1} save={preview} reduced={s.reduced} />
+            </Suspense>
+          </Canvas>
+          <b>{names[i]}</b>
+          {category < 3 && category !== 1 && (
+            <button aria-label="Item details" aria-expanded={info} onClick={() => details(!info)}>
+              ?
+            </button>
+          )}
+        </div>
+        <div className={styles.tiles} key={category}>
+          {names.map((name, j) => (
+            <button
+              key={name}
+              aria-pressed={i === j}
+              onClick={() => {
+                select(j);
+                details(false);
+              }}
+            >
+              {category === 3 ? (
+                <SlimeBadge color={looks[j].color} />
+              ) : category === 4 ? (
+                <svg width="48" height="34" viewBox="0 0 48 34" aria-hidden="true">
+                  <path
+                    d={
+                      [
+                        'M7 26Q24 -8 41 26Z',
+                        'M6 26V20A18 16 0 0 1 42 20V26ZM3 29H45',
+                        'M7 28L3 7L15 17L24 3L33 17L45 7L41 28Z',
+                        'M3 21Q24 -16 45 21Q40 26 29 23V31H19V23Q6 26 3 21',
+                      ][j]
+                    }
+                    fill={['#ffdc50', '#ff9b37', '#ffe568', '#ff8ecb'][j]}
+                    stroke="white"
+                    strokeWidth="2"
+                  />
+                </svg>
+              ) : category === 1 ? (
+                <svg width="44" height="34" viewBox="0 0 44 34" aria-hidden="true" fill={auras[j].color}>
+                  {j === 0 ? (
+                    <circle cx="22" cy="17" r="10" fill="none" stroke="currentColor" />
+                  ) : (
+                    Array.from({ length: j }, (_, k) => (
+                      <path
+                        key={k}
+                        transform={
+                          [
+                            'translate(20 17)',
+                            'translate(36 9) scale(.5)',
+                            'translate(6 22) scale(.42)',
+                          ][k]
+                        }
+                        d="M0 -16Q1 -2 12 0Q1 2 0 16Q-1 2 -12 0Q-1 -2 0 -16"
+                      />
+                    ))
+                  )}
+                </svg>
+              ) : (
+                <span style={{ color: category === 2 ? stock[j].color : undefined }}>
+                  <Icon
+                    icon={
+                      category === 0
+                        ? icons[j]
+                        : category === 2
+                          ? [
+                              Mining01Icon,
+                              Mining01Icon,
+                              Mining01Icon,
+                              FastWindIcon,
+                              GemIcon,
+                              Radar01Icon,
+                            ][j]
+                          : [ScanIcon, Radar01Icon, GemIcon][j]
+                    }
+                    size={28}
+                  />
+                </span>
+              )}
+              <b>{name}</b>
+              {category === 0 ? (
+                <progress max={limit(save)} value={save.mods[j]} aria-label={name} />
+              ) : lock(j) ? (
+                <Icon icon={LockIcon} size={14} />
+              ) : active === j ? (
+                <Icon icon={Tick02Icon} size={14} />
+              ) : price(j) > 0 ? (
+                <small>{price(j).toLocaleString('en-GB')} cr</small>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </div>
+      {info && (
+        <small>
+          {category === 2
+            ? stock[i].detail
+            : ['Faster mining', '+1 space', 'Faster slide', scanRange(save) + ' m range'][i]}
+        </small>
+      )}
+      <button className={styles.gold} disabled={disabled} onClick={apply}>
+        {category === 2 && i === 5 && save.lures >= 9
+          ? 'Full'
+          : lock(i) ||
+            (costNow
+              ? (category === 0 ? 'Upgrade' : 'Buy') + ' · ' + costNow.toLocaleString('en-GB') + ' cr'
+              : category === 0
+                ? 'Max'
+                : active === i
+                  ? 'Equipped'
+                  : category === 2
+                    ? 'Owned'
+                    : 'Equip')}
+        <Icon icon={costNow ? Coins01Icon : Tick02Icon} />
+      </button>
+    </>
+  );
+}
+
 function Collection({ s }: { s: Session }) {
   const { save } = s;
   const [index, select] = useState(s.menu ? 0 : s.g.i);
@@ -1242,9 +1465,11 @@ function Overlay({ s }: { s: Session }) {
           </div>
         </div>
         {shortcuts}
-        <div className={styles.depth}>
-          <Level save={save} />
-        </div>
+        <button className={styles.depth} aria-label="Saved games" onClick={() => s.open('saves')}>
+          <Icon icon={Backpack01Icon} />
+          {s.slots[s.slot]} · Lv {rank(save)}
+          <Icon icon={Exchange01Icon} size={18} />
+        </button>
       </div>
     );
   return (
@@ -1264,7 +1489,7 @@ function Overlay({ s }: { s: Session }) {
             </button>
           )}
           <h2>{labels[p]}</h2>
-          {p === 'gear' && (
+          {(p === 'gear' || p === 'mirror') && (
             <b className={styles.cash}>
               <Icon icon={Coins01Icon} />
               {save.cash} cr
@@ -1322,7 +1547,7 @@ function Overlay({ s }: { s: Session }) {
             </button>
           </>
         )}
-        {p === 'gear' && <Workshop s={s} />}
+        {(p === 'gear' || p === 'mirror') && <Workshop s={s} />} {p === 'saves' && <Saves s={s} />}
         {p === 'book' && <Collection s={s} />}
         {p === 'map' && <MineMap s={s} />}
         {p === 'settings' && <Settings s={s} />}
@@ -1479,7 +1704,11 @@ export default function Mine() {
         <Canvas
           shadows="percentage"
           dpr={1}
-          gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+          gl={{
+            antialias: true,
+            alpha: false,
+            powerPreference: 'high-performance',
+          }}
           camera={{ near: 0.06, far: 95, fov: 52 }}
           fallback={<Fallback />}
         >
