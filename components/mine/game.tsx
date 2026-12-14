@@ -402,8 +402,9 @@ function World({ s }: { s: Session }) {
     world.current.animate(
       camera as T.PerspectiveCamera,
       s.panel === 'play' || menu ? d : 0,
-      { ...s.save, reduced: s.reduced },
+      { ...s.save, ...(gl.xr.isPresenting ? vr.current?.preview() : undefined), reduced: s.reduced },
       low,
+      gl.xr.isPresenting ? gl : undefined,
     );
     if (gl.xr.isPresenting) vr.current?.draw(world.current.root, world.current.foreground);
     else world.current.foreground.visible = !menu;
@@ -1450,7 +1451,17 @@ function Overlay({ s }: { s: Session }) {
             <span>Untitled</span> Mine Game
           </h1>
           <div className={styles.actions}>
-            {s.vrAvailable && <small>For VR, choose a mine and open Pause → Enter VR.</small>}
+            {s.vrAvailable && (
+              <button
+                className={styles.gold}
+                disabled={s.vrPending}
+                onClick={() => void s.requestVR?.()}
+              >
+                {s.vrPending ? 'Opening VR…' : 'Enter VR'}
+                <Icon icon={GameController01Icon} />
+              </button>
+            )}
+            {s.vrError && <small role="alert">{s.vrError}</small>}
             {action(s.ready ? 'Play' : 'Loading…', () => s.play(), true, !s.ready)}
             <div>
               <button onClick={() => s.open('gear')}>
@@ -1562,7 +1573,7 @@ function Overlay({ s }: { s: Session }) {
               </span>
             </div>
             {s.vrAvailable && !g.lesson && (
-              <button onClick={() => void s.requestVR?.()}>Enter VR · Grip and pull to move</button>
+              <button onClick={() => void s.requestVR?.()}>Enter VR</button>
             )}
             {s.vrError && <p>{s.vrError}</p>}
             <div className={styles.pauseMenu}>

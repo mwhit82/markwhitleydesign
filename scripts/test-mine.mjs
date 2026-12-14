@@ -871,6 +871,11 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
     g: start(0),
     save: readSave(null),
     audio: { open() {} },
+    panel: 'title',
+    launch(i) {
+      this.launched = i;
+    },
+    refresh() {},
     open(name) {
       this.panel = name;
     },
@@ -885,7 +890,14 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
     });
     globalThis.document = {
       createElement: () => ({
-        getContext: () => ({ clearRect() {}, fillRect() {}, fillText() {} }),
+        getContext: () => ({
+          clearRect() {},
+          fillRect() {},
+          fillText() {},
+          beginPath() {},
+          roundRect() {},
+          fill() {},
+        }),
       }),
     };
     const camera = new PerspectiveCamera();
@@ -893,10 +905,17 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
     await vr.enter();
     assert.equal(s.panel, 'play');
     vr.read(1 / 90);
+    assert.equal(s.launched, 0);
+    assert(s.vrPaused);
+    buttons[4].pressed = true;
+    vr.read(1 / 90);
+    buttons[4].pressed = false;
+    vr.read(1 / 90);
+    assert(!s.vrPaused && !s.xrInput.jump);
     buttons[0].pressed = buttons[1].pressed = true;
     hand.transform.position.z += 0.09;
     vr.read(1 / 90);
-    assert(s.xrInput.forward > 0.2 && s.xrInput.mine);
+    assert(s.xrInput.forward > 0.2 && !s.xrInput.mine);
     vr.draw(new Group(), new Group());
     assert(camera.parent);
     buttons[0].pressed = false;
@@ -904,7 +923,7 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
     vr.read(1 / 90);
     assert(!s.xrInput.mine && s.xrInput.slide);
     // At the right wall, a real controller lowering should lift the rig,
-    // and the rendered palm should stay in the same place in the world.
+    // but the rendered palm must remain on the actual controller.
     s.g.walkers = [];
     place(s.g, { x: bounds(0, 3)[1] - 0.76, z: 3 });
     const scene = new Group(),
@@ -918,10 +937,64 @@ test('VR grip strokes, trigger release, crouch, tracking loss and exit with synt
       vr.draw(scene, overlay);
     }
     assert(s.g.y > 0.45);
-    const anchor = s.g.arms.holds[1].anchor;
+    assert(s.g.arms.holds[1]);
     const visual = camera.parent.children.at(-1);
-    const pos = visual.getWorldPosition(visual.position.clone());
-    assert(Math.hypot(pos.x - anchor.x, pos.y - anchor.y, pos.z + anchor.z) < 0.001);
+    assert.deepEqual(visual.position.toArray(), Object.values(hand.transform.position));
+    buttons[1].pressed = false;
+    const n = s.g.nodes[0];
+    market(s.g);
+    market(s.g);
+    place(s.g, { x: n.x - 0.3, z: n.z - 1.1 });
+    hand.transform.position.x = 0.3;
+    hand.transform.position.y = 1.4;
+    vr.read(1 / 72);
+    for (let i = 0; i < 5; i++) {
+      hand.transform.position.y -= 0.06;
+      vr.read(1 / 72);
+    }
+    assert.deepEqual(s.strike, { node: 0, tile: -1 });
+    const hp = n.hp;
+    tick(s.g, s.save, { ...s.xrInput, mine: true, strike: s.strike });
+    assert(n.hp < hp);
+    s.strike = undefined;
+    for (let i = 0; i < 60; i++) vr.read(1 / 72);
+    assert(!s.strike);
+    s.g.hit = 0;
+    for (let i = 0; i < 5; i++) {
+      hand.transform.position.y += 0.06;
+      vr.read(1 / 72);
+    }
+    for (let i = 0; i < 5; i++) {
+      hand.transform.position.y -= 0.06;
+      vr.read(1 / 72);
+    }
+    assert.deepEqual(s.strike, { node: 0, tile: -1 });
+    const leftButtons = Array.from({ length: 6 }, () => ({ pressed: false }));
+    xr.inputSources.push({ ...source, handedness: 'left', gamepad: { buttons: leftButtons, axes: [] } });
+    market(s.g);
+    s.g.x = 3.75;
+    const saved = JSON.stringify(s.save);
+    leftButtons[4].pressed = true;
+    vr.read(1 / 72);
+    assert.equal(vr.preview().outfit, 1);
+    assert(!s.xrInput.use);
+    leftButtons[4].pressed = false;
+    leftButtons[5].pressed = true;
+    vr.read(1 / 72);
+    assert.deepEqual(vr.preview(), {});
+    assert.equal(JSON.stringify(s.save), saved);
+    market(s.g);
+    leftButtons[5].pressed = false;
+    leftButtons[3].pressed = true;
+    vr.read(1 / 72);
+    leftButtons[3].pressed = false;
+    vr.read(1 / 72);
+    assert(s.xrInput.slide && s.xrInput.forward > 0);
+    assert.equal(vr.preview(), undefined);
+    buttons[3].pressed = true;
+    vr.read(1 / 72);
+    assert(s.vrPaused);
+    s.g.vy = 0;
     xr.visibilityState = 'hidden';
     vr.read(1 / 90);
     assert.deepEqual(s.xrInput, idle);
@@ -1093,4 +1166,76 @@ test('Nova breaks even a hard deposit on the first swing', () => {
   advance(g, s, 1, { mine: true });
   assert.equal(ore.hp, 0);
   assert(g.swingPeriod < 0.2);
+});
+
+test('Quest pit assistance clears the first jump in each mine in both directions', () => {
+  for (const i of levels.keys())
+    for (const dir of [1, -1]) {
+      const g = start(i),
+        gap = g.gaps[0];
+      g.walkers = [];
+      place(g, { x: centre(i, gap.z), z: gap.z - dir * (gap.size / 2 + 2) });
+      advance(g, readSave(null), 58, { palms: [null, null], forward: dir });
+      assert.equal(g.falls, 0);
+      assert((g.z - gap.z) * dir > gap.size / 2);
+    }
+});
+
+test('Quest auto-roll clears every beam after a single stroke in both directions', () => {
+  for (const i of levels.keys())
+    for (const z of start(i).gates)
+      for (const dir of [-1, 1]) {
+        const g = start(i),
+          s = readSave(null);
+        g.walkers = [];
+        place(g, { x: centre(i, z), z: z - dir * 2.4 });
+        advance(g, s, 1, { palms: [null, null], forward: dir });
+        assert.equal(g.rollDirection, dir);
+        advance(g, s, 55, { palms: [null, null] });
+        assert.equal(g.rollDirection, 0);
+        assert((g.z - z) * dir > 3);
+      }
+});
+test('Quest jump from still near a pit and held grip cannot interrupt flight', () => {
+  for (const i of levels.keys())
+    for (const gap of start(i).gaps)
+      for (const dir of [-1, 1]) {
+        const g = start(i),
+          s = readSave(null);
+        g.walkers = [];
+        place(g, { x: centre(i, gap.z), z: gap.z - dir * (gap.size / 2 + 3.4) });
+        g.yaw = dir === 1 ? 0 : Math.PI;
+        advance(g, s, 1, { palms: [null, null], jump: true });
+        advance(g, s, 51, { palms: [hand(0, -0.1, 0.3), null] });
+        assert.equal(g.falls, 0);
+        assert((g.z - gap.z) * dir > gap.size / 2);
+      }
+});
+test('Quest mirror restores avatar, target and XR after a portrait pass', async () => {
+  const { questMirror } = await import(await moduleUrl(resolve('components/mine/quest-mirror.ts')));
+  const T = await import('three');
+  const parent = new T.Group(),
+    avatar = new T.Mesh();
+  parent.add(avatar);
+  avatar.visible = false;
+  avatar.position.set(4, 5, 6);
+  const target = {};
+  let current = target,
+    rendered = false;
+  const gl = {
+    xr: { enabled: true },
+    getRenderTarget: () => current,
+    setRenderTarget: (t) => (current = t),
+    render: (scene) => {
+      assert(!gl.xr.enabled && avatar.visible && avatar.parent === scene);
+      assert.notEqual(current, target);
+      rendered = true;
+    },
+  };
+  const mirror = questMirror();
+  mirror.update(gl, avatar, 0, 1 / 72);
+  assert(rendered && gl.xr.enabled && !avatar.visible && avatar.parent === parent);
+  assert.deepEqual(avatar.position.toArray(), [4, 5, 6]);
+  assert.equal(current, target);
+  mirror.dispose();
 });

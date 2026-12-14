@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { questMirror } from './quest-mirror';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { wardens } from './warden';
 import { streams } from './water';
@@ -124,6 +125,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
   const glitter = Array.from({ length: 21 }, () =>
     mesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), menu ? slime : reflection),
   );
+  let studio: ReturnType<typeof questMirror> | undefined;
   const mirrors = menu
     ? []
     : [
@@ -154,7 +156,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
         frame.scale.copy(face.scale);
         const render = face.onBeforeRender;
         face.onBeforeRender = function (...args) {
-          if (args[0].xr.isPresenting) return;
+          if (args[0].xr.isPresenting || face.material === studio?.surface) return;
           reflection.visible = true;
           foreground.visible = false;
           try {
@@ -165,7 +167,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
           }
         };
         root.add(face);
-        return { p, face };
+        return { p, face, planar: face.material };
       });
   const jelly = gum.clone(),
     metal = skin.clone();
@@ -369,7 +371,7 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     selected = -1,
     swap = 0;
   const look = new T.Vector3();
-  function animate(camera: T.PerspectiveCamera, d: number, s: Save, low: boolean) {
+  function animate(camera: T.PerspectiveCamera, d: number, s: Save, low: boolean, xr?: T.WebGLRenderer) {
     const g = game,
       reduced = s.reduced;
     time += menu && reduced ? 0 : d;
@@ -434,6 +436,13 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     metal.emissive
       .set(s.pick && !g.lesson ? stock[s.pick - 1].color : '#000000')
       .multiplyScalar(s.pick === 3 ? 0.95 : 0.32);
+    for (const { face, planar } of mirrors) {
+      if (xr && face.visible) {
+        studio ??= questMirror();
+        face.material = studio.surface;
+      } else face.material = planar;
+    }
+    if (xr && studio && mirrors.some((m) => m.face.visible)) studio.update(xr, reflection, g.yaw, d);
     walkers?.();
     survey(t, low, reduced);
     water?.(reduced ? t * 0.4 : t, low);
@@ -528,7 +537,12 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     shadow.position.y = menu ? 0.035 : 1.197;
     camera.updateProjectionMatrix();
     cut.value = menu ? 0 : 0.36;
-    for (const [z, group] of obstacles) group.visible = Math.abs(z - g.z) > 0.49;
+    for (const [z, group] of obstacles) {
+      // Raise the beam in XR instead of forcing the player's head down.
+      const assisted = xr && g.gates.includes(z);
+      group.position.y = assisted ? 0.94 : 0;
+      group.visible = !!assisted || Math.abs(z - g.z) > 0.49;
+    }
     key.castShadow = !low;
     key.position.copy(actor.position).add(new T.Vector3(-3, 7, menu ? 5 : 2));
     key.target.position.copy(actor.position);
@@ -650,7 +664,11 @@ export function createScene(game: Run, models: Models, menu: boolean) {
     foreground,
     animate,
     dispose() {
-      mirrors.forEach(({ face }) => face.dispose());
+      mirrors.forEach(({ face, planar }) => {
+        face.material = planar;
+        face.dispose();
+      });
+      studio?.dispose();
       key.shadow.dispose();
       dispose(root, models);
     },

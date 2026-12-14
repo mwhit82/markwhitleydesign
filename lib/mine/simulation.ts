@@ -503,6 +503,7 @@ export function layout(i: number, shift = 0) {
 }
 export type Input = {
   palms?: Palms;
+  strike?: { node: number; tile: number };
   forward: number;
   right: number;
   jump: boolean;
@@ -622,6 +623,7 @@ export function start(i: number, sales = 0, random?: () => number) {
     roll: 0,
     rollDirection: 0,
     rollGate: 0,
+    palmDelay: 0,
     coyote: 0,
     buffer: 0,
     wall: 0,
@@ -727,6 +729,25 @@ export const timeString = (t: number) =>
 export const ready = (g: Run) => g.cores >= coreQuota(g.i) && g.bag.length >= levels[g.i].need;
 export const inGallery = (g: Run) =>
   g.rooms.find((r) => Math.abs(g.z - r.z) <= 5 && (g.x - r.origin) * r.dir > 6);
+// Sweep the actual tool head, independent of the gaze and of player velocity.
+export function toolContact(g: Run, from: Point & { y: number }, to: Point & { y: number }) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / 0.08));
+  for (let j = 0; j <= steps; j++) {
+    const t = j / steps,
+      x = from.x + (to.x - from.x) * t,
+      z = from.z + (to.z - from.z) * t,
+      y = from.y + (to.y - from.y) * t - floor(g.i, z);
+    if (y < -0.2 || y > 4.3) continue;
+    if (y < 1.66) {
+      const node = g.nodes.findIndex((n) => n.hp > 0 && Math.hypot(x - n.x, z - n.z) < 0.94);
+      if (node >= 0) return { node, tile: -1 };
+    }
+    const tile = g.tiles.findIndex(
+      (n) => n.hp > 0 && Math.abs(x - n.x) < 1.86 && Math.abs(z - n.z) < 1.86,
+    );
+    if (tile >= 0) return { node: -1, tile };
+  }
+}
 export function targetTile(g: Run) {
   let score = 3.65,
     best = -1;
@@ -971,6 +992,7 @@ function relocate(g: Run, toShop: boolean) {
     boost: 0,
     water: 0,
     ttl: 0,
+    palmDelay: 0,
     last: { x: 0, z: 0 },
   });
 }
@@ -1145,18 +1167,33 @@ export function tick(g: Run, s: Save, input: Input) {
   g.lure = Math.max(0, g.lure - dt);
   g.dungeonOpen = rank(s) >= dungeonLevel(i);
   const tunnel = g.gates.some((d) => Math.abs(d - g.z) < 1.11 && Math.abs(g.x - centre(i, d)) < 9.4);
-  const slide = input.slide && !(input.mine && !chase);
+  const hands = input.palms;
+  // A tap or a push toward a beam starts an assisted tuck. Use actual momentum
+  // as well as the stick, since a released hand supplies no directional input.
+  const intent = input.forward * Math.cos(g.yaw) - input.right * Math.sin(g.yaw);
+  const travel = Math.abs(intent) > 0.12 ? intent : Math.abs(g.vz) > 0.7 ? g.vz : 0;
+  const autoGate =
+    hands && g.ground && !g.rollDirection && travel
+      ? g.gates.find((z) => {
+          const ahead = (z - g.z) * Math.sign(travel);
+          return ahead > 0 && ahead < 3.2 && Math.abs(g.x - centre(i, z)) < 9.4;
+        })
+      : undefined;
+  const slide =
+    !!(hands && (g.rollDirection || autoGate !== undefined)) || (input.slide && !(input.mine && !chase));
   if (slide && !g.slide) g.sounds.push('slide');
   g.slide = slide;
-  const hands = input.palms;
-  if (!hands || g.z < 0 || g.rollDirection || tunnel) {
+  const jumpRelease = hands && input.jump && !g.wasJump && g.arms.holds.some(Boolean);
+  g.palmDelay = Math.max(0, g.palmDelay - dt);
+  const freeHands =
+    !hands || g.z < 0 || g.rollDirection || tunnel || autoGate !== undefined || jumpRelease;
+  if (freeHands) {
     if (g.arms.holds.some(Boolean)) {
       g.vx = g.vy = g.vz = 0;
     }
     if (g.arms.last.some(Boolean) || g.arms.carry) letGo(g.arms);
   }
-  const anchored =
-    !!hands && g.z >= 0 && !g.rollDirection && !tunnel && pull(g, hands, (p) => handSurface(g, p), dt);
+  const anchored = !freeHands && g.palmDelay <= 0 && pull(g, hands, (p) => handSurface(g, p), dt);
   const norm = Math.max(1, Math.hypot(input.forward, input.right));
   const dx = (input.forward * Math.sin(g.yaw) + input.right * Math.cos(g.yaw)) / norm;
   let dz = (input.forward * Math.cos(g.yaw) - input.right * Math.sin(g.yaw)) / norm;
@@ -1172,12 +1209,20 @@ export function tick(g: Run, s: Save, input: Input) {
     );
     if (entry && Math.abs(g.z - entry.z) > 3) dz = -Math.sign(g.z - entry.z) * 0.42;
   }
-  // Only a deliberate slide commits to the tuck.
-  const dir = Math.sign(dz);
-  if (!anchored && slide && !g.rollDirection && dir && g.ground && !input.jump) {
-    const gate = g.gates.find(
-      (z) => (z - g.z) * dir > 0 && (z - g.z) * dir < 3.25 && Math.abs(g.x - centre(i, z)) < 9.4,
-    );
+  const dir = Math.sign(autoGate !== undefined ? travel : dz);
+  if (
+    !anchored &&
+    slide &&
+    !g.rollDirection &&
+    dir &&
+    g.ground &&
+    (!input.jump || autoGate !== undefined)
+  ) {
+    const gate =
+      autoGate ??
+      g.gates.find(
+        (z) => (z - g.z) * dir > 0 && (z - g.z) * dir < 3.25 && Math.abs(g.x - centre(i, z)) < 9.4,
+      );
     if (gate !== undefined) {
       g.rollDirection = dir;
       g.rollGate = gate;
@@ -1208,7 +1253,7 @@ export function tick(g: Run, s: Save, input: Input) {
     g.vx *= 0.55;
     g.buffer = 0;
   }
-  if (input.jump && !g.wasJump && !g.rollDirection) g.buffer = 0.16;
+  if (input.jump && !g.wasJump && !g.rollDirection) g.buffer = hands ? 0.28 : 0.16;
   // After a fall, give a learner who keeps moving a hand at the lip.
   if (
     g.lesson &&
@@ -1219,8 +1264,23 @@ export function tick(g: Run, s: Save, input: Input) {
     (22 - g.z) * dir < 2.25
   )
     g.buffer = 0.16;
+  // In VR a forward stroke near either lip commits enough momentum to clear the gap.
+  const approach = Math.sign(
+    travel || (g.buffer > 0 && Math.abs(Math.cos(g.yaw)) > 0.6 ? Math.cos(g.yaw) : 0),
+  );
+  const assist =
+    hands &&
+    !anchored &&
+    (g.ground || g.coyote > 0) &&
+    !g.rollDirection &&
+    approach &&
+    g.gaps.some((p) => {
+      const lip = (p.z - g.z) * approach - p.size / 2;
+      return lip >= -0.55 && lip < (g.buffer > 0 ? 3.6 : 1.35) && (g.x - centre(i, p.z)) * p.safe < 3.6;
+    });
+  if (assist) g.buffer = 0.16;
   g.wasJump = input.jump;
-  if (g.ground) g.coyote = 0.13;
+  if (g.ground || jumpRelease) g.coyote = hands ? 0.22 : 0.13;
   if (anchored) g.buffer = g.coyote = g.wall = 0;
   if (g.buffer > 0 && (g.coyote > 0 || g.wall > 0) && !tunnel) {
     if (g.coyote <= 0) {
@@ -1236,7 +1296,20 @@ export function tick(g: Run, s: Save, input: Input) {
       g.sounds.push('spring');
       message(g, 'Perfect launch!', 0.85);
     }
-    g.vy = slide ? 10.6 : 9.9;
+    if (assist) {
+      g.vz = approach * 12;
+      g.arms.carry = 0.96;
+      g.vx *= 0.45;
+    }
+    if (hands && !assist && Math.abs(travel) > 0.12) {
+      g.vz = Math.sign(travel) * Math.max(Math.abs(g.vz), Math.min(7.3, Math.abs(travel) * 7.3));
+      g.arms.carry = 0.55;
+    }
+    if (hands) {
+      g.arms.last.fill(null);
+      g.palmDelay = assist ? 0.92 : 0.34;
+    }
+    g.vy = assist ? 11 : hands ? 10.7 : slide ? 10.6 : 9.9;
     g.ground = false;
     g.coyote = g.buffer = g.wall = 0;
     g.sounds.push('jump');
@@ -1260,7 +1333,7 @@ export function tick(g: Run, s: Save, input: Input) {
         else g.vz = 0;
       }
       const top = terrain(g, x, z);
-      if (g.vy <= 0 && top - g.y < 0.65 && top > g.y && !solid(g, x, z, top, slide)) {
+      if (g.vy <= 0 && top - g.y < (hands ? 1.15 : 0.65) && top > g.y && !solid(g, x, z, top, slide)) {
         g.y = top;
         g.x = x;
         g.z = z;
@@ -1345,10 +1418,10 @@ export function tick(g: Run, s: Save, input: Input) {
     }
     if (input.mine && g.tool < 2 && g.hit <= 0 && !g.rollDirection && !inShop(g)) {
       if (g.swing <= 0) g.swing = 0.36;
-      const j = nearest(g),
-        k = j < 0 ? targetTile(g) : -1;
+      const j = input.strike?.node ?? nearest(g),
+        k = input.strike?.tile ?? (j < 0 ? targetTile(g) : -1);
       const n = j >= 0 ? g.nodes[j] : g.tiles[k];
-      if (n && (!g.lesson || (j >= 0 ? g.tool === 0 : g.lesson.scanned && g.tool === 1))) {
+      if (n?.hp && (!g.lesson || (j >= 0 ? g.tool === 0 : g.lesson.scanned && g.tool === 1))) {
         const full = g.bag.length >= capacity(g, s),
           replace = full && n.kind > Math.min(...g.bag);
         if (j >= 0 && full && !replace) {

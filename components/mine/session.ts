@@ -74,6 +74,9 @@ export class Session {
   stick?: Contact;
   xrInput?: Input;
   vrAvailable = false;
+  vrPending = false;
+  vrPaused = false;
+  strike?: Input['strike'];
   vrError = '';
   requestVR?: () => Promise<void>;
   endVR?: () => void;
@@ -162,6 +165,7 @@ export class Session {
     this.refresh();
   }
   reset() {
+    this.strike = undefined;
     this.keys.clear();
     this.attack = false;
     this.contacts.clear();
@@ -593,7 +597,7 @@ export class Session {
     );
     this.audio.stream(this.panel === 'play' ? g.water : 0);
     this.audio.schedule();
-    if (this.panel !== 'play') return;
+    if (this.panel !== 'play' || this.vrPaused) return;
     if (g.phase === 'caught') {
       this.death += d;
       if (this.death > 0.82) this.open('caught');
@@ -643,13 +647,21 @@ export class Session {
         return;
       }
       if (sell(g, this.save)) this.persist();
-      else {
+      else if (this.xrInput) {
+        g.msg = 'Pack empty';
+        g.ttl = 1.5;
+      } else {
         this.open('gear');
         return;
       }
       input.use = this.useQueued = false;
     }
-    input.mine ||= held('KeyF') || this.attack;
+    if (this.xrInput) {
+      if (this.strike && g.tool < 2) {
+        input.mine = true;
+        input.strike = this.strike;
+      }
+    } else input.mine ||= held('KeyF') || this.attack;
     this.look(
       (Number(held('ArrowRight')) - Number(held('ArrowLeft')) + deadzone(pad?.axes[2])) * d * 2.6,
       (Number(held('ArrowDown')) - Number(held('ArrowUp')) + deadzone(pad?.axes[3])) * d * 1.6,
@@ -661,6 +673,10 @@ export class Session {
     this.buffer += d * (learning ? 0.5 : 1);
     while (this.buffer >= dt) {
       tick(g, this.save, input);
+      if (input.strike) {
+        this.strike = input.strike = undefined;
+        input.mine = false;
+      }
       this.jumpQueued = this.useQueued = false;
       this.buffer -= dt;
     }
