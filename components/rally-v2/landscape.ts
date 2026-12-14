@@ -1,4 +1,6 @@
-import { landmark } from "./landmarks";
+import { TerrainWindow } from "./terrain-window";
+import { valueNoise } from "./noise";
+import { landmark, hillsideDetails } from "./landmarks";
 import { courseScale } from "../rally/stages";
 import { regions } from "./destinations";
 import { daylight } from "./daylight";
@@ -96,6 +98,8 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
           : 4;
   const stone = new T.Color(cliffs ? 0xb4957b : 0x626663),
     snow = new T.Color(0xdbdee1);
+  const variation = valueNoise(418);
+  const highRock = new T.Color(cliffs ? 0xd6ae84 : 0x80857c);
   const heights = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const stretch = (a: number) =>
@@ -117,10 +121,15 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
       0.18 * Math.cos(z * 0.25 - x * 0.08);
     const far = T.MathUtils.smoothstep(outer, 83, 175);
     // Keep both shoulders clear, then raise rock faces and broken ridgelines.
+    const crag =
+      variation(x * 0.095, z * 0.095) + 0.42 * variation(x * 0.25, z * 0.25);
     const ridge = world.selection?.tour
       ? T.MathUtils.smoothstep(clearance, cliffs ? 11 : 12, cliffs ? 19 : 34) *
         rise *
-        (0.68 + 0.32 * Math.sin(x * 0.12 + z * 0.08) + 0.17 * hum)
+        (0.68 +
+          0.32 * Math.sin(x * 0.12 + z * 0.08) +
+          0.17 * hum +
+          (dunes ? 0.06 : 0.17) * crag)
       : 0;
     let height =
       -0.27 +
@@ -141,6 +150,19 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
           (1 - T.MathUtils.smoothstep(d2, 36, 121));
         height = T.MathUtils.lerp(height, shelf, blend);
       }
+    // Continue the shoulder into a natural slope beyond the road mesh.
+    // Leave the wheel surface and the service apron completely untouched.
+    if (world.selection?.tour && clearance > 8 && clearance < 20) {
+      const nearness = index.nearest(x, z);
+      const center = world.points[nearness.index];
+      const lift = world.roadHeightAt(center.x, center.z) - 0.06;
+      if (lift > 0.08) {
+        const falloff =
+          (1 - T.MathUtils.smoothstep(clearance, 7, 20)) *
+          T.MathUtils.smoothstep(clearance, 8, 12);
+        height += falloff * lift * 0.43;
+      }
+    }
     pos.setY(i, height);
     heights[i] = height;
     c.copy(color).multiplyScalar(0.61 + hum * 0.48 + random() * 0.21);
@@ -149,10 +171,40 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
       c.lerp(stone, Math.min(0.93, ridge * 0.15));
     if (highland && ridge > 10)
       c.lerp(snow, Math.min(0.86, (ridge - 10) * 0.21));
+    if (world.selection?.tour) {
+      if ((highland || stage === "mountain") && ridge > 1) {
+        const layer = Math.sin(height * 3 + 0.14 * x + 0.08 * z + crag);
+        c.lerp(highRock, 0.19 + 0.14 * layer);
+      }
+      c.multiplyScalar(1 + 0.13 * crag);
+    }
     c.toArray(colors, i * 3);
   }
   geo.setAttribute("color", new T.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
+  // Bake light occlusion in concave ground and tint exposed rock on steep faces.
+  if (world.selection?.tour) {
+    const normals = geo.attributes.normal;
+    for (let i = 121; i < pos.count - 121; i++) {
+      const hollow =
+        (heights[i - 1] +
+          heights[i + 1] +
+          heights[i - 121] +
+          heights[i + 121]) *
+          0.25 -
+        heights[i];
+      c.fromArray(colors, 3 * i);
+      if (highland || cliffs || world.selection.region === "japan")
+        c.lerp(
+          stone,
+          0.66 * T.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.42),
+        );
+      c.multiplyScalar(T.MathUtils.clamp(1 - 0.29 * hollow, 0.61, 1.1)).toArray(
+        colors,
+        i * 3,
+      );
+    }
+  }
   const mat = base.material as T.MeshStandardMaterial;
   mat.vertexColors = true;
   mat.color.set(0xffffff);
@@ -164,7 +216,10 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     const patches =
       14 * Math.sin(0.09817477 * a + 1.8 * Math.cos(0.049087 * b)) +
       11 * Math.sin(0.122718 * b + 0.9 * Math.cos(0.07363 * a));
-    const v = 173 + random() * 55 + patches;
+    const fibres =
+      variation(a * 0.25, b * 0.25, 63) * 14 +
+      variation(a * 0.0625, b * 0.0625, 15) * 13;
+    const v = T.MathUtils.clamp(173 + random() * 55 + patches + fibres, 0, 255);
     grain.set([v, v, v, 255], i);
   }
   const map = (mat.map = new T.DataTexture(grain, 256, 256));
@@ -201,6 +256,17 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
             : colors[k + 366] * (u + v - 1) +
               colors[k + 363] * (1 - u) +
               colors[k + 3] * (1 - v);
+      }
+      if (world.selection?.tour) {
+        const slope = 1 - Math.abs(geometry.attributes.normal.getZ(i));
+        const lift = points.getZ(i);
+        const shade =
+          1 -
+          0.68 * slope +
+          0.04 * variation(a, b) +
+          0.05 * T.MathUtils.smoothstep(lift, 0.4, 4);
+        for (let channel = 0; channel < 3; channel++)
+          shades.array[3 * i + channel] *= shade;
       }
       geometry.attributes.uv.setXY(i, a / 120, 1 - b / 120);
     }
@@ -331,6 +397,7 @@ export class Field {
   private projection = new T.Matrix4();
   private currentProjection = new T.Matrix4();
   private lastX = Infinity;
+  private groundWindow?: TerrainWindow;
   private lastZ = Infinity;
   private traffic?: (time: number, x: number) => void;
   readonly chimneys: T.Vector3[] = [];
@@ -348,6 +415,8 @@ export class Field {
     finish?: import("./finish").StageFinish,
   ) {
     this.mobile = !!world.miniature?.mobile;
+    if (this.mobile && base.geometry instanceof T.PlaneGeometry)
+      this.groundWindow = new TerrainWindow(base.geometry);
     const index = new RouteIndex(world.points),
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
@@ -447,6 +516,8 @@ export class Field {
       occupied.push({ x, z, r });
       return true;
     };
+    if (world.selection?.tour)
+      hillsideDetails(this.group, world.selection, world.points, height, index);
     // The physics generator owns every obstacle position. Keep its exact order and radius.
     for (const [i, site] of (world.sites ?? []).entries()) {
       const model = landmark(world.selection, i);
@@ -1032,6 +1103,7 @@ export class Field {
     )
       return;
     this.projection.copy(this.currentProjection);
+    if (camera) this.groundWindow?.select(this.projection);
     this.low = low;
     this.lastX = car.x;
     this.lastZ = car.z;

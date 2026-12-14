@@ -219,7 +219,28 @@ export function landmark(s: StageSelection, variant: number) {
         stone,
       );
     }
-    m.part(s.stage === "alpine" ? snow : rock, 0, 0.42, 0, 12, 0.6, 10);
+    // Bury the footings in the cut bank. A shallow cap alone left open
+    // corners when seen down the hill on the snow and village stages.
+    m.part(rock, 0, -2.4, 0, 11.88, 5.75, 9.86);
+    m.part(s.stage === "alpine" ? snow : rock, 0, 0.56, 0, 12, 0.32, 10);
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4,
+        x = Math.cos(a) * 5.9,
+        z = Math.sin(a) * 4.95;
+      m.part(
+        rock,
+        x,
+        -1.36,
+        z,
+        2.65,
+        3.7,
+        2.6,
+        0.12,
+        a,
+        Math.cos(a) * 0.21,
+        stone,
+      );
+    }
   }
   if (small && s.region === "scotland") {
     // Ruined gatehouse, with two broken curtain walls.
@@ -450,5 +471,168 @@ export function landmark(s: StageSelection, variant: number) {
         turret,
       );
   }
-  return m.mesh("landmark-" + (s.region ?? s.stage));
+  const mesh = m.mesh("landmark-" + (s.region ?? s.stage));
+  // Bake contact darkening into the single building batch. Night windows
+  // use a colour mask rather than adding real-time lights to the course.
+  const { position, color } = mesh.geometry.attributes;
+  const night = s.timeOfDay === "night";
+  const windows = new Set([0xffd586, 0xf6cb74, 0xffc679]);
+  const tint = new T.Color();
+  const lit = new Float32Array(position.count);
+  for (let i = 0; i < position.count; i++) {
+    tint.fromBufferAttribute(color, i);
+    if (night && windows.has(tint.getHex())) {
+      lit[i] = 1;
+    }
+    const light =
+      0.6 + 0.4 * T.MathUtils.smoothstep(position.getY(i), -0.5, 4.5);
+    tint.multiplyScalar(light);
+    color.setXYZ(i, tint.r, tint.g, tint.b);
+  }
+  if (night && lit.includes(1)) {
+    mesh.geometry.setAttribute("lantern", new T.BufferAttribute(lit, 1));
+    mesh.material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        "attribute float lantern; varying float lit;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nlit=lantern;",
+        );
+      shader.fragmentShader =
+        "varying float lit;\n" +
+        shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.48,.14)*lit;",
+        );
+    };
+  }
+  return mesh;
+}
+
+// Follow the raised shoulder in world space. One static mesh per climb allows
+// normal frustum culling and keeps roadside details off the racing line.
+export function hillsideDetails(
+  group: T.Group,
+  s: StageSelection,
+  points: T.Vector3[],
+  height: (x: number, z: number) => number,
+  route: RouteIndex,
+) {
+  const mount = s.stage === "mountain",
+    winter = s.stage === "alpine",
+    desert = s.stage === "desert";
+  const palette = desert
+    ? [0xb75c36, 0xc7824b, 0x934322]
+    : winter
+      ? [0xd6e1ed, 0xf0f6ff, 0xbfcfda]
+      : mount
+        ? [0x9a8270, 0x715f54, 0xb1957c]
+        : [0x737367, 0x777664, 0x575b50];
+  for (let i = 2; i < points.length - 2; i++) {
+    const peak = points[i],
+      y = height(peak.x, peak.z);
+    if (
+      y < 3 ||
+      y <= height(points[i - 1].x, points[i - 1].z) ||
+      y < height(points[i + 1].x, points[i + 1].z)
+    )
+      continue;
+    const m = new Model();
+    const forward = points[i + 1].clone().sub(points[i - 1]);
+    const side = forward.z > forward.x ? 1 : -1;
+    const last = new T.Vector3();
+    let length = 0;
+    for (
+      let j = Math.max(2, i - 28);
+      j <= Math.min(i + 28, points.length - 3);
+      j++
+    ) {
+      const center = points[j];
+      if (
+        height(center.x, center.z) < 1.4 ||
+        (length > 0 && center.distanceTo(last) < 1.22)
+      )
+        continue;
+      const tangent = points[j + 1]
+        .clone()
+        .sub(points[j - 1])
+        .normalize();
+      const jitter = Math.sin(j * 6.71);
+      const offset = side * (8.25 + jitter * 0.46);
+      const x = center.x + tangent.z * offset,
+        z = center.z - tangent.x * offset;
+      if (route.nearest(x, z).distance < 7.48) continue;
+      last.copy(center);
+      const level = height(x, z),
+        yaw = Math.atan2(tangent.x, tangent.z);
+      const size = winter ? 0.84 : mount ? 1.56 : 1.09;
+      m.part(
+        palette[j % 3],
+        x,
+        level - 0.35,
+        z,
+        1.68,
+        size + jitter * 0.38,
+        2.45,
+        0.22 * jitter,
+        yaw,
+        side * -0.3,
+        stone,
+      );
+      m.part(
+        palette[(j + 1) % 3],
+        x + tangent.z * side * 0.8,
+        level - 1.1,
+        z - tangent.x * side * 0.8,
+        2.1,
+        size + 0.6,
+        2.95,
+        0.16,
+        yaw,
+        0.24 * side,
+        stone,
+      );
+      if (length++ % 4 === 0 && !desert) {
+        const dx = center.x + tangent.z * side * 7.1,
+          dz = center.z - tangent.x * side * 7.1;
+        const ground = height(dx, dz);
+        if (route.nearest(dx, dz).distance < 6.8) continue;
+        const pole = winter ? 1.85 : 1.04;
+        m.part(
+          winter ? 0xe2451f : 0xd9d6c6,
+          dx,
+          ground + pole * 0.45,
+          dz,
+          0.14,
+          pole * 1.15,
+          0.19,
+          0,
+          yaw,
+        );
+        m.part(
+          0x2d3237,
+          dx,
+          ground + pole - 0.18,
+          dz,
+          0.16,
+          0.28,
+          0.21,
+          0,
+          yaw,
+        );
+        m.part(
+          winter ? 0xffffff : 0xffb124,
+          dx,
+          ground + pole - 0.18,
+          dz,
+          0.17,
+          0.115,
+          0.22,
+          0,
+          yaw,
+        );
+      }
+    }
+    if (length) group.add(m.mesh("scree-bank"));
+  }
 }

@@ -150,3 +150,54 @@ test("Landmarks leave both directions clear and broad climbs preserve the jump r
         }
       }
 });
+
+test("Mobile terrain keeps visible triangles through camera turns and resizes", async () => {
+  const T = await import("three");
+  const { TerrainWindow } = await load("components/rally-v2/terrain-window");
+  const g = new T.PlaneGeometry(340, 340, 120, 120);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++)
+    p.setY(i, 11 * Math.sin(p.getX(i) * 0.15) + 3 * Math.cos(p.getZ(i) * 0.4));
+  const original = g.index.array.slice();
+  const window = new TerrainWindow(g);
+  const view = new T.Matrix4(),
+    point = new T.Vector3();
+  for (const [x, z, aspect, bearing] of [
+    [0, 0, 0.46, 0],
+    [-95, -81, 1.75, 1.4],
+    [102, -89, 2.2, -2],
+    [50, 97, 0.46, 3.1],
+    [0, 0, 0.46, 0],
+  ]) {
+    const cam = new T.OrthographicCamera(
+      -26 * aspect,
+      26 * aspect,
+      26,
+      -26,
+      0.1,
+      350,
+    );
+    cam.position.set(
+      x + 38 * Math.sin(bearing),
+      32,
+      z + 38 * Math.cos(bearing),
+    );
+    cam.lookAt(x, 0, z);
+    cam.updateMatrixWorld();
+    view.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    window.select(view);
+    const count = g.drawRange.count;
+    assert.ok(count > 0 && count < original.length * 0.26);
+    const active = new Set(g.index.array.subarray(0, count));
+    for (let i = 0; i < p.count; i++) {
+      point.fromBufferAttribute(p, i).applyMatrix4(view);
+      if (Math.abs(point.x) < 1.05 && Math.abs(point.y) < 1.05)
+        assert.ok(active.has(i), "visible vertex missing");
+    }
+    const version = g.index.version;
+    window.select(view);
+    assert.equal(g.index.version, version);
+  }
+  g.dispose();
+});

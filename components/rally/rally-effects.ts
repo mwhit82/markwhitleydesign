@@ -62,7 +62,9 @@ export function internationalFlags(positions:T.Vector3[], breeze?:{value:number}
  }
  const flags=new T.InstancedMesh(geo,mat,positions.length),poles=new T.InstancedMesh(new T.CylinderGeometry(.05,.065,4,5),new T.MeshStandardMaterial({color:'#d4cdb6',roughness:1}),positions.length),o=new T.Object3D();
  positions.forEach((v,i)=>{o.position.copy(v).setY(v.y+2);o.rotation.set(0,0,0);o.updateMatrix();poles.setMatrixAt(i,o.matrix);o.rotation.y=breeze?.52+Math.sin(i*3.8)*.38:i*.73;
-  o.position.copy(v).add(new T.Vector3(breeze?1.3*Math.cos(o.rotation.y):1.3,3.1,breeze?-1.3*Math.sin(o.rotation.y):0));o.updateMatrix();flags.setMatrixAt(i,o.matrix);});group.add(flags,poles);return group;
+  o.position.copy(v).add(new T.Vector3(breeze?1.3*Math.cos(o.rotation.y):1.3,3.1,breeze?-1.3*Math.sin(o.rotation.y):0));o.updateMatrix();flags.setMatrixAt(i,o.matrix);});group.add(flags,poles);
+ if(breeze)group.name="supporter-flags";
+ return group;
 }
 /** Small ground-level details outside the ranked driving corridor. */
 export function roughShoulders(points:T.Vector3[],color:string,reserved:(x:number,z:number)=>boolean){

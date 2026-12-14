@@ -404,13 +404,58 @@ export class SeasonalPresentation {
     w.scene.environmentIntensity = scenic ? light.environment : 0.39;
     if (!scenic || !base) return;
     const height = (this.height = terrain(w, base, stage));
+    // Bake the exposure difference between the high crest and the shaded
+    // approach, fading back to the flat road at each seam.
+    if (w.selection.tour) {
+      const { position, normal } = road.geometry.attributes;
+      const shades = new T.BufferAttribute(
+        new Float32Array(position.count * 3),
+        3,
+      );
+      for (let i = 0; i < position.count; i++) {
+        const lift = T.MathUtils.smoothstep(position.getZ(i), 0.05, 4.8);
+        const along = normal.getX(i) * 0.66 + normal.getY(i) * 0.74;
+        const gain = 1 + lift * (0.12 + along * 0.53);
+        shades.setXYZ(i, gain, gain, gain);
+      }
+      road.geometry.setAttribute("color", shades);
+      (road.material as T.MeshStandardMaterial).vertexColors = true;
+    }
     finishSurface(w.atmosphere.finishLane, stage, wet);
     if (w.selection.tour) {
       const park = servicePark(w.atmosphere);
       if (!w.atmosphere.reduced)
         this.fireworks = fireworks(park, w.miniature.mobile);
     }
-    if (w.atmosphere.supporters) w.atmosphere.supporters.ground = height;
+    // Trees, fans, flags and fences share the raised earth already sampled by
+    // the suspension. Retain natural ground below the flat road on the verge.
+    const footing = (x: number, z: number) => {
+      const road = w.roadHeightAt(x, z);
+      return road > 0.05 ? Math.max(height(x, z), road) : height(x, z);
+    };
+    if (w.atmosphere.supporters) w.atmosphere.supporters.ground = footing;
+    if (w.selection.tour) {
+      for (const { flag, post } of this.signs) {
+        const { x, z } = post.position,
+          y = footing(x, z);
+        post.position.y = y + 0.85;
+        flag.position.y = y + 2.3;
+      }
+      w.root.traverse((o) => {
+        if (o.name !== "supporter-flags") return;
+        const [fabric, poles] = o.children as T.InstancedMesh[];
+        const m = new T.Matrix4();
+        for (let i = 0; i < poles.count; i++) {
+          poles.getMatrixAt(i, m);
+          const y = footing(m.elements[12], m.elements[14]);
+          m.elements[13] = y + 2;
+          poles.setMatrixAt(i, m);
+          fabric.getMatrixAt(i, m);
+          m.elements[13] = y + 3.1;
+          fabric.setMatrixAt(i, m);
+        }
+      });
+    }
     // Reflective gate faces stay readable outside the headlamp cone. Only
     // treat the initial material, leaving checkpoint result graphics intact.
     if (night)
@@ -543,7 +588,7 @@ export class SeasonalPresentation {
           discardField(lib);
           return;
         }
-        this.field = new Field(w, stage, lib, height, base, finish);
+        this.field = new Field(w, stage, lib, footing, base, finish);
         finish.map.needsUpdate = true;
         for (const o of fallback) {
           if (w.miniature.mobile) {
