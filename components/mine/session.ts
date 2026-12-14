@@ -154,11 +154,6 @@ export class Session {
     }
   }
   play() {
-    if (this.save.firstShift === 'new') return this.train();
-    this.audio.open();
-    this.open('lift');
-  }
-  train() {
     this.audio.open();
     this.g = firstShift(this.save);
     this.enter();
@@ -263,6 +258,11 @@ export class Session {
         if (!e.repeat && e.code === 'Space') this.jumpQueued = true;
         if (!e.repeat && e.code === 'KeyE') this.useQueued = true;
         if (!e.repeat) {
+          if (e.code === 'KeyK' && this.g.lesson && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            e.preventDefault();
+            this.skipLesson();
+            return;
+          }
           if (/^Digit[1-4]$/.test(e.code)) this.equip(Number(e.code.slice(-1)) - 1);
           if (e.code === 'KeyQ') this.equip();
           if (e.code === 'KeyC') scan(this.g, this.save);
@@ -461,7 +461,8 @@ export class Session {
       if (press(0) && this.ready) items[j]?.click();
       if (press(1)) this.back();
     }
-    if (press(9)) {
+    if (playing && this.g.lesson && press(15)) this.skipLesson();
+    else if (press(9)) {
       if (this.panel === 'title' && this.ready) {
         this.play();
       } else this.back();

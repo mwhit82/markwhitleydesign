@@ -46,7 +46,7 @@ export const levels = [
     colors: ['#12dfdc', '#bd70ff', '#ffcc43'],
   },
 ];
-export const upgrades = ['Swift swing', 'Ore pack', 'Slime glide', 'Echo scanner'];
+export const upgrades = ['Swift swing', 'Ore pack', 'Slime slide', 'Echo scanner'];
 export const gear = ['Pickaxe', 'Drill', 'Frost wand', 'Echo bell'];
 export const waters = [8, 38, 73, 120, 153];
 export const inShop = (g: Point) => g.z < -3;
@@ -130,7 +130,7 @@ export function readSave(value: string | null): Save {
       : [],
   );
   const skin = num(s.skin, looks.length - 1);
-  // An older save predates the lesson. Let its owner opt in from Controls.
+  // Saves from before First shift play the lesson as practice without another payout.
   const firstShift =
     s.firstShift === 'new' || s.firstShift === 'skipped' || s.firstShift === 'complete'
       ? s.firstShift
@@ -836,7 +836,7 @@ export function tick(g: Run, s: Save, input: Input) {
     if (entry && Math.abs(g.z - entry.z) > 3) dz = -Math.sign(g.z - entry.z) * 0.42;
   }
   // Start the tuck just before the beam. Tie rotation to travel, so
-  // walking and gliding both compress the slime under its centre.
+  // walking and sliding both compress the slime under its centre.
   const dir = Math.sign(dz);
   if (!g.rollDirection && dir && g.ground && !input.jump) {
     const gate = g.gates.find(

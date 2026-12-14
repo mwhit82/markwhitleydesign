@@ -8,18 +8,18 @@ You’re the yellow slime. Pick an open cave, explore in first person and stay a
 
 ## First shift
 
-On a new device, **Play** starts a short practice mine. Follow the purple slime’s hints to mine copper, glide under a beam, cross the gap and scan for iron. Switch to the drill and break the silver seam. Tap **Shop**, then **Sell** to collect 65 credits and 16 XP. Your first upgrade costs 60 credits.
+Every time you press **Play**, you start in First shift. Choose **Skip tutorial** to go straight to the mines. Tap or click the button, press **K**, or press **right on the D-pad**. You can also skip from Pause.
 
-There are no monsters here. In the real mines, the slime helps the first time you face a Warden or a floating monster. Use **Pause → Skip tutorial** to go straight to the mines without coaching.
+Follow the purple slime’s hints to mine copper, slide under a beam, cross the gap and scan for iron. Switch to the drill and break the silver seam. Tap **Shop**, then **Sell**. On a fresh save, finishing the tutorial before skipping earns 65 credits and 16 XP. Your first upgrade costs 60 credits.
 
-Existing saves go straight to the mine chooser. On the title screen, open the controller icon and choose **Replay tutorial**. Practice doesn’t change your balance or discoveries.
+There are no monsters here. After you finish, the slime helps with your first Warden and floating monster encounters in the mines. Returning players and players who previously skipped can practise without changing their balance or discoveries.
 
 ## Selling in the mines
 
 1. Pick **The Old Works**. Follow the rails to the orange copper near the cart. Move close and hold Mine until the crystal breaks. Nearby crystals are targeted automatically.
 2. For a bigger haul, follow the yellow arrows into the **Foundry**. Equip the drill and move into a seam while mining. Dig sideways for rare minerals. Each coloured square on the survey is a block you can remove. The white diamond is a core. Open **Pause → Mine map** to pin another gallery.
 3. Walk back past the entrance or use **Shop** from anywhere outside a rush. Take your haul to the purple slime. The price includes a bonus if you have the requested mineral. Sell to save credits, minerals and gallery discoveries on this device. Unsold hauls disappear if you leave the mine.
-4. At the empty counter, open **Workshop** to upgrade swing speed, pack size, glide speed or scanner range. Use **Return** to find a fresh set of seams or pause and choose another depth. There’s no last shift.
+4. At the empty counter, open **Workshop** to upgrade swing speed, pack size, slide speed or scanner range. Use **Return** to find a fresh set of seams or pause and choose another depth. There’s no last shift.
 
 ![The exchange](exchange.jpg)
 
@@ -34,7 +34,7 @@ Existing saves go straight to the mine chooser. On the title screen, open the co
 | Change tool | 1–4 or Q | RB | Tap the equipped tool |
 | Shop and return | R | Y | Shop or Return |
 | Sell, open workshop or ring alarm | E | X | Sell, Gear or Alarm |
-| Glide | Hold Shift | Hold LB or B | Toggle Glide |
+| Slide | Hold Shift | Hold LB or B | Toggle Slide |
 | Jump or rebound | Space | A | Jump |
 | Mine map | M | Start, then Mine map | Pause → Mine map |
 | Pause or back | Esc | Start to pause, B to go back | Pause or Back |
@@ -50,7 +50,7 @@ Every shift changes the rich seams, open pockets and relic positions. The main r
 
 ## Walking Wardens
 
-Watch for a single glowing eye and listen for heavy footsteps. Drilling carries further than tapping with the pick. A blue eye means a Warden is investigating a sound or searching your last known position. If a Warden sees you, its eye turns red and the compass points towards safety. Glide out of range, put a boulder or tunnel wall between you and the Warden for a second, or enter a mint circle. The entrance and exchange are safe too. Wardens are immune to the wand and bell. If you get tagged, you keep your haul and the Warden walks back to its route.
+Watch for a single glowing eye and listen for heavy footsteps. Drilling carries further than tapping with the pick. A blue eye means a Warden is investigating a sound or searching your last known position. If a Warden sees you, its eye turns red and the compass points towards safety. Slide out of range, put a boulder or tunnel wall between you and the Warden for a second, or enter a mint circle. The entrance and exchange are safe too. Wardens are immune to the wand and bell. If you get tagged, you keep your haul and the Warden walks back to its route.
 
 ![Warden following the slime](warden.jpg)
 
@@ -66,7 +66,7 @@ Start in any of the three original mines. Spore Gardens opens at level 2 and Sun
 
 ## Optional rush
 
-Find enough ore and cores in a single shift, ring the alarm at the far end and race to the lift. Glide downhill and jump off the ramps, or take the side paths. Keep moving to squeeze under low beams. A catch lets you retry the escape. A successful rush saves your best time and pays the shop quote, including any filled order, plus 25% rounded up. Watch the wooden spans in The Hollow. They collapse as you approach.
+Find enough ore and cores in a single shift, ring the alarm at the far end and race to the lift. Slide downhill and jump off the ramps, or take the side paths. Keep moving to squeeze under low beams. A catch lets you retry the escape. A successful rush saves your best time and pays the shop quote, including any filled order, plus 25% rounded up. Watch the wooden spans in The Hollow. They collapse as you approach.
 
 | Mine | Minerals | Rush requirement |
 | --- | --- | --- |

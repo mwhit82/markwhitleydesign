@@ -970,7 +970,7 @@ export function cave(g: Run, models: Models, menu: boolean) {
     put(block, steel, '#6c5241', x, y + 2.57, z, 8, 2.29, 1.44);
     for (const s of [-1, 1]) {
       put(block, steel, '#26212b', x + s * 3.8, y + 2.44, z, 0.25, 2.6, 1.69);
-      sign(g.lesson ? 'Glide' : 'ROLL', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
+      sign(g.lesson ? 'Slide' : 'ROLL', x, y + 2.86, z + s * 0.77, 4.6, '#ffcf37', s > 0);
       for (let j = -6; j <= 6; j++)
         put(block, lit, '#ffa52b', x + j * 0.55, y + 1.82, z + s * 0.735, 0.228, 0.62, 0.039, -0.48);
     }

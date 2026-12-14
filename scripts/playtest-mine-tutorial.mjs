@@ -109,6 +109,8 @@ try {
         await press('jump');
       } else await click('Play');
       await expectText('First shift');
+      await btn('Skip tutorial').waitFor();
+      if (touch) await btn('Slide').waitFor();
       await snap('start');
       await hold('stick', true);
       await until(4.6);
@@ -193,13 +195,16 @@ try {
       }
       await p.reload();
       await click('Play');
+      await expectText('Practice');
+      if (touch) await click('Skip tutorial');
+      else await p.keyboard.press('k');
       await expectText('Choose a mine');
       await click('Back');
       await click('Controls');
       await click('Replay tutorial');
       await expectText('Practice');
       await click('Pause');
-      await click('End practice');
+      await click('Skip tutorial');
       assert.equal((await saved()).cash, 5);
       console.log(mode, 'passed');
       await p.close();
@@ -232,16 +237,13 @@ try {
   await existing.goto(url);
   const tap = (name) => existing.getByRole('button', { name, exact: true }).tap({ timeout: 14000 });
   await tap('Play');
-  await tap('Back');
-  await tap('Controls');
-  await tap('Replay tutorial');
   await existing.getByText('Practice', { exact: true }).waitFor();
   await existing.screenshot({ path: join(out, 'tablet.jpg') });
   await existing.setViewportSize({ width: 844, height: 390 });
   await existing.waitForTimeout(450);
   await existing.screenshot({ path: join(out, 'landscape.jpg') });
-  await tap('Pause');
-  await tap('End practice');
+  await tap('Skip tutorial');
+  await existing.getByText('Choose a mine', { exact: true }).waitFor();
   assert.equal(await existing.evaluate(() => JSON.parse(localStorage.getItem('mw.mine.v1')).cash), 234);
   await existing.close();
   console.log('legacy save passed');

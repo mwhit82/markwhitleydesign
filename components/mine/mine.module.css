@@ -995,6 +995,33 @@
   right: var(--edge);
   pointer-events: auto;
 }
+.game .skip {
+  pointer-events: auto;
+  top: var(--top);
+  right: calc(var(--edge) + 56px);
+  padding: 8px 13px;
+  gap: 8px;
+  color: var(--gold);
+  background: #10141cf2;
+  font-size: 15px;
+}
+.skip kbd {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #ffffff20;
+  color: var(--white);
+  font: 650 13px/1.25 var(--font-body), sans-serif;
+}
+@media (max-width: 720px), (max-height: 540px) {
+  .game .skip {
+    top: calc(var(--top) + 68px);
+    left: var(--edge);
+    right: auto;
+    font-size: 14px;
+    min-height: 44px;
+    padding-inline: 11px;
+  }
+}
 .target,
 .order,
 .danger,

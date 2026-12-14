@@ -186,6 +186,7 @@ try {
   assert.equal(await btn(/Star crown/).getAttribute('aria-pressed'), 'true');
   await click('Back');
   await click(/^Play$/i);
+  await click('Skip tutorial');
   await click(/Crystal Depths/);
   await wait(1100);
   await snap('crystal');

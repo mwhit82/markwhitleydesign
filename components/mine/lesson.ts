@@ -36,7 +36,7 @@ export function hint(s: Session): Hint | undefined {
         return { title: 'Red eye! It saw you.', action: 'Hide behind a rock to lose the Warden.' };
       return {
         title: 'Wardens ignore magic',
-        action: key('Hold Shift', 'Tap Glide', 'Hold LB') + ' to reach the mint circle.',
+        action: key('Hold Shift', 'Tap Slide', 'Hold LB') + ' to reach the mint circle.',
         control: 'ride',
       };
     }
@@ -104,7 +104,7 @@ export function hint(s: Session): Hint | undefined {
       title: 'Copper in the pack!',
       action: g.slide
         ? 'Move forward to roll under the beam.'
-        : key('Hold Shift', 'Tap Glide', 'Hold LB') + ' and move under the beam.',
+        : key('Hold Shift', 'Tap Slide', 'Hold LB') + ' and move under the beam.',
       control: g.slide ? 'stick' : 'ride',
     };
   }

@@ -468,7 +468,7 @@ test('actual walls break sight, distance ends a chase and a caught slime keeps i
   assert(g.sounds.includes('caught'));
   assert.deepEqual(g.bag, [1]);
 });
-test('gliding out of range ends a pursuit in the open without using a sanctuary', () => {
+test('sliding out of range ends a pursuit in the open without using a sanctuary', () => {
   const g = start(0),
     s = readSave(null),
     w = g.walkers[0];
@@ -556,12 +556,14 @@ test('a Warden can investigate a drill behind its back before seeing the player'
   assert(!w.investigate && !w.search);
 });
 
-test('only a fresh profile auto-starts the first shift, including after changing settings', () => {
+test('first shift starts in practice mode for completed, skipped and older saves', () => {
   const fresh = readSave(null);
   fresh.music = 17;
   assert.equal(readSave(JSON.stringify(fresh)).firstShift, 'new');
   for (const status of ['skipped', 'complete', 'legacy']) {
-    assert.equal(readSave(JSON.stringify({ ...fresh, firstShift: status })).firstShift, status);
+    const returning = readSave(JSON.stringify({ ...fresh, firstShift: status }));
+    assert.equal(returning.firstShift, status);
+    assert.equal(firstShift(returning).lesson.practice, true);
   }
   const old = readSave(JSON.stringify({ version: 1, cash: 123, visited: [0], xp: 222, sales: 4 }));
   assert.equal(old.firstShift, 'legacy');

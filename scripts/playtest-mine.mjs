@@ -313,7 +313,7 @@ const log = (...items) => {
     log(hollow ? 'HOLLOW COMPLETE' : 'CAMPAIGN COMPLETE');
     await click('Workshop');
     await click('Swift swing');
-    await click('Slime glide');
+    await click('Slime slide');
     await click('Ore pack');
     await snap('shop');
     await click('Back');
@@ -337,6 +337,7 @@ const log = (...items) => {
       await click('Back');
     }
     await click('Play');
+    await click('Skip tutorial');
     await snap('reload');
     log('reload', await p.locator('body').innerText());
     assert(await p.getByRole('button', { name: /The Hollow/ }).isEnabled());

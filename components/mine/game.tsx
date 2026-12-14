@@ -24,7 +24,6 @@ import {
   ArrowUpDoubleIcon,
   GemIcon,
   AlarmClockIcon,
-  SkiIcon,
   PlayIcon,
   LockIcon,
   Tick02Icon,
@@ -386,7 +385,7 @@ function HUD({ s }: { s: Session }) {
       {w && (
         <div className={styles.danger} role="status">
           <b>Warden · {Math.ceil(dist(g, w))} m</b>
-          {w.lost > 0 ? 'Stay hidden' : 'Glide away'}
+          {w.lost > 0 ? 'Stay hidden' : 'Slide away'}
         </div>
       )}
       {shop && !g.lesson && (
@@ -448,6 +447,17 @@ function HUD({ s }: { s: Session }) {
           {target.label} &nbsp; {Math.round(dist(g, target))}m
         </div>
       )}
+      {g.lesson && (
+        <button
+          className={styles.skip}
+          aria-label="Skip tutorial"
+          aria-keyshortcuts="K"
+          onClick={() => s.skipLesson()}
+        >
+          Skip tutorial
+          {touch ? <Icon icon={ArrowRight01Icon} size={18} /> : <kbd>{k ? 'D-pad →' : 'K'}</kbd>}
+        </button>
+      )}
       <button className={styles.pause} aria-label="Pause" onClick={() => s.open('paused')}>
         <Icon icon={PauseIcon} />
       </button>
@@ -497,8 +507,20 @@ function HUD({ s }: { s: Session }) {
             />
           </div>
           <button data-control="ride" aria-pressed={s.touch.slide}>
-            <Icon icon={SkiIcon} />
-            Glide
+            <svg
+              width="25"
+              height="20"
+              viewBox="0 0 28 22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M2 9h6M1 13h4m-2 5h21c2 0 2-2 1-3-3-2-2-10-9-10s-6 9-10 10" />
+              <path d="M16 10v1m5-1v1m-4 3h3" />
+            </svg>
+            Slide
           </button>
           <button data-control="jump">
             <Icon icon={ArrowUpDoubleIcon} size={24} />
@@ -688,7 +710,7 @@ function Workshop({ s }: { s: Session }) {
                       {save.mods[i]}/{limit(save)}
                     </em>
                     <small>
-                      {['Faster mining', '+1 space', 'Faster glide', scanRange(save) + ' m range'][i]}
+                      {['Faster mining', '+1 space', 'Faster slide', scanRange(save) + ' m range'][i]}
                     </small>
                   </span>
                   <b>{full ? 'Max' : cost(save.mods[i]) + ' cr'}</b>
@@ -877,7 +899,7 @@ function Guide({ s }: { s: Session }) {
       ['Move', 'WASD', 'Stick', 'Left stick'],
       ['Look', 'Drag or arrows', 'Swipe', 'Right stick'],
       ['Jump', 'Space', 'Jump', 'A'],
-      ['Glide', 'Shift', 'Glide', 'LB or B'],
+      ['Slide', 'Shift', 'Slide', 'LB or B'],
       ['Pause', 'Esc', 'Pause', 'Start'],
     ],
     [
@@ -914,7 +936,7 @@ function Guide({ s }: { s: Session }) {
               {['Keyboard', 'Touch', 'Controller'][device]} <Icon icon={Exchange01Icon} size={17} />
             </button>
             {s.menu && (
-              <button onClick={() => s.train()}>
+              <button onClick={() => s.play()}>
                 {s.save.firstShift === 'new' ? 'Start tutorial' : 'Replay tutorial'}
               </button>
             )}
@@ -1096,9 +1118,7 @@ function Overlay({ s }: { s: Session }) {
             <div className={styles.pauseMenu}>
               {action('Resume', () => s.open('play'), true)}
               {g.lesson ? (
-                <button onClick={() => s.skipLesson()}>
-                  {g.lesson.practice ? 'End practice' : 'Skip tutorial'}
-                </button>
+                <button onClick={() => s.skipLesson()}>Skip tutorial</button>
               ) : (
                 <>
                   {g.phase === 'dig' && (
