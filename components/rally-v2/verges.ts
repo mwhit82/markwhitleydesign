@@ -1,3 +1,4 @@
+import { passingCars } from "./traffic";
 import * as T from "three";
 import { RouteIndex } from "../rally/route-index";
 import type { RallyWorld } from "../rally/world";
@@ -181,8 +182,10 @@ export function serviceRoad(group: T.Group, library: T.Group, stage: string) {
   group.add(cars);
   for (let i = 0; i < 3; i++)
     cars.setColorAt(i, new T.Color([0x8198ba, 0xffd391, 0xd7dfce][i]));
+  const traffic = passingCars(group);
   return (t: number, x: number) => {
     cars.visible = x < -20;
+    traffic(t * 6.1, cars.visible);
     if (!cars.visible) return;
     for (let i = 0; i < 3; i++) {
       const side = i === 2 ? -1 : 1;

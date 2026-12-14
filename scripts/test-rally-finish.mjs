@@ -21,6 +21,10 @@ test("All three service vans travel headlamps first, in both lanes and after wra
   const road = new T.Group(),
     tick = serviceRoad(road, scene, "forest");
   const vans = road.getObjectByName("service-traffic");
+  const traffic = ["estate", "hatch", "saloon"].map((name) =>
+    road.getObjectByName("passing-" + name),
+  );
+  assert.ok(traffic.every((mesh) => mesh.count === 2));
   const { position, color } = vans.geometry.attributes;
   const front = new T.Vector3();
   let lamps = 0;
@@ -37,8 +41,38 @@ test("All three service vans travel headlamps first, in both lanes and after wra
   let wraps = 0;
   for (let step = 0; step < 80; step++) {
     tick(step, -66);
+    const lane = [[], []];
+    for (const mesh of [vans, ...traffic]) {
+      for (let j = 0; j < mesh.count; j++) {
+        mesh.getMatrixAt(j, next);
+        const sign = Math.sign(next.elements[12] + 89);
+        assert.equal(next.elements[10], sign);
+        const positions = lane[sign === 1 ? 0 : 1],
+          z = next.elements[14];
+        for (const other of positions) {
+          const gap = Math.abs(other - z);
+          assert.ok(
+            Math.min(gap, 216 - gap) > 12,
+            "traffic stays separated around the wrap",
+          );
+        }
+        positions.push(z);
+      }
+    }
+    const previous = traffic.map((mesh) => mesh.instanceMatrix.array.slice());
     const start = vans.instanceMatrix.array.slice();
     tick(step + 1, -66);
+    traffic.forEach((mesh, j) => {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, next);
+        const dz = next.elements[14] - previous[j][i * 16 + 14];
+        assert.ok(
+          Math.abs(
+            next.elements[10] * (dz - 216 * Math.round(dz / 216)) - 6.1,
+          ) < 0.0001,
+        );
+      }
+    });
     for (let i = 0; i < vans.count; i++) {
       prev.fromArray(start, i * 16);
       vans.getMatrixAt(i, next);
@@ -53,6 +87,7 @@ test("All three service vans travel headlamps first, in both lanes and after wra
   assert.ok(wraps >= 6);
   tick(82, 0);
   assert.equal(vans.visible, false);
+  assert.ok(traffic.every((mesh) => !mesh.visible));
 });
 
 test("Garage contact patches match all four wheels through a full rotation and sun shadows return on track", () => {
@@ -183,4 +218,29 @@ test("Nearby tree placements affect the reflection map and share a single textur
   finish.map.addEventListener("dispose", () => count++);
   finish.dispose();
   assert.equal(count, 1);
+});
+
+test("Dawn and dusk have opposing low light, with distinct skies in all weather", async () => {
+  const { daylight } = await load("daylight");
+  for (const stage of ["forest", "alpine", "mountain", "desert"])
+    for (const weather of ["clear", "rain", "snow", "haze", "fog"]) {
+      const [rise, noon, set, night] = [
+        "sunrise",
+        "midday",
+        "sunset",
+        "night",
+      ].map((timeOfDay) => daylight({ stage, timeOfDay, weather }));
+      assert.ok(rise.direction.x < 0 && set.direction.x > 0);
+      assert.ok(
+        noon.direction.y > 2 * Math.max(rise.direction.y, set.direction.y),
+      );
+      assert.ok(rise.sky.b > set.sky.b && set.sun.g < rise.sun.g);
+      assert.ok(
+        night.environment < rise.environment && night.power < noon.power,
+      );
+      assert.equal(
+        new Set([rise, noon, set, night].map((l) => l.horizon.getHex())).size,
+        4,
+      );
+    }
 });

@@ -34,8 +34,9 @@ export function fanProgress(current:number,travel:number,distance:number,speed:n
 export class Atmosphere {
  group=new T.Group();
  layout:ReturnType<typeof finishLayout>|ReturnType<typeof kartFinishLayout>;
- private people:T.InstancedMesh;
- private arms:T.InstancedMesh;
+ readonly finishLane:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+ private people?:T.InstancedMesh;
+ private arms?:T.InstancedMesh;
  private flashes:T.InstancedMesh;
  private cameras:T.InstancedMesh;
  private confetti:T.InstancedMesh;
@@ -48,7 +49,7 @@ export class Atmosphere {
  private roofs:T.Mesh[]=[];
  reduced=typeof matchMedia!=='undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
  private pendingTime=0;
- constructor(points:T.Vector3[],selection?:StageSelection,private mobile=false) {
+ constructor(points:T.Vector3[],selection?:StageSelection,private mobile=false,readonly supporters?:import("../rally-v2/supporters").Supporters) {
   const kart=selection?.stage==='kart',city=selection?.stage==='nyc',neon=selection?.stage==='neon';
   this.layout=kart?kartFinishLayout(points,selection):finishLayout(points);
   this.reservedPath=this.layout.approach.getPoints(24);
@@ -62,7 +63,7 @@ export class Atmosphere {
   const approach=Array.from({length:81},(_,i)=>this.layout.approach.getPointAt(i/80)),vertices:number[]=[],indices:number[]=[];
   approach.forEach((p,i)=>{const tangent=this.layout.approach.getTangentAt(i/80),right=new T.Vector3(tangent.z,0,-tangent.x).normalize().multiplyScalar(kart?4:5.6);vertices.push(p.x-right.x,p.y+.075,p.z-right.z,p.x+right.x,p.y+.075,p.z+right.z);if(i<80){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}});
   const laneGeometry=new T.BufferGeometry();laneGeometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));laneGeometry.setIndex(indices);laneGeometry.computeVertexNormals();
-  const lane=new T.Mesh(laneGeometry,mat(kart||city||neon?'#4e555b':'#cfbd92'));lane.receiveShadow=true;this.group.add(lane);
+  const lane=this.finishLane=new T.Mesh(laneGeometry,mat(kart||city||neon?'#4e555b':'#cfbd92'));lane.receiveShadow=true;this.group.add(lane);
   if(neon){
    for(const x of [-7,7])box(.7,5.6,12,'#44465e',x,2.8,0,tent);
    const roof=box(15,.6,13,'#594c78',0,5.6,0,tent);this.roofs.push(roof);
@@ -78,8 +79,10 @@ export class Atmosphere {
   box(10.6,.6,.18,'#fff0d0',0,4.65,4.5,tent);
   }
   // Shared geometry/material and instancing keep crowd and confetti draw calls bounded.
+  if(!supporters){
   this.people=new T.InstancedMesh(new T.SphereGeometry(.5,mobile?5:7,mobile?3:5),mat('#f2d3ad'),72*3);
   this.arms=new T.InstancedMesh(new T.CapsuleGeometry(.11,.48,mobile?1:2,mobile?4:5),mat('#416b85'),144);
+  }
   this.flashes=new T.InstancedMesh(new T.SphereGeometry(.2,5,3),new T.MeshBasicMaterial({color:'#fffbdc'}),24);
   const camera=this.cameras=new T.InstancedMesh(mobile?new T.BoxGeometry(.48,.32,.28):new RoundedBoxGeometry(.48,.32,.28,1,.045),mat('#343d3b'),24);
   const colors=['#dd593c','#3478a0','#e5b93f','#677f53','#a572a1','#eee9d8'];
@@ -106,7 +109,8 @@ export class Atmosphere {
     const a=Math.atan2(p.x-chosen.x,p.z-chosen.z),photo=j===4||j===5;
     const excursion=(finish||(!photo && (j===1||j===3))) && chosen.distanceTo(p)<30?1:0;
     this.spectators.push({x:chosen.x,z:chosen.z,angle:a,photo,road:p.clone().addScaledVector(dir,(j-2.5)*2),excursion,progress:finish&&!this.reduced?1:0,finish,camera:photo?photoCount++:-1});
-    for(let part=0;part<3;part++) {
+    if(supporters)supporters.add(chosen.x,0,chosen.z,a,1,photo);
+    else if(this.people)for(let part=0;part<3;part++) {
      this.dummy.position.set(chosen.x,part===0?.55:part===1?1.15:1.68,chosen.z);
      this.dummy.rotation.set(0,a,0);this.dummy.scale.set(part===2?.56:.66,part===2?.62:1,.6);this.dummy.updateMatrix();this.people.setMatrixAt(count*3+part,this.dummy.matrix);
      this.people.setColorAt(count*3+part,new T.Color(part===0?'#344a54':part===1?colors[count%6]:['#ecc49e','#bc8868','#805d48'][count%3]));
@@ -117,8 +121,12 @@ export class Atmosphere {
    }
   }
   const flagPositions=this.spectators.filter((p,i)=>i%4===0).map(p=>new T.Vector3(p.x-Math.sin(p.angle)*1.5,0,p.z-Math.cos(p.angle)*1.5)).filter(p=>points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>7)&&!this.reserved(p.x,p.z));this.group.add(internationalFlags(flagPositions));
-  this.people.count=count*3;this.arms.count=count*2;this.flashes.count=photoCount;camera.count=photoCount;
-  this.group.add(this.people,this.arms,this.flashes,camera);
+  if(supporters)this.group.add(supporters.mesh);
+  else if(this.people&&this.arms){
+   this.people.count=count*3;this.arms.count=count*2;this.group.add(this.people,this.arms);
+  }
+  this.flashes.count=photoCount;camera.count=photoCount;
+  this.group.add(this.flashes,camera);
   const paper=new T.PlaneGeometry(.17,.3),paperMat=new T.MeshBasicMaterial({color:'#ffffff',side:T.DoubleSide});
   this.floor=new T.InstancedMesh(paper,paperMat,180);this.confetti=new T.InstancedMesh(paper,paperMat,100);
   for(let i=0;i<180;i++) {
@@ -151,7 +159,12 @@ export class Atmosphere {
    if(distance>65&&p.progress===0&&this.clock>1)continue;
    p.progress=this.reduced?0:fanProgress(p.progress,travel,distance,Math.abs(speed),dt,Boolean(p.excursion)&&racing&&!this.reduced&&(p.finish||(elapsed+i*1.7)%16<6));
    const x=T.MathUtils.lerp(p.x,p.road.x,p.progress),z=T.MathUtils.lerp(p.z,p.road.z,p.progress);
-   const bounce=!this.reduced&&distance<26?Math.max(0,Math.sin(elapsed*7+i))*.3:0;
+   const jump=!this.reduced&&distance<26?Math.max(0,Math.sin(elapsed*7+i))*.3:0;
+   const bounce=this.supporters
+    ? (this.supporters.ground?.(x,z)??0)*(1-p.progress)+(p.photo?0:jump*.5)
+    : jump;
+   if(this.supporters)this.supporters.move(i,x,bounce,z);
+   else if(this.people&&this.arms){
    for(let part=0;part<3;part++){
     this.dummy.position.set(x,(part===0?.55:part===1?1.15:1.68)+bounce,z);
     this.dummy.rotation.set(0,p.angle,0);this.dummy.scale.set(part===2?.56:.66,part===2?.62:1,.6);this.dummy.updateMatrix();this.people.setMatrixAt(i*3+part,this.dummy.matrix);
@@ -161,9 +174,11 @@ export class Atmosphere {
     this.dummy.position.set(x+Math.cos(p.angle)*offset,1.3+bounce,z-Math.sin(p.angle)*offset);
     this.dummy.rotation.set(0,p.angle,p.photo?-.8:(side===0?-1:1)*(1.7+(this.reduced?0:Math.sin(elapsed*3+i)*.25)));this.dummy.scale.setScalar(1);this.dummy.updateMatrix();this.arms.setMatrixAt(i*2+side,this.dummy.matrix);
    }
+   }
    if(p.photo){this.dummy.position.set(x+Math.sin(p.angle)*.4,1.55+bounce,z+Math.cos(p.angle)*.4);this.dummy.rotation.set(0,p.angle,0);this.dummy.scale.setScalar(1);this.dummy.updateMatrix();this.cameras.setMatrixAt(p.camera,this.dummy.matrix);this.dummy.position.add(new T.Vector3(Math.sin(p.angle)*.2,0,Math.cos(p.angle)*.2));this.dummy.scale.setScalar(!this.reduced&&distance<35&&(elapsed+i*.71)%3.8<.07?1:0);this.dummy.updateMatrix();this.flashes.setMatrixAt(p.camera,this.dummy.matrix);}
   }
-  this.people.instanceMatrix.needsUpdate=true;this.arms.instanceMatrix.needsUpdate=true;this.flashes.instanceMatrix.needsUpdate=true;this.cameras.instanceMatrix.needsUpdate=true;
+  if(this.people&&this.arms){this.people.instanceMatrix.needsUpdate=true;this.arms.instanceMatrix.needsUpdate=true;}
+  this.flashes.instanceMatrix.needsUpdate=true;this.cameras.instanceMatrix.needsUpdate=true;
   if(this.burst>=0 && this.burst<4){this.burst+=dt;const c=this.layout.center;
    for(let i=0;i<100;i++){const t=this.burst;this.dummy.position.set(c.x+Math.sin(i*12.7)*(3+t),Math.max(.17,6+(i%7)*.3-t*2.8),c.z+Math.cos(i*8.9)*(3+t));this.dummy.rotation.set(t+i,t*.7,i);this.dummy.scale.setScalar(1);this.dummy.updateMatrix();this.confetti.setMatrixAt(i,this.dummy.matrix);}this.confetti.instanceMatrix.needsUpdate=true;
   }else if(this.burst>=4)this.confetti.visible=false;

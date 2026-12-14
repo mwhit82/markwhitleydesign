@@ -540,6 +540,7 @@ test("All four presets limit scenery work across 104 mobile camera positions", (
 
 async function checkScenery(mobile) {
   const { Atmosphere } = await load("rally/atmosphere");
+  const { Supporters } = await load("rally-v2/supporters");
   const { RouteIndex } = await load("rally/route-index");
   const original = T.TextureLoader.prototype.load;
   T.TextureLoader.prototype.load = (_path, onLoad) => {
@@ -550,12 +551,11 @@ async function checkScenery(mobile) {
     for (const stage of ["forest", "desert", "mountain", "alpine"]) {
       const s = { ...selection, stage, track: stage === "desert" ? 2 : 1 };
       const points = stagePoints(s),
-        layout = finishLayout(points),
         index = new RouteIndex(points);
-      const atmosphere = Object.assign(Object.create(Atmosphere.prototype), {
-        layout,
-        reservedPath: layout.approach.getPoints(24),
-      });
+      const fans = new Supporters();
+      const atmosphere = new Atmosphere(points, s, mobile, fans);
+      assert.equal(fans.people.length, 72);
+      assert.equal(atmosphere.people, undefined);
       let seed = 42;
       const random = () =>
           ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646,
@@ -623,14 +623,21 @@ async function checkScenery(mobile) {
         camera.position.copy(p).add(new T.Vector3(28, 36, 28));
         camera.lookAt(p);
         field.update(p, mobile, 0.016, camera);
+        fans.update(camera, i * 0.016);
+        assert.ok(
+          fans.people.length > 72 &&
+            fans.people.length <= fans.mesh.instanceMatrix.count,
+        );
+        assert.ok(fans.mesh.count < fans.people.length);
         f.setFromProjectionMatrix(
           m.multiplyMatrices(
             camera.projectionMatrix,
             camera.matrixWorldInverse,
           ),
         );
-        for (const o of field.group.children) {
-          if (!o.visible || !f.intersectsObject(o)) continue;
+        for (const o of [...field.group.children, fans.mesh]) {
+          if (!o.visible || (o.frustumCulled && !f.intersectsObject(o)))
+            continue;
           const tri =
             (o.geometry.index?.count ?? o.geometry.attributes.position.count) /
             3;
@@ -653,6 +660,7 @@ async function checkScenery(mobile) {
       );
       assert.ok(total / 26 < (mobile ? 85000 : 200000), stage);
       assert.ok(off / 26 < (mobile ? 30000 : 90000), stage);
+      releaseVisual(atmosphere.group);
       releaseVisual(field.group);
       releaseVisual(base);
     }

@@ -379,7 +379,7 @@ export class RallyWorld {
       try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
     }
     this.ramps=selectRamps(this.points,this.selection);
-    this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile);
+    this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile,this.presentation?.createSupporters());
     const stage = stageDefinition(this.selection);
     const weather = this.selection.weather,preset=lighting(this.selection),sky=timeOfDay(this.selection)==='midday'?stage.sky:preset.sky;
     const fogColor=new T.Color(sky);if(weather==="fog"||weather==="haze")fogColor.lerp(new T.Color(timeOfDay(this.selection)==="night"?"#657487":"#c2c9c4"),.55);

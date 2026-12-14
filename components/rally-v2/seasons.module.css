@@ -416,7 +416,9 @@
   .dial {
     width: 96px;
     padding-top: 12px;
-    bottom: calc(var(--safe-bottom) + var(--drive-height) + var(--drive-gap));
+    bottom: calc(
+      var(--safe-bottom) + var(--drive-height) + 12px + var(--drive-gap)
+    );
   }
   .dial strong {
     font-size: 29px;
@@ -481,7 +483,10 @@
   touch-action: none;
   pointer-events: auto;
 }
-.preview [data-mode] [data-turn-pad] button {
+.preview
+  [data-mode]
+  [aria-label="Touch driving controls"]
+  button[data-driving-control] {
   width: clamp(64px, 19vw, 84px);
   height: calc(var(--drive-height) + 12px);
   flex-shrink: 1;
@@ -492,8 +497,9 @@
   height: 27px;
   pointer-events: none;
 }
-.preview [data-mode] [data-turn-pad] + div {
-  flex-shrink: 0;
+.preview [data-mode] [aria-label="Touch driving controls"] > div {
+  min-width: 0;
+  flex: 0 1 auto;
 }
 .preview
   [data-mode][data-time]
@@ -514,7 +520,10 @@
   background: #fff59a;
 }
 @media (any-pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
-  .preview [data-mode] [data-turn-pad] button {
+  .preview
+    [data-mode]
+    [aria-label="Touch driving controls"]
+    button[data-driving-control] {
     width: 118px;
   }
 }

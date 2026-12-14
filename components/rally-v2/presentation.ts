@@ -1,3 +1,5 @@
+import { Supporters } from "./supporters";
+import { daylight } from "./daylight";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
@@ -18,7 +20,8 @@ import {
 } from "./landscape";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
-import { seasonalRoad } from "./road";
+import { seasonalRoad, surfaces } from "./road";
+import { valueNoise } from "./noise";
 import { RunningGear } from "./running-gear";
 import { ghostOpacity } from "../rally/visual-resources";
 import { WheelWake } from "./wake";
@@ -153,7 +156,65 @@ function roadFinish(road: T.Mesh, wet: boolean, mobile: boolean) {
   mat.roughnessMap = tex;
 }
 
+// The run-out extends beyond the main road texture. Give the existing ribbon
+// its own baked shoulder and ruts so it doesn't light up like a white slab.
+function finishSurface(
+  lane: RallyWorld["atmosphere"]["finishLane"],
+  stage: keyof typeof surfaces,
+  wet: boolean,
+) {
+  const [base, bank] = surfaces[stage];
+  const width = 128,
+    height = 256;
+  const rgba = new Uint8Array(width * height * 4),
+    noise = valueNoise(173);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const broad = noise(x * 0.09, y * 0.12),
+        grit = noise(x, y);
+      const offset = Math.abs((x + 0.5) / width - 0.5) * 11.2;
+      const edge = T.MathUtils.smoothstep(
+        offset + 0.34 * broad + 0.16 * grit,
+        3.1,
+        5.45,
+      );
+      const wear =
+        1 - T.MathUtils.smoothstep(Math.abs(offset - 1 - 0.16 * broad), 0, 0.7);
+      const grain = 12 * broad + 9 * grit - 14 * wear - (wet ? 16 : 0);
+      for (let c = 0; c < 3; c++)
+        rgba[i + c] = T.MathUtils.clamp(
+          T.MathUtils.lerp(base[c], bank[c], edge) + grain,
+          0,
+          255,
+        );
+      rgba[i + 3] = 255 * (1 - edge) * T.MathUtils.smoothstep(y, 0, 25);
+    }
+  const map = new T.DataTexture(rgba, width, height);
+  map.colorSpace = T.SRGBColorSpace;
+  map.magFilter = T.LinearFilter;
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.needsUpdate = true;
+  const count = lane.geometry.attributes.position.count;
+  const uv = new T.BufferAttribute(new Float32Array(count * 2), 2);
+  for (let i = 0; i < count; i++)
+    uv.setXY(i, i % 2, Math.floor(i / 2) / (count / 2 - 1));
+  lane.geometry.setAttribute("uv", uv);
+  const mat = lane.material;
+  mat.color.set(0xffffff);
+  mat.map = map;
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.roughness = wet ? 0.57 : 0.94;
+  mat.envMapIntensity = wet ? 0.52 : 0.13;
+  lane.receiveShadow = true;
+}
+
 export class SeasonalPresentation {
+  createSupporters() {
+    return new Supporters();
+  }
   private generation = 0;
   private field?: Field;
   private fx?: SurfaceEffects;
@@ -317,6 +378,9 @@ export class SeasonalPresentation {
         this.gates.push(new Gantry(o));
     });
     this.sun = sun;
+    const light = daylight(w.selection);
+    const scenic = isScenic(stage);
+    if (scenic) sun.position.copy(light.direction);
     this.sunDirection.copy(sun.position).normalize().multiplyScalar(121);
     w.root.add(sun.target);
     Object.assign(sun.shadow.camera, {
@@ -331,17 +395,24 @@ export class SeasonalPresentation {
     sun.shadow.bias = -0.00025;
     sun.shadow.normalBias = 0.035;
     sun.shadow.radius = 2.1;
-    const scenic = isScenic(stage);
-    w.renderer.toneMappingExposure = scenic
-      ? night
-        ? 1.03
-        : stage === "alpine"
-          ? 0.78
-          : 0.96
-      : 1.07;
-    w.scene.environmentIntensity = scenic ? 0.52 : 0.39;
+    w.renderer.toneMappingExposure = scenic ? light.exposure : 1.07;
+    w.scene.environmentIntensity = scenic ? light.environment : 0.39;
     if (!scenic || !base) return;
     const height = (this.height = terrain(w, base, stage));
+    finishSurface(w.atmosphere.finishLane, stage, wet);
+    if (w.atmosphere.supporters) w.atmosphere.supporters.ground = height;
+    // Reflective gate faces stay readable outside the headlamp cone. Only
+    // treat the initial material, leaving checkpoint result graphics intact.
+    if (night)
+      for (const { flag, post } of this.signs) {
+        for (const piece of [flag, post]) {
+          const mat = piece.material;
+          if (mat instanceof T.MeshStandardMaterial) {
+            mat.emissive.copy(mat.color);
+            mat.emissiveIntensity = piece === flag ? 0.52 : 0.17;
+          }
+        }
+      }
     this.tracks = new WheelTracks(w.selection, (x, z) => {
       return Math.max(height(x, z), w.roadHeightAt(x, z));
     });
@@ -353,39 +424,16 @@ export class SeasonalPresentation {
       this.wake = new WheelWake(w, fx.puddles);
       w.root.add(this.wake.mesh);
     }
-    if (!night) {
-      hemi.color.set(stage === "alpine" ? 0xc4dcff : 0xd2e3f7);
-      hemi.groundColor.set(stage === "desert" ? 0xc78157 : 0x625342);
-      const golden =
-        w.selection.timeOfDay === "sunset" ||
-        w.selection.timeOfDay === "sunrise";
-      hemi.intensity = stage === "alpine" ? 1.12 : golden ? 1.31 : 1.54;
-      if (golden) hemi.groundColor.set(0x9b5846);
-      sun.intensity = wet ? 2.5 : stage === "alpine" ? 2.6 : 3.9;
-      sun.color.set(
-        stage === "mountain"
-          ? 0xffc186
-          : golden
-            ? 0xffcf99
-            : stage === "desert"
-              ? 0xffe4c3
-              : 0xfff0dc,
-      );
-    }
+    sun.color.copy(light.sun);
+    sun.intensity = light.power;
+    hemi.color.copy(light.sky);
+    hemi.groundColor.copy(light.ground);
+    hemi.intensity = light.fill;
     const fog = w.scene.fog;
     if (fog instanceof T.Fog) {
-      if (w.selection.weather !== "fog" && w.selection.weather !== "haze") {
-        fog.near = 68;
-        fog.far = 159;
-      }
-      if (!night)
-        fog.color.set(
-          stage === "desert"
-            ? 0xf5c499
-            : stage === "mountain"
-              ? 0xf8bf90
-              : 0xc4d8e6,
-        );
+      fog.near = light.near;
+      fog.far = light.far;
+      fog.color.copy(light.horizon);
     }
     const sky = (this.sky = new T.Mesh(
       new T.SphereGeometry(257, 32, 16),
@@ -393,9 +441,9 @@ export class SeasonalPresentation {
         side: T.BackSide,
         depthWrite: false,
         uniforms: {
-          horizon: { value: fog?.color ?? new T.Color(0xb5cee0) },
+          horizon: { value: light.horizon },
           zenith: {
-            value: new T.Color(night ? 0x09112b : wet ? 0x79889b : 0x4775aa),
+            value: light.zenith,
           },
         },
         vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -464,10 +512,10 @@ export class SeasonalPresentation {
       this.motes = new T.Points(
         geo,
         new T.PointsMaterial({
-          color: stage === "mountain" ? 0xff9516 : 0xffecae,
+          color: night ? 0xb5d6ff : stage === "mountain" ? 0xff9516 : 0xffecae,
           size: stage === "mountain" ? 0.135 : 0.064,
           transparent: true,
-          opacity: 0.68,
+          opacity: night ? 0.27 : 0.68,
           depthWrite: false,
         }),
       );
@@ -605,6 +653,7 @@ export class SeasonalPresentation {
       );
     }
     this.field?.update(p, low, reduced ? 0 : dt, camera);
+    w.atmosphere.supporters?.update(camera, this.lightTime.value);
     if (this.motes) {
       this.motes.visible = !low;
       const attr = this.motes.geometry.attributes.position;

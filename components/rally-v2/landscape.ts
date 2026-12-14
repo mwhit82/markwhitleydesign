@@ -1,3 +1,4 @@
+import { daylight } from "./daylight";
 import * as T from "three";
 import { streams, serviceRoad } from "./verges";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -17,12 +18,6 @@ export function isScenic(stage: string): stage is Biome {
   return Object.hasOwn(ground, stage);
 }
 
-function canopyLight(s: StageSelection) {
-  if (s.timeOfDay === "night") return 0x556287;
-  if (s.timeOfDay === "sunset") return 0xeab390;
-  if (s.weather === "fog") return 0xc1ccda;
-  return 0xffffff;
-}
 function randomSource(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -305,6 +300,18 @@ export class Field {
       size: number,
       angle = random() * Math.PI * 2,
     ) => {
+      if (key === "fan") {
+        // Preserve the seeded placement sequence used for the rest of the field.
+        const turn = (random() - 0.5) * 0.45;
+        world.atmosphere.supporters?.add(
+          x,
+          height(x, z),
+          z,
+          angle + turn,
+          size,
+        );
+        return;
+      }
       finish?.addProp(key, x, z, size);
       const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
       if (key === "footbridge")
@@ -396,7 +403,7 @@ export class Field {
       this.crowds.push(new T.Vector3(x, 0, z));
       for (let i = -1; i <= 1; i++)
         add(
-          "fan" + (i + 1),
+          "fan",
           x + Math.sin(yaw) * i + Math.cos(yaw) * side * 0.67,
           z + Math.cos(yaw) * i - Math.sin(yaw) * side * 0.67,
           1,
@@ -459,13 +466,7 @@ export class Field {
           index.nearest(fx, fz).distance > 7.6 &&
           !world.atmosphere.reserved(fx, fz)
         )
-          add(
-            "fan" + (k % 4),
-            fx,
-            fz,
-            0.9 + random() * 0.16,
-            yaw - (side * Math.PI) / 2,
-          );
+          add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
       }
     }
     for (let i = 0; i < 1760; i++) {
@@ -729,7 +730,7 @@ export class Field {
         );
         map.colorSpace = T.SRGBColorSpace;
         map.anisotropy = 2;
-        const color = canopyLight(world.selection);
+        const color = daylight(world.selection).canopy;
         material = new T.MeshBasicMaterial({
           map,
           alphaTest: 0.33,
@@ -820,7 +821,7 @@ export class Field {
       const detail = groundCover.test(key);
       const mesh = new T.InstancedMesh(
         geometry,
-        /^(fan|marshalFlag|windsock)/.test(key)
+        /^(marshalFlag|windsock)/.test(key)
           ? moving
           : botanical.test(key)
             ? leaf
