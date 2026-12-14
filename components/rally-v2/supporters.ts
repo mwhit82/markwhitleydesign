@@ -151,7 +151,7 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
 const capacity = 72 + 21 * 6 + 6;
 export class Supporters {
   ground?: (x: number, z: number) => number;
-  private clock = { value: 0 };
+  readonly clock = { value: 0 };
   private portraits = new T.InstancedBufferAttribute(
     new Float32Array(capacity * 4),
     4,

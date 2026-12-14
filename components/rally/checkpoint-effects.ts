@@ -12,8 +12,26 @@ export class CheckpointEffects {
  private cursor=0;
  private dirty=true;
  private dummy=new T.Object3D();
- constructor(private reduced:boolean){
+ private panels=new Map<string,T.CanvasTexture>();
+ private face(symbol:string,color:string){
+  const cached=this.panels.get(symbol);
+  if(cached)return cached;
+  const canvas=document.createElement("canvas");canvas.width=128;canvas.height=96;
+  const c=canvas.getContext("2d")!;
+  c.fillStyle="#242423";c.fillRect(0,0,128,96);
+  c.fillStyle="#fff6d9";c.fillRect(4,4,120,88);
+  c.fillStyle=color;c.fillRect(8,8,112,80);
+  c.fillStyle="#fffbe4";c.font="900 63px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(symbol,64,52);
+  for(const x of [12,116])for(const y of [12,84]){c.fillStyle="#4a4541";c.fillRect(x-2,y-2,4,4);}
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  this.panels.set(symbol,map);
+  return map;
+ }
+ private history:CheckpointEvent[]=[];
+ private playhead=-1;
+ constructor(private reduced:boolean,private seasonal=false){
   const material=(symbol:string,color:string)=>{
+   if(this.seasonal)return new T.MeshStandardMaterial({map:this.face(symbol,color),roughness:.6,emissive:color,emissiveIntensity:.18});
    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d')!;
    c.fillStyle=color;c.fillRect(0,0,64,64);c.fillStyle='#fff0d4';c.font='bold 52px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(symbol,32,35);
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return new T.MeshStandardMaterial({map,roughness:1,emissive:color,emissiveIntensity:.35});
@@ -43,8 +61,27 @@ export class CheckpointEffects {
    this.particles.visible=visible;
   }
  }
- register(index:number,mesh:T.Mesh){this.flags[index].push({mesh,original:mesh.material});}
+ register(index:number,mesh:T.Mesh){
+  if(this.seasonal && mesh.material instanceof T.MeshStandardMaterial){
+   const mat=mesh.material;
+   mat.map=this.face(index===17?"⚑":String(index+1).padStart(2,"0"),index===17?"#bb8516":"#c43b19");
+   mat.color.set(0xffffff);mat.roughness=.56;mat.emissiveMap=mat.map;
+  }
+  this.flags[index].push({mesh,original:mesh.material});}
+ // Reconstruct accepted and missed gates at the actual crossing times,
+ // including after a replay loop. Do not re-emit live HUD notices.
+ seek(time:number){
+  if(this.playhead<0 || (this.playhead>0 && this.history[this.playhead-1].time>time)){
+   this.clearFlags();
+   this.playhead=0;
+  }
+  while(this.playhead<this.history.length && this.history[this.playhead].time<=time){
+   const event=this.history[this.playhead++];
+   for(const flag of this.flags[event.checkpoint-1])flag.mesh.material=this.materials[event.outcome];
+  }
+ }
  emit(events:CheckpointEvent[]){
+  if(this.seasonal)this.history.push(...events);
   for(const event of events){
    const index=event.checkpoint-1;if(this.states.has(index))continue;this.states.add(index);this.dirty=true;
    for(const flag of this.flags[index]){
@@ -55,7 +92,8 @@ export class CheckpointEffects {
    }
   }
  }
- reset(){this.dirty=true;this.states.clear();this.life.fill(0);for(const pair of this.flags)for(const f of pair)f.mesh.material=f.original;this.update(0);}
+ reset(){this.history.length=0;this.playhead=-1;this.clearFlags();}
+ private clearFlags(){this.dirty=true;this.states.clear();this.life.fill(0);for(const pair of this.flags)for(const f of pair)f.mesh.material=f.original;this.update(0);}
  update(dt:number){
   if(!this.dirty&&!this.particles.visible)return;
   this.dirty=false;let live=false;
@@ -66,5 +104,5 @@ export class CheckpointEffects {
   }
   this.particles.visible=live;this.particles.instanceMatrix.needsUpdate=true;
  }
- dispose(){for(const m of Object.values(this.materials)){m.map?.dispose();m.dispose();}for(const pair of this.flags)for(const f of pair){const m=Array.isArray(f.original)?f.original:[f.original];m.forEach(material=>material.dispose());}}
+ dispose(){for(const map of this.panels.values())map.dispose();this.panels.clear();for(const m of Object.values(this.materials)){if(!this.seasonal)m.map?.dispose();m.dispose();}for(const pair of this.flags)for(const f of pair){const m=Array.isArray(f.original)?f.original:[f.original];m.forEach(material=>material.dispose());}}
 }

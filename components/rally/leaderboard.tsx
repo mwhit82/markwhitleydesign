@@ -74,6 +74,6 @@ export function Leaderboard({selection,result,onClose,seasons=false}:{seasons?:b
     <div className={styles.boardRows} tabIndex={0} aria-label="Ranked times"><ol>{entries.map(entry=><li key={entry.rank} className={entry.mine?styles.myRow:''}>{row(entry)}</li>)}</ol>{!loading&&!error&&!entries.length&&<p>{period==='weekly'?'No times this week yet. Set the first one.':'No all-time records yet. Set the first one.'}</p>}{loading&&<p role="status">Loading times…</p>}{more&&<button disabled={loading} onClick={showMore}>Show 20 more</button>}</div>
     {seasons&&me&&<p role="status">Your position #{me.rank} · {me.rank===1?"Leading the board":gap!==null?`+${gap.toFixed(2)}s to #${me.rank-1}`:"Ranked"}</p>}
     {me&&!entries.some(e=>e.mine)&&<div className={styles.myRank}><small>YOUR POSITION</small><div>{row(me)}</div></div>}
-    {!me&&!loading&&!error&&<p>Complete and submit a run to see your position.</p>}
+    {!me&&!loading&&!error&&<p>{seasons?"Finish a clean run to see your position.":"Complete and submit a run to see your position."}</p>}
   </div>;
 }

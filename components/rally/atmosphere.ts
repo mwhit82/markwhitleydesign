@@ -120,7 +120,7 @@ export class Atmosphere {
     count++;
    }
   }
-  const flagPositions=this.spectators.filter((p,i)=>i%4===0).map(p=>new T.Vector3(p.x-Math.sin(p.angle)*1.5,0,p.z-Math.cos(p.angle)*1.5)).filter(p=>points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>7)&&!this.reserved(p.x,p.z));this.group.add(internationalFlags(flagPositions));
+  const flagPositions=this.spectators.filter((p,i)=>i%4===0).map(p=>new T.Vector3(p.x-Math.sin(p.angle)*1.5,0,p.z-Math.cos(p.angle)*1.5)).filter(p=>points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>7)&&!this.reserved(p.x,p.z));this.group.add(internationalFlags(flagPositions,supporters?.clock));
   if(supporters)this.group.add(supporters.mesh);
   else if(this.people&&this.arms){
    this.people.count=count*3;this.arms.count=count*2;this.group.add(this.people,this.arms);

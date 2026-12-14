@@ -37,14 +37,32 @@ export class JumpFountains{
  }
 }
 /** One atlas and one instanced flag draw, with Nordic crosses and tricolours. */
-export function internationalFlags(positions:T.Vector3[]){
+export function internationalFlags(positions:T.Vector3[], breeze?:{value:number}){
  const group=new T.Group(),canvas=document.createElement('canvas');canvas.width=1024;canvas.height=64;const p=canvas.getContext('2d')!;
  const palettes=[['#1255a4','#f8ce38'],['#f5efdc','#2461a6'],['#c63c3b','#f5efdc'],['#f5efdc','#dc363a'],['#239259','#f5efdc','#db4942'],['#294a96','#f5efdc','#d74543'],['#282d32','#d33c37','#ebc13d'],['#f5efdc','#d3423e']];
  palettes.forEach((c,i)=>{const x=i*128;p.fillStyle=c[0];p.fillRect(x,0,128,64);if(i<3){p.fillStyle=c[1];p.fillRect(x+36,0,12,64);p.fillRect(x,26,128,12);}else if(i===3||i===7){p.fillStyle=c[1];p.beginPath();p.arc(x+64,32,17,0,Math.PI*2);p.fill();}else for(let k=0;k<3;k++){p.fillStyle=c[k];if(i===6)p.fillRect(x,k*64/3,128,64/3);else p.fillRect(x+k*128/3,0,128/3,64);}});
- const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;const geo=new T.PlaneGeometry(2.6,1.3,4,1),uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)/8);const offsets=new T.InstancedBufferAttribute(new Float32Array(positions.map((_,i)=>i%8/8)),1);geo.setAttribute('flagOffset',offsets);
+ const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;const geo=new T.PlaneGeometry(2.6,1.3,breeze?12:4,breeze?3:1),uv=geo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)/8);const offsets=new T.InstancedBufferAttribute(new Float32Array(positions.map((_,i)=>i%8/8)),1);geo.setAttribute('flagOffset',offsets);
  const mat=new T.MeshStandardMaterial({map:texture,roughness:1,side:T.DoubleSide});mat.onBeforeCompile=s=>{s.vertexShader='attribute float flagOffset;\n'+s.vertexShader;s.vertexShader=s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv.x+=flagOffset;');};mat.customProgramCacheKey=()=> 'rally-flags-v31';
+ if(breeze){
+  mat.customProgramCacheKey=()=>"rally-v2-fabric";
+  mat.onBeforeCompile=s=>{
+   s.uniforms.breeze=breeze;
+   s.vertexShader="uniform float breeze; attribute float flagOffset; varying float fold;\n"+s.vertexShader
+    .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv.x=flagOffset+.002+uv.x*.968;")
+    .replace("#include <begin_vertex>",`#include <begin_vertex>
+      float span=uv.x*8.;
+      float phase=span*10.-breeze*4.3+flagOffset*31.+uv.y*.58;
+      float ripple=sin(phase)+.27*sin(phase*2.1);
+      transformed.z+=span*.21*ripple;
+      transformed.y+=span*(.086*ripple-.18*span);
+      transformed.x-=span*.16;
+      fold=.84+.14*cos(phase)+.09*cos(phase*2.1);`);
+   s.fragmentShader="varying float fold;\n"+s.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.rgb*=fold;");
+  };
+ }
  const flags=new T.InstancedMesh(geo,mat,positions.length),poles=new T.InstancedMesh(new T.CylinderGeometry(.05,.065,4,5),new T.MeshStandardMaterial({color:'#d4cdb6',roughness:1}),positions.length),o=new T.Object3D();
- positions.forEach((v,i)=>{o.position.copy(v).setY(v.y+2);o.rotation.set(0,0,0);o.updateMatrix();poles.setMatrixAt(i,o.matrix);o.position.copy(v).add(new T.Vector3(1.3,3.1,0));o.rotation.y=i*.73;o.updateMatrix();flags.setMatrixAt(i,o.matrix);});group.add(flags,poles);return group;
+ positions.forEach((v,i)=>{o.position.copy(v).setY(v.y+2);o.rotation.set(0,0,0);o.updateMatrix();poles.setMatrixAt(i,o.matrix);o.rotation.y=breeze?.52+Math.sin(i*3.8)*.38:i*.73;
+  o.position.copy(v).add(new T.Vector3(breeze?1.3*Math.cos(o.rotation.y):1.3,3.1,breeze?-1.3*Math.sin(o.rotation.y):0));o.updateMatrix();flags.setMatrixAt(i,o.matrix);});group.add(flags,poles);return group;
 }
 /** Small ground-level details outside the ranked driving corridor. */
 export function roughShoulders(points:T.Vector3[],color:string,reserved:(x:number,z:number)=>boolean){

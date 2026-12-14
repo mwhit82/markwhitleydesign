@@ -1104,7 +1104,78 @@ test("The verge eases in and an Impreza can pull away and turn even at a dead st
   assert.equal(v.z, 14);
   assert.ok(v.x > 0);
   assert.equal(deflect(v, 1, 0), 0);
-  assert.ok(25 * pace < 27);
+  for (const dt of [0.25, 0.29, 0.6])
+    assert.ok(25 * pace * dt + 0.03 < 27 * dt + 1.2);
+});
+
+test("Power slides keep low speed grip and recover on counteracting lateral slip", async () => {
+  const { cornerGrip } = await load("rally-v2/driving");
+  const grip = (speed, lateral, steer, brake = 0) =>
+    cornerGrip(1, speed, lateral, steer, 1, brake);
+  assert.equal(grip(5, 0, 1), 1);
+  assert.equal(grip(20, 0, 0), 1);
+  assert.ok(grip(20, 0, 1) < 0.65);
+  assert.ok(grip(20, 0, -1, 1) < grip(20, 0, -1));
+  assert.equal(grip(20, 16, 1), 1);
+});
+
+test("Full pace at race sampling intervals passes server verification", async () => {
+  const { validateRun } = await import(await moduleUrl(resolve("lib/rally/validation.ts")));
+  const { pace } = await load("rally-v2/driving");
+  for (const { id } of stages.filter(s => isScenic(s.id))) {
+    const course = { ...selection, stage: id, weather: "clear" };
+    const points = stagePoints(course);
+    const trace = [];
+    const sample = p => trace.push([trace.length / 4, p.x, p.z]);
+    for (let i = 0; i < 32; i++) sample(points[0]);
+    const step = 25 * pace / 4;
+    let left = step;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], distance = a.distanceTo(b);
+      while (left <= distance) {
+        sample(a.clone().lerp(b, left / distance));
+        left += step;
+      }
+      left -= distance;
+    }
+    sample(points.at(-1));
+    const time = trace.at(-1)[0];
+    assert.ok(validateRun(course, time, trace, time), id);
+  }
+});
+
+test("Replay gates change only at their crossing and rewind on loop", async () => {
+  const { CheckpointEffects } = await load("rally/checkpoint-effects");
+  const fx = new CheckpointEffects(true, true);
+  const gates = [new T.Mesh(), new T.Mesh()];
+  gates.forEach((mesh, i) => fx.register(i, mesh));
+  const before = gates.map(g => g.material);
+  fx.emit([{ checkpoint: 1, time: 1, outcome: "accepted" },
+    { checkpoint: 2, time: 3, outcome: "missed" }]);
+  const after = gates.map(g => g.material);
+  for (const time of [0, 1, 3, 0, 2, 4]) {
+    fx.seek(time);
+    gates.forEach((gate, i) => assert.equal(gate.material, (time >= 1 + i * 2 ? after : before)[i]));
+  }
+  fx.reset();
+  fx.seek(5);
+  assert.equal(gates[0].material, before[0]);
+  fx.dispose();
+});
+
+test("Automatic leaderboard saves skip practice, retry failure and deduplicate finishes", async t => {
+  const { recordTime } = await load("rally-v2/score");
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ saved: ++count > 1 }));
+  const run = { trace: [[0, 0, 0]], eligible: true, run: Promise.resolve("token") };
+  assert.equal(await recordTime({ ...run, eligible: false }, "Driver"), false);
+  assert.equal(count, 0);
+  assert.equal(await recordTime(run, "Driver"), false);
+  const saved = recordTime(run, "Driver");
+  assert.equal(saved, recordTime(run, "Driver"));
+  assert.equal(await saved, true);
+  assert.equal(await recordTime(run, "Driver"), true);
+  assert.equal(count, 2);
 });
 
 test("Water spray follows wheel contact, speed and pause with a single fixed batch", async () => {

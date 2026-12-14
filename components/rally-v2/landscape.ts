@@ -133,6 +133,36 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
   base.geometry = geo;
   base.position.set(0, 0, 0);
   base.castShadow = false;
+  // Sample the same terrain grid and grain on the raised embankments. Their
+  // source vertices are in road coordinates (X, -Z, elevation).
+  const jump = world.root?.getObjectByName("jump-earth");
+  if (jump instanceof T.Mesh) {
+    const geometry = jump.geometry as T.BufferGeometry;
+    const points = geometry.attributes.position;
+    const shades = new T.BufferAttribute(new Float32Array(points.count * 3), 3);
+    for (let i = 0; i < points.count; i++) {
+      const a = gridPosition(points.getX(i)),
+        b = gridPosition(-points.getY(i));
+      const ix = Math.floor(a),
+        iz = Math.floor(b),
+        n = ix + 121 * iz;
+      const u = a - ix,
+        v = b - iz;
+      for (let j = 0; j < 3; j++) {
+        const k = n * 3 + j;
+        shades.array[i * 3 + j] =
+          u + v <= 1
+            ? colors[k] * (1 - u - v) + colors[k + 3] * u + colors[k + 363] * v
+            : colors[k + 366] * (u + v - 1) +
+              colors[k + 363] * (1 - u) +
+              colors[k + 3] * (1 - v);
+      }
+      geometry.attributes.uv.setXY(i, a / 120, 1 - b / 120);
+    }
+    geometry.setAttribute("color", shades);
+    jump.material.dispose();
+    jump.material = mat;
+  }
   // Interpolate the same diagonal as PlaneGeometry, including the outer skirt.
   return (x: number, z: number) => {
     const a = gridPosition(x),
@@ -570,7 +600,8 @@ export class Field {
         shader.vertexShader.replace(
           "#include <color_vertex>",
           `#include <color_vertex>
-        vColor.rgb*=.91+.065*sin(position.x*.087+position.z*.17+drift*.24)+.04*cos(position.z*.207-drift*.18);
+        vec3 groundPos=(modelMatrix*vec4(position,1.)).xyz;
+        vColor.rgb*=.91+.065*sin(groundPos.x*.087+groundPos.z*.17+drift*.24)+.04*cos(groundPos.z*.207-drift*.18);
       `,
         );
     };

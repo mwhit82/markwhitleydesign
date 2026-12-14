@@ -1,3 +1,4 @@
+import { daylight } from "./daylight";
 import { passingCars } from "./traffic";
 import * as T from "three";
 import { RouteIndex } from "../rally/route-index";
@@ -29,6 +30,9 @@ export function streams(
     vertices: number[] = [],
     triangles: number[] = [],
     uv: number[] = [];
+  // The raised earth runs 13 m out from the centreline. Keep the entire
+  // channel clear so the bank cannot bury the water or the footbridge.
+  const clearance = world.root?.getObjectByName("jump-earth") ? 14.5 : 9.5;
   const used: number[] = [];
   for (const anchor of [31, 261, 477]) {
     let found = false;
@@ -43,7 +47,7 @@ export function streams(
         const at = (t: number, offset = 0) => {
           const w =
             side *
-              (11.3 + 0.54 * Math.sin(t * 0.36) + 0.65 * Math.sin(t * 0.16)) +
+              (clearance + 1.8 + 0.54 * Math.sin(t * 0.36) + 0.65 * Math.sin(t * 0.16)) +
             offset;
           return { x: p.x + d.x * t + d.z * w, z: p.z + d.z * t - d.x * w };
         };
@@ -51,7 +55,7 @@ export function streams(
         if (
           path.some(
             ({ x, z }) =>
-              index.nearest(x, z).distance < 9.5 ||
+              index.nearest(x, z).distance < clearance ||
               world.atmosphere.reserved(x, z) ||
               reserved.some(
                 (q) => (x - q.x) ** 2 + (z - q.z) ** 2 < (q.r + 1.4) ** 2,
@@ -108,33 +112,68 @@ export function streams(
   g.setIndex(triangles);
   const ice = world.selection.stage === "alpine",
     night = world.selection.timeOfDay === "night";
+  const light = daylight(world.selection);
+  const tint = light.sky.clone().lerp(light.sun, 0.4);
   const mesh = new T.Mesh(
     g,
     new T.ShaderMaterial({
       side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      fog: true,
       uniforms: {
+        ...T.UniformsUtils.clone(T.UniformsLib.fog),
         drift: wind,
         water: {
-          value: new T.Color(ice ? 0x8eaebd : night ? 0x172836 : 0x496964),
+          value: new T.Color(ice ? 0x93aebc : 0x445c50)
+            .multiply(tint)
+            .multiplyScalar(night ? 0.36 : 1),
         },
-        bank: { value: new T.Color(ice ? 0xe0edf3 : 0x53463b) },
+        bank: {
+          value: new T.Color(ice ? 0xd4dfeb : 0x665543)
+            .multiply(tint)
+            .multiplyScalar(night ? 0.26 : 1),
+        },
+        sky: { value: light.horizon.clone().lerp(light.zenith, 0.55) },
         speed: { value: ice ? 0 : 1 },
       },
-      vertexShader:
-        "varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec2 st; uniform float drift,speed; uniform vec3 water,bank;
-    void main(){
-      float t=st.y*7.+drift*2.2*speed;
-      float d=abs(st.x)+.052*sin(st.y*8.)+.04*cos(st.y*17.);
-      float line=sin(t+sin(5.*st.x+t*.35)+.6*cos(t*1.76));
-      vec3 c=water*(.91+.24*line+.21*d)+vec3(.13,.16,.16)*smoothstep(.965,1.,line);
-      c=mix(c,bank*(.84+.13*cos(t*3.)+.22*d),smoothstep(.85,1.06,d));
-      gl_FragColor=vec4(c,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
+      vertexShader: `varying vec2 st;
+      #include <fog_pars_vertex>
+      void main(){st=uv; vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+      fragmentShader: `varying vec2 st; uniform float drift,speed; uniform vec3 water,bank,sky;
+      #include <fog_pars_fragment>
+      float hash(vec2 p){
+        vec3 v=fract(p.xyx*.1031);
+        v+=dot(v,v.yzx+33.33);
+        return fract((v.x+v.y)*v.z);
+      }
+      float ripple(vec2 p){
+        vec2 i=floor(p), f=fract(p);
+        f=f*f*(3.-2.*f);
+        return 2.*mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+                      mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y)-1.;
+      }
+      void main(){
+        float t=drift*speed;
+        float a=ripple(st*vec2(1.6,.8)+vec2(0.,t*.26));
+        float b=ripple(st*vec2(3.,4.2)+vec2(a,t*1.3+a));
+        float fine=ripple(st*vec2(6.,13.)+vec2(-t*.6,t*3.)+b);
+        float d=abs(st.x)+.08*a+.04*fine;
+        float reflection=.075+.048*b+.032*a+.24*smoothstep(.94,1.75,fine+b);
+        vec3 c=mix(water*(.94+.12*a+.065*fine),sky,reflection);
+        c=mix(c,bank*(.9+.1*a+.11*fine),smoothstep(.67,1.04,d));
+        float opacity=(1.-smoothstep(1.,1.35,d))*(1.-smoothstep(12.,14.,abs(st.y)));
+        gl_FragColor=vec4(c,opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
     }),
   );
+  mesh.material.forceSinglePass = true;
   mesh.name = "creek";
   group.add(mesh);
 }

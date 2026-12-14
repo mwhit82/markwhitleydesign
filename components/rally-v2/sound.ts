@@ -148,7 +148,7 @@ export class SeasonalSound {
 
   // Decode once, independently of the engine and pace notes. The existing
   // audio context owns unlock, transport, interruption handling and mute.
-  private async loadMusic() {
+  private async loadMusic(retry = true) {
     const ctx = this.context,
       master = this.master;
     const { signal } = this.musicAbort;
@@ -172,7 +172,7 @@ export class SeasonalSound {
           signal,
         },
       );
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Music request failed");
       const data = await response.arrayBuffer();
       if (signal.aborted) return;
       // Keep the mono recording at its native rate instead of expanding
@@ -193,7 +193,13 @@ export class SeasonalSound {
       source.connect(level).connect(master);
       this.startRecord();
     } catch (error) {
-      if (!signal.aborted) console.warn("Rally music unavailable", error);
+      if (!signal.aborted && retry) {
+        // A failed countdown fetch should not silence the full run.
+        setTimeout(() => {
+          if (!signal.aborted) void this.loadMusic(false);
+        }, 650);
+      } else if (!signal.aborted)
+        console.warn("Rally music unavailable", error);
     } finally {
       if (!signal.aborted) this.musicLoading = false;
     }
@@ -282,8 +288,8 @@ export class SeasonalSound {
         this.musicLevel.gain,
         this.musicEnabled && this.started
           ? this.volume *
-              (this.index >= 0 ? playlist[this.index].level : 1.3) *
-              (speaking ? 0.24 : 1)
+              (this.index >= 0 ? playlist[this.index].level * 1.45 : 1.3) *
+              (speaking ? 0.36 : 1)
           : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,
       );

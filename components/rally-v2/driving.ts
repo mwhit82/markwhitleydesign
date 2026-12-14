@@ -1,6 +1,25 @@
 import type { Vector3 } from "three";
 
-export const pace = 1.06;
+export const pace = 1.14;
+
+// Let the tail rotate under power, then recover grip as the driver unwinds
+// the steering or the slip angle grows. Brake + Go gives touch users a kick.
+export function cornerGrip(
+  grip: number,
+  speed: number,
+  lateral: number,
+  steer: number,
+  throttle: number,
+  brake: number,
+) {
+  const load =
+    Math.min(1, Math.max(0, (speed - 6) / 10)) * Math.abs(steer) * throttle;
+  const catchSlide = Math.min(
+    1,
+    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.42) * 3),
+  );
+  return grip * (1 - load * (1 - catchSlide) * (0.44 + 0.22 * brake));
+}
 
 // Ease over the edge of the road. Grass limits sustained top speed without
 // taking away the traction needed to drive back towards the next gate.
