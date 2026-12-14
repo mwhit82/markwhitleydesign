@@ -45,7 +45,7 @@
 }
 @media (max-width: 700px) and (orientation: portrait) {
   .preview [data-mode="garage"] [data-edition] {
-    width: min(44vw, calc(100% - 222px));
+    width: min(42vw, calc(100% - 244px - var(--safe-left) - var(--safe-right)));
     top: calc(var(--safe-top) + 3px);
   }
 }
@@ -113,7 +113,7 @@
 }
 .preview [data-mode] [data-call] {
   border-radius: 9px;
-  border-left: 3px solid var(--accent);
+  border: var(--rim);
   font-style: italic;
   font-weight: 800;
 }
@@ -188,7 +188,6 @@
 .clockLabel b {
   color: var(--accent);
   letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .chrono strong {
   display: block;
@@ -247,7 +246,6 @@
 .split span {
   font-size: 10px;
   letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 .split b {
   color: var(--accent);
@@ -548,7 +546,6 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .garageLoader i {
   height: 3px;
@@ -657,7 +654,6 @@
 .preview [aria-label="Race results"] > div > small {
   display: block;
   font: var(--rally-label);
-  text-transform: uppercase;
   letter-spacing: 0.14em;
   color: var(--accent);
 }
@@ -831,7 +827,7 @@
   isolation: isolate;
   overflow: hidden;
   border: none;
-  background: #ffe000;
+  background: linear-gradient(#ffe000 71%, #ffaf32 85%, #f2719e 94%, #9b39ed);
   color: #100b13;
   font-size: 17px;
   font-style: italic;
@@ -844,44 +840,81 @@
 .preview
   [data-mode][data-quality]
   :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
-  button[data-menu-default]::before {
+  button[data-menu-default]::before,
+.preview
+  [data-mode][data-quality]
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  button[data-menu-default]::after {
   content: "";
   position: absolute;
-  inset: 0 -35%;
+  inset: auto auto 0 0;
+  width: 200%;
+  height: 42%;
   z-index: -1;
-  background:
-    radial-gradient(
-      ellipse 26% 49% at 33% 108%,
-      #6410d9 12%,
-      #a132f7 42%,
-      #f071ab 64%,
-      #ff9e4d 78%,
-      transparent
-    ),
-    radial-gradient(
-      ellipse 36% 55% at 85% 110%,
-      #4712ac 10%,
-      #952af8 38%,
-      #ec6cb2 59%,
-      #ffab32 80%,
-      transparent
-    ),
-    linear-gradient(transparent 72%, #ff9a37 86%, #af39f2);
   pointer-events: none;
+  transform-origin: bottom left;
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+}
+/* Each layer travels exactly one tile. Different periods and changing
+   crest heights let the two currents merge without reversing direction. */
+.preview
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  button[data-menu-default]::before {
+  background-image: radial-gradient(
+    ellipse 50% 124% at 50% 124%,
+    #6810db 18%,
+    #ab3af8 43%,
+    #f371a5 65%,
+    #ffae34 83%,
+    transparent
+  );
+}
+.preview
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  button[data-menu-default]::after {
+  background-image: radial-gradient(
+    ellipse 43% 118% at 50% 121%,
+    #4d0ebc 12%,
+    #8f25f2 42%,
+    #d458edb8 64%,
+    #ff91925c 83%,
+    transparent
+  );
+  translate: -24% 0;
+  transform: scaleY(0.83);
 }
 @media (prefers-reduced-motion: no-preference) {
   .preview
     :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
     button[data-menu-default]::before {
-    animation: slipstream 5s ease-in-out infinite alternate;
+    animation:
+      slipstream 6.8s linear -1.8s infinite,
+      swell 4.6s ease-in-out -1.2s infinite;
+  }
+  .preview
+    :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+    button[data-menu-default]::after {
+    animation:
+      slipstream 4.3s linear -3.4s infinite,
+      swell 3.7s ease-in-out -3s infinite;
   }
 }
 @keyframes slipstream {
   from {
-    transform: translateX(-12%);
+    translate: -50% 0;
   }
   to {
-    transform: translateX(12%);
+    translate: 0 0;
+  }
+}
+@keyframes swell {
+  0%,
+  100% {
+    transform: scaleY(0.68);
+  }
+  50% {
+    transform: scaleY(1.08);
   }
 }
 @media (min-width: 701px) and (min-height: 551px) and (prefers-reduced-motion: no-preference) {
@@ -964,6 +997,16 @@
   }
 }
 
+.preview [data-mode][data-quality] [aria-label="Events"] button[data-launch] {
+  background: var(--accent);
+  color: #080808;
+  justify-content: center;
+  letter-spacing: 0;
+  font-size: 16px;
+  font-weight: 900;
+  font-style: italic;
+  padding: 14px;
+}
 /* Destination atlas */
 .preview [data-mode][data-quality] .seasons button {
   flex-direction: column;

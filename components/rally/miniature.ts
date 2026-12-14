@@ -23,7 +23,7 @@ export class MiniatureRenderer {
   private budget: FrameBudget | MobileBudget;
   private bufferRatio = 0;
   get lean() {
-    return !!this.prefix && this.tier >= 3;
+    return !!this.prefix && (this.tier >= 3 || (this.graphics==='auto' && this.budget instanceof MobileBudget && this.budget.lean));
   }
   graphics: Graphics = 'high';
   low = false;
@@ -161,10 +161,11 @@ export class MiniatureRenderer {
       this.resizeMobile();
     }
   }
-  render(camera: T.Camera, dt: number, active: boolean) {
+
+  render(camera: T.Camera, dt: number, active: boolean,gpuMs=0) {
     if (this.prefix) {
       if (active && this.graphics === 'auto') {
-        const tier = this.budget.sample(dt, this.tier);
+        const tier = this.budget.sample(dt, this.tier,gpuMs);
         // High to Ultra doubles the pixel budget. Allocate that larger buffer
         // in the garage, never halfway through a stage.
         if (tier === 0 && this.tier===1 && !this.garage) {

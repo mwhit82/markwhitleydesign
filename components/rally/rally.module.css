@@ -491,7 +491,7 @@
 .game[data-quality] .boardTabs button {flex:1;padding:4px 1px;font-size:clamp(10px,2.6vw,14px);}
 .game[data-quality] .boardTabs button:hover {border-color:var(--accent);}
 
-.song{position:absolute;right:var(--safe-right);top:calc(var(--safe-top) + 86px);z-index:7;pointer-events:none;animation:songFade 4s both;background:#090909d9;padding:8px 10px;font-size:11px;font-weight:700;border-radius:6px;border-left:3px solid var(--accent);}
+.song{position:absolute;right:var(--safe-right);top:calc(var(--safe-top) + 86px);z-index:7;pointer-events:none;animation:songFade 4s both;background:#090909d9;padding:8px 10px;font-size:11px;font-weight:700;border-radius:6px;border:var(--rim);}
 @keyframes songFade{0%,100%{opacity:0}10%,85%{opacity:1}}
 .credits{display:inline-flex;align-items:center;color:var(--accent);min-height:44px;font-size:13px;}
 @media(max-height:550px){.song{top:calc(var(--safe-top) + 54px)}}
@@ -512,3 +512,5 @@
 @media (min-width:700px) and (min-height:580px){
 .game[data-quality] [data-performance]{top:calc(var(--safe-top) + 148px);}
 }
+
+.game[data-quality] :is(.arrival,.notice,.rotateHint) {border:var(--rim);}

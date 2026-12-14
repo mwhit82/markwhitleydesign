@@ -1,3 +1,4 @@
+import {daily,matches,tourStage} from '../../../../components/rally-v2/competition';
 import {competition,supportsStage} from '../../../../lib/rally/edition';
 import {boardWindow,readBoardWindow,periodBoardKey} from '../../../../lib/rally/period';
 import { configured, player, redis, rateLimit, sameOrigin } from '../../../../lib/rally/store';
@@ -17,7 +18,11 @@ export async function GET(request:Request) {
     const selection={...(q.has('tour')?{tour:Number(q.get('tour'))}:{}),...(q.has('region')?{region:q.get('region')}:{}),...(q.has('laps')?{laps:Number(q.get('laps'))}:{}),...(q.has('circuitVersion')?{circuitVersion:Number(q.get('circuitVersion'))}:{}),stage:q.get('stage'),weather:q.get('weather'),reverse:q.get('reverse')==='true',timeOfDay:q.get('timeOfDay')??'midday',track:q.has('track')?Number(q.get('track')):1};
     const offset=Number(q.get('offset')||0),car=q.get('car');
     if(!space||!validSelection(selection)||!supportsStage(space,selection)||!Number.isInteger(offset)||offset<0||offset>100000 || (car!==null&&!validCar(Number(car),selection))) return Response.json({error:'Invalid board'},{status:400});
-    const board=periodBoardKey(`${space}:${boardKey(selection)}${car===null?'':`:car${car}`}`,window);
+    const challenge=q.has('daily')?daily():null;
+    if(challenge&&(space!=="rally2"||challenge.date!==q.get('daily')||car===null||!matches(selection,Number(car),challenge)))return Response.json({error:'Challenge has changed'},{status:409});
+    const tour=q.get("championship")==="1";
+    if(tour&&(space!=="rally2"||challenge||car!==null))return Response.json({error:"Invalid championship"},{status:400});
+    const board=tour?"rally2:tour:1":challenge?'rally2:daily:'+challenge.date:periodBoardKey(`${space}:${boardKey(selection)}${car===null?'':`:car${car}`}`,window);
     const id=await player();
     const [rows,total,rank]=await Promise.all([redis<string[]>('ZRANGE',board,offset,offset+19,'WITHSCORES'),redis<number>('ZCARD',board),id?redis<number|null>('ZRANK',board,id):null]);
     const ids=rows.filter((_,i)=>i%2===0);
@@ -36,12 +41,40 @@ export async function GET(request:Request) {
 const saveScript=`
 if not redis.call('GET',KEYS[1]) then return 0 end
 redis.call('DEL',KEYS[1])
-for i=2,#KEYS do
+local stage=tonumber(ARGV[5]) or 0
+local count=#KEYS
+if stage>0 then count=count-2 end
+for i=2,count do
  local old=redis.call('ZSCORE',KEYS[i],ARGV[1])
  if not old or tonumber(ARGV[2])<tonumber(old) then
   redis.call('ZADD',KEYS[i],ARGV[2],ARGV[1])
   redis.call('HSET',KEYS[i]..':info',ARGV[1],ARGV[3])
   if i<=3 and ARGV[4]~='' then redis.call('HSET',KEYS[i]..':replays',ARGV[1],ARGV[4]) else redis.call('HDEL',KEYS[i]..':replays',ARGV[1]) end
+ end
+ if i==6 then
+  redis.call('EXPIRE',KEYS[i],172800)
+  redis.call('EXPIRE',KEYS[i]..':info',172800)
+ end
+end
+-- Only accumulate independently validated stages in sequence for this driver.
+if stage>0 then
+ local progress=KEYS[count+1]
+ local cup=KEYS[count+2]
+ local prior=redis.call('HGET',progress,'stage')
+ if stage==1 or (tonumber(prior)==stage-1 and redis.call('HGET',progress,'car')==ARGV[6]) then
+  local total=tonumber(ARGV[2])
+  if stage>1 then total=total+tonumber(redis.call('HGET',progress,'time')) end
+  if stage<7 then
+   redis.call('HSET',progress,'stage',stage,'car',ARGV[6],'time',total)
+   redis.call('EXPIRE',progress,2592000)
+  else
+   local best=redis.call('ZSCORE',cup,ARGV[1])
+   if not best or total<tonumber(best) then
+    redis.call('ZADD',cup,total,ARGV[1])
+    redis.call('HSET',cup..':info',ARGV[1],ARGV[3])
+   end
+   redis.call('DEL',progress)
+  end
  end
 end
 return 1`;
@@ -59,12 +92,16 @@ export async function POST(request:Request) {
     if(!await rateLimit(id,'submit',6)) return Response.json({error:'Please wait a minute before submitting again.'},{status:429});
     const raw=await redis<string|null>('GET',`${space}:run:${run}`);
     if(!raw) return Response.json({error:'This run expired or was already submitted. Start a new run.'},{status:400});
-    const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number};
+    const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number;championship?:boolean};
     if(stored.player!==id || !validateRun(stored.selection,time,trace,(Date.now()-stored.started)/1000)) return Response.json({error:'This run could not be verified. Complete a new stage without resetting the car.'},{status:400});
     if(replay!==undefined && !replayAgrees(replay,stored.selection,stored.car,time,trace))return Response.json({error:'Replay does not match this run.'},{status:400});
     const board=`${space}:${boardKey(stored.selection)}`;
     const window=boardWindow('weekly',new Date(stored.started));
-    const saved=await redis<number>('EVAL',saveScript,5,`${space}:run:${run}`,board,`${board}:car${stored.car}`,periodBoardKey(board,window),periodBoardKey(`${board}:car${stored.car}`,window),id,Math.round(time*1000),JSON.stringify({name:name.trim(),car:stored.car}),replay ? JSON.stringify(replay) : "");
+    const challenge=daily(new Date(stored.started));
+    const extra=space==="rally2"&&matches(stored.selection,stored.car,challenge)?["rally2:daily:"+challenge.date]:[];
+    const stage=space==="rally2"&&stored.championship?tourStage(stored.selection):0;
+    if(stage)extra.push("rally2:tour:1:progress:"+id,"rally2:tour:1");
+    const saved=await redis<number>('EVAL',saveScript,5+extra.length,`${space}:run:${run}`,board,`${board}:car${stored.car}`,periodBoardKey(board,window),periodBoardKey(`${board}:car${stored.car}`,window),...extra,id,Math.round(time*1000),JSON.stringify({name:name.trim(),car:stored.car}),replay ? JSON.stringify(replay) : "",stage,stored.car);
     if(!saved) return Response.json({error:'Run already submitted.'},{status:409});
     return Response.json({saved:true,week:window.week});
   } catch {return Response.json({error:'Could not submit the time. Please try again.'},{status:503});}

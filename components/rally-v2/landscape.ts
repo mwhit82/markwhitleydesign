@@ -700,6 +700,7 @@ export class Field {
           add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
       }
     }
+    const grove=valueNoise(853);
     for (let i = 0; i < (yard ? yard.features * 200 : 1760); i++) {
       const x = (random() * 244 - 122) * (yard ? 1.6 : 1),
         z = (random() * 244 - 122) * (yard ? 1.6 : 1);
@@ -718,7 +719,7 @@ export class Field {
             : stage === "desert"
               ? ["pear", "yucca", "saguaro", "pear", "saguaro"][i % 5]
               : tree();
-      add(kind, x, z, cliff ? 1.8 + random() * 2.7 : 0.74 + random() * 0.69);
+      add(kind, x, z, cliff ? 1.8 + random() * 2.7 : 0.73 + random() * 0.65 + .27*grove(x*.077,z*.077));
     }
     for (
       let i = 10;
@@ -812,7 +813,7 @@ export class Field {
           "#include <color_vertex>",
           `#include <color_vertex>
         vec3 groundPos=(modelMatrix*vec4(position,1.)).xyz;
-        vColor.rgb*=.91+.065*sin(groundPos.x*.087+groundPos.z*.17+drift*.24)+.04*cos(groundPos.z*.207-drift*.18);
+        vColor.rgb*=.90+.091*sin(groundPos.x*.087+groundPos.z*.17+drift*.24)+.04*cos(groundPos.z*.207-drift*.18);
       `,
         );
     };

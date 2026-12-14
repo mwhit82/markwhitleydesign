@@ -1,5 +1,5 @@
 import { mountainStage,courseScale,lapCount, boardKey, validSelection, compatibleCar, stagePoints, checkpointIndices, type StageSelection } from './stages';
-export type GhostSource = 'off' | 'personal' | 'leader';
+export type GhostSource = 'off' | 'personal' | 'leader' | 'rival';
 export type Replay = { version:1|2; car:number; selection:StageSelection; time:number; samples:number[][] };
 export function replayKey(selection:StageSelection,car:number) {return `rally-replay:${boardKey(selection)}:${car}`;}
 export function validReplay(value:unknown): value is Replay {
@@ -43,7 +43,7 @@ export function checkpointSplits(replay:Replay):(number|undefined)[]{
 }
 
 // Kept only for the instant replay. The server and personal ghost format stay unchanged.
-export type MotorSample={time:number;speed:number;rpm:number;limited:boolean;throttle:number;brake:number;corner:number;sliding:boolean};
+export type MotorSample={hand?:boolean;steer?:number;time:number;speed:number;rpm:number;limited:boolean;throttle:number;brake:number;corner:number;sliding:boolean};
 export function replayMotor(samples:MotorSample[],time:number){
  if(!samples.length)return;
  let lo=0,hi=samples.length-1;

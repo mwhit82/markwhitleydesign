@@ -51,9 +51,15 @@ export class MobileBudget {
   private good = 0;
   private cooldown = 0;
   private ceiling = 0;
+  private steady = 0;
+  private pressure = 0;
+  private retry = 0;
+  get lean() {
+    return this.pressure >= 4;
+  }
   newStage() {
     this.reset();
-    this.ceiling = 0;
+    this.ceiling = this.retry = this.steady = this.pressure = 0;
     this.cooldown = 0;
   }
   reset() {
@@ -65,20 +71,41 @@ export class MobileBudget {
       this.good =
         0;
   }
-  sample(dt: number, tier: number) {
+  sample(dt: number, tier: number, gpu = 0) {
     if (dt <= 0 || dt >= 0.25) return tier;
     // A missed budget after a promotion would repeatedly reallocate the canvas.
-    // Remember a failed quality level for this stage.
+    // Wait before probing a failed level again. A stable half-refresh
+    // cadence with GPU headroom is common in power saving mode.
+    if ((this.retry -= dt) <= 0) this.ceiling = 0;
+    this.steady =
+      Math.abs(dt - 1 / 30) < 0.0016 && gpu < 24 ? this.steady + 1 : 0;
+    if (this.steady >= 9) dt = 1 / 60;
+    this.pressure = Math.max(
+      0,
+      Math.min(
+        36,
+        this.pressure +
+          (dt > 0.021 || gpu > (this.steady >= 9 ? 24 : 15) ? 1 : -0.25),
+      ),
+    );
+    if (gpu > 29) dt = Math.max(dt, 0.023);
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.seconds += dt;
     this.frames++;
     if (dt > 0.021) this.late++;
     if (dt > 0.045) this.stalls++;
     // React before the start lights go out on sustained 30–40 fps devices.
-    if (this.stalls < 3 && this.frames === 12 && this.late >= 9 && tier < 3) {
+    if (
+      this.stalls < 3 &&
+      this.frames === 12 &&
+      this.late >= 9 &&
+      this.steady < 9 &&
+      tier < 3
+    ) {
       this.reset();
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
+      this.retry = 22;
       return tier + 1;
     }
     if (this.stalls >= 3) {
@@ -95,6 +122,7 @@ export class MobileBudget {
       this.reset();
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
+      this.retry = 22;
       return Math.min(4, tier + 1);
     }
     if (this.good >= 6) {

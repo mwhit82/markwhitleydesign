@@ -12,8 +12,9 @@ export function rumbleStrength(speed:number,steer:number){return Math.min(1,spee
 /** Short bounded pulses; optional browser support must never interrupt driving. */
 export class RallyHaptics {
  private next=0;private strength=0;private actuator:GamepadHapticActuator|null=null;private failed=false;private vibrating=false;
- update(now:number,dt:number,enabled:boolean,racing:boolean,speed:number,steer:number,pad:Gamepad|undefined,touch:boolean){
+ update(now:number,dt:number,enabled:boolean,racing:boolean,speed:number,steer:number,pad:Gamepad|undefined,touch:boolean,landing=0){
   if(!enabled||!racing||speed<.8){this.stop();return;}
+  if(landing>.28){this.strength=Math.min(1,.54+landing*.5);this.next=0;}
   this.strength+=(rumbleStrength(speed,steer)-this.strength)*(1-Math.exp(-dt*6));
   if(now<this.next)return;this.next=now+150;
   const actuator=pad?.vibrationActuator;

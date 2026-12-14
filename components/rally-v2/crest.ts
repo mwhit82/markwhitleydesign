@@ -210,7 +210,7 @@ export class Crest {
     }
     const step = Math.min(0.04, dt) / 3;
     for (let i = 0; i < 3; i++) {
-      this.rebound -= step * (335 * this.compression + 16 * this.rebound);
+      this.rebound -= step * (314 * this.compression + 14 * this.rebound);
       this.compression += step * this.rebound;
     }
     this.lastX = x;

@@ -287,6 +287,7 @@ export class SeasonalPresentation {
   private motes?: T.Points;
   private sky?: T.Mesh;
   private range?: ReturnType<typeof createRange>;
+  private sunlight=1;
   private sun?: T.DirectionalLight;
   private sunDirection = new T.Vector3();
   private contact?: ContactShadow;
@@ -361,7 +362,7 @@ export class SeasonalPresentation {
             "#include <color_fragment>",
             `#include <color_fragment>
             vec2 ground=(vMapUv-.5)*vec2(170.,-160.);
-            float shade=.91+.065*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
+            float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
             diffuseColor.rgb*=shade;`,
           );
         if (wet)
@@ -488,7 +489,7 @@ export class SeasonalPresentation {
       w.root.add(this.wake.mesh);
     }
     sun.color.copy(light.sun);
-    sun.intensity = light.power;
+    sun.intensity = this.sunlight = light.power;
     hemi.color.copy(light.sky);
     hemi.groundColor.copy(light.ground);
     hemi.intensity = light.fill;
@@ -703,7 +704,7 @@ export class SeasonalPresentation {
     hand = false,
   ) {
     const p = w.vehicle.position,
-      low = w.miniature.low,
+      low = w.miniature.low || w.miniature.lean,
       reduced = w.atmosphere.reduced;
     const speed = w.velocity.length();
     this.clock += dt;
@@ -717,6 +718,7 @@ export class SeasonalPresentation {
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
     if (this.sun) {
+      this.sun.intensity=this.sunlight*(reduced?1:.96+.04*Math.cos(this.clock*.38));
       const target = this.sun.target;
       target.position.set(Math.round(p.x / 3) * 3, 0, Math.round(p.z / 3) * 3);
       this.sun.position.copy(target.position).add(this.sunDirection);

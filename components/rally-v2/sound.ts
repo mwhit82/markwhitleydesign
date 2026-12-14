@@ -88,21 +88,31 @@ export class SeasonalSound {
       (mode === "countdown" && (freshRun || prior !== "paused")) ||
       (mode === "race" && freshRun && this.selection.yard)
     ) {
-      if (!this.queue.length) {
-        this.queue = playlist.map((_, i) => i);
-        for (let i = this.queue.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [this.queue[j], this.queue[i]] = [this.queue[i], this.queue[j]];
-        }
-        if (this.queue.at(-1) === this.previous) this.queue.reverse();
+      if (this.index >= 0 && (this.music || this.musicLoading)) {
+        this.startRecord();
+        return;
       }
-      this.index = this.previous = this.queue.pop()!;
+      this.nextSong();
     } else if (mode === "race") {
       this.startRecord();
       return;
-    } else if ((mode === "garage" || mode === "finished") && this.index >= 0) {
+    } else if (mode === "garage" && this.index >= 0) {
       this.index = -1;
     } else return;
+    this.replaceSong();
+  }
+  private nextSong() {
+    if (!this.queue.length) {
+      this.queue = playlist.map((_, i) => i);
+      for (let i = this.queue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.queue[j], this.queue[i]] = [this.queue[i], this.queue[j]];
+      }
+      if (this.queue.at(-1) === this.previous) this.queue.reverse();
+    }
+    this.index = this.previous = this.queue.pop()!;
+  }
+  private replaceSong() {
     this.musicAbort.abort();
     this.musicAbort = new AbortController();
     this.musicLoading = false;
@@ -132,8 +142,14 @@ export class SeasonalSound {
     current.onended = () => {
       current.disconnect();
       level?.disconnect();
+      if (this.music === current && this.index >= 0) {
+        this.music = undefined;
+        this.nextSong();
+        this.replaceSong();
+      }
     };
-    this.music.start();
+    const cue = [6, 9, 0, 13, 18][this.index] ?? 0;
+    this.music.start(0, (current.buffer?.duration ?? 0) > cue + 15 ? cue : 0);
     this.started = true;
     this.onTrack?.(this.index >= 0 ? playlist[this.index].name : "");
   }
@@ -193,7 +209,7 @@ export class SeasonalSound {
       this.musicLevel = level;
       level.gain.value = 0;
       source.buffer = buffer;
-      source.loop = true;
+      source.loop = this.index < 0;
       source.connect(level).connect(master);
       this.startRecord();
     } catch (error) {
@@ -293,7 +309,7 @@ export class SeasonalSound {
         this.musicEnabled && this.started
           ? this.volume *
               (this.index >= 0 ? playlist[this.index].level * 1.45 : 0.55) *
-              (speaking ? 0.36 : 1)
+              (speaking ? 0.24 : 1)
           : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,
       );
@@ -311,7 +327,7 @@ export class SeasonalSound {
     );
     m.gravel *=
       terrain === "gravel"
-        ? 0.86
+        ? 1.02
         : terrain === "mud"
           ? 0.46
           : terrain === "sand"
@@ -319,7 +335,7 @@ export class SeasonalSound {
             : 0;
     if (car !== 4 && car !== 5) {
       m.rate *= 1 + 0.009 * Math.sin(t * 7.8) + 0.004 * Math.sin(t * 19);
-      if (shift) m.load *= 0.43;
+      if (shift) m.load *= 0.3;
       if (lift) m.lift *= 1.58;
     }
     const layer = (index: number, freq: number, gain: number, rate = 1) => {
@@ -389,20 +405,27 @@ export class SeasonalSound {
     ) {
       const l = this.layers[4],
         a = l.level.gain;
-      l.filter.frequency.value = wet ? 3650 : lift ? 610 : shift ? 244 : 166;
+      l.filter.frequency.value = wet ? 3650 : lift ? 1780 : shift ? 244 : 166;
       a.cancelScheduledValues(t);
       a.setValueAtTime(0, t);
       a.linearRampToValueAtTime(
         (wet
           ? 0.04 + speedFactor * 0.35
           : shift
-            ? 0.25
+            ? 0.31
             : lift
               ? 0.08
               : this.impact * 0.71) * duck,
         t + 0.009,
       );
-      a.exponentialRampToValueAtTime(0.0001, t + (wet ? 0.38 : 0.16));
+      if (lift && !wet && !shift) {
+        a.exponentialRampToValueAtTime(0.008, t + 0.05);
+        a.linearRampToValueAtTime(0.046 * duck, t + 0.068);
+      }
+      a.exponentialRampToValueAtTime(
+        0.0001,
+        t + (wet ? 0.38 : lift ? 0.23 : 0.16),
+      );
       this.nextImpact = t + 0.13;
     }
     this.impact = 0;

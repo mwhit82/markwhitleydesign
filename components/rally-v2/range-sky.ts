@@ -84,9 +84,17 @@ export function createRange(
     fog: false,
     toneMapped: false,
   });
+  const depthShift = { value: 0 };
   const band = { value: 0 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rangeBand = band;
+    shader.uniforms.depthShift = depthShift;
+    shader.fragmentShader =
+      "uniform float depthShift;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        "diffuseColor *= texture2D(map,vMapUv+vec2(depthShift*(1.-smoothstep(.1,.86,vMapUv.y)),0.));",
+      );
     shader.vertexShader =
       "uniform float rangeBand;\n" +
       shader.vertexShader.replace(
@@ -108,9 +116,14 @@ export function createRange(
     material.opacity =
       T.MathUtils.smoothstep(grade, 2, 12) * (s.weather === "fog" ? 0.9 : 0.98);
     map.repeat.x = T.MathUtils.clamp(aspect * 0.67, 0.28, 0.78);
+    depthShift.value = T.MathUtils.clamp(
+      (camera.position.x - camera.position.z) * 0.00024,
+      -0.05,
+      0.05,
+    );
     map.offset.x =
       (1 - map.repeat.x) * 0.5 +
-      (camera.position.x - camera.position.z) * 0.00045;
+      (camera.position.x - camera.position.z) * 0.00025;
   }
   return { mesh, update };
 }

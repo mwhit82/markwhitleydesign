@@ -111,6 +111,20 @@ export function climbs(points: T.Vector3[], s: StageSelection, ramps: Ramp[]) {
 }
 const stone = new T.DodecahedronGeometry(0.5, 0),
   cone = new T.CylinderGeometry(0.12, 0.7, 1, 4, 1, false, Math.PI / 4);
+// Warp shared vertices by position so the facets still meet at the seams.
+const vertices = stone.getAttribute("position");
+for (let i = 0; i < vertices.count; i++) {
+  const x = vertices.getX(i),
+    y = vertices.getY(i),
+    z = vertices.getZ(i);
+  vertices.setXYZ(
+    i,
+    x + y * 0.14 + 0.055 * Math.sin(z * 13),
+    y + 0.048 * Math.sin(x * 14 + z * 6),
+    z + 0.049 * Math.cos(x * 10 - y * 7),
+  );
+}
+stone.computeVertexNormals();
 const turret = new T.CylinderGeometry(0.47, 0.5, 1, 12);
 function cottage(
   m: Model,
@@ -211,8 +225,22 @@ export function landmark(s: StageSelection, variant: number) {
       const x = Math.sin(i * 1.6) * 4,
         z = Math.cos(i * 1.6) * 3;
       m.part(color, x, h * 0.19, z, 5, h * 1.53, 4, 0.12, i, 0.17, stone);
-      if (s.region === "scotland" || s.stage === "alpine")
-        m.part(snow, x, h * 0.78, z, 2.98, h * 0.41, 2.4, 0.12, i, 0.17, stone);
+      if (i % 2 === 0)
+        m.part(
+          sand ? 0x99482e : rock,
+          x + 0.4,
+          h * 0.45,
+          z + 0.45,
+          5.4,
+          h * 0.32,
+          4.3,
+          0.1,
+          i,
+          0.21,
+          stone,
+        );
+      if (s.stage === "alpine" || (s.region === "scotland" && i < 3))
+        m.part(snow, x, h * 0.79, z, 3.18, h * 0.36, 2.7, 0.12, i, 0.17, stone);
     }
     return m.mesh("landmark-outcrop");
   }
@@ -239,6 +267,43 @@ export function landmark(s: StageSelection, variant: number) {
     // corners when seen down the hill on the snow and village stages.
     m.part(rock, 0, -2.4, 0, 11.88, 5.75, 9.86);
     m.part(s.stage === "alpine" ? snow : rock, 0, 0.56, 0, 12, 0.32, 10);
+    // The apron and garden walls share the village's baked geometry.
+    m.part(
+      s.stage === "alpine" ? 0xb6bec1 : 0xb59c7d,
+      0,
+      0.74,
+      3.65,
+      11.6,
+      0.05,
+      1.38,
+    );
+    m.part(0xb59c7d, 0, 0.75, 2.75, 1.55, 0.06, 4.5);
+    for (const side of [-1, 1]) {
+      m.part(rock, side * 3.37, 0.98, 4.68, 4.8, 0.55, 0.38);
+      m.part(
+        s.stage === "alpine" ? snow : 0xcac1ab,
+        side * 3.37,
+        1.28,
+        4.68,
+        4.9,
+        0.13,
+        0.46,
+      );
+      for (let j = 0; j < 4; j++)
+        m.part(
+          j % 2 ? 0x4a6137 : 0x627844,
+          side * 5.55,
+          1.12,
+          3 - j * 0.91,
+          1.04,
+          1.27 + 0.37 * Math.sin(j),
+          1.3,
+          0,
+          j,
+          0,
+          stone,
+        );
+    }
     for (let i = 0; i < 14; i++) {
       const a = i * 2.4,
         x = Math.cos(a) * 5.9,

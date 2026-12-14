@@ -44,7 +44,7 @@ export function Instruments({
         <div className={styles.timing}>
           <div className={styles.chrono}>
             <div className={styles.clockLabel}>
-              {laps > 1 ? "RACE" : "STAGE"} TIME
+              {laps > 1 ? "Race time" : "Stage time"}
               {practice ? (
                 <b>Practice</b>
               ) : laps > 1 ? (
@@ -93,8 +93,22 @@ export function Instruments({
               </>
             ) : (
               <>
-                <span>Best</span>
-                <strong>{best ? formatTime(best) : "—"}</strong>
+                <span>{stats.delta == null ? "Best" : "vs best"}</span>
+                <strong
+                  style={
+                    stats.delta == null
+                      ? undefined
+                      : { color: stats.delta <= 0 ? "#8fffc5" : "#ffcf81" }
+                  }
+                >
+                  {stats.delta != null
+                    ? (stats.delta > 0 ? "+" : "") +
+                      stats.delta.toFixed(2) +
+                      "s"
+                    : best
+                      ? formatTime(best)
+                      : "—"}
+                </strong>
               </>
             )}
           </div>
@@ -149,7 +163,7 @@ export function Speedometer({
       <strong>{stats.speed}</strong>
       <span>KM/H</span>
       <small>
-        {stats.limited ? "LIMIT" : rpmFormat.format(stats.rpm) + " RPM"}
+        {stats.limited ? "Limit" : rpmFormat.format(stats.rpm) + " RPM"}
       </small>
     </div>
   );

@@ -278,8 +278,8 @@ export function TimingBoard({
               <small className={s.applied}>{summary}</small>
             )}
             <div className={s.columns}>
-              <span>Pos</span>
-              <span>Driver / Car</span>
+              <span>Rank</span>
+              <span>Driver / car</span>
               <span>Time</span>
             </div>
             <div

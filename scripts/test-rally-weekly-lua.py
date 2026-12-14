@@ -10,10 +10,14 @@ scores={}
 hashes={}
 def call(command,key,*args):
     if command=='GET': return 'run' if key in tokens else None
-    if command=='DEL': tokens.discard(key);return 1
+    if command=='DEL': tokens.discard(key);hashes.pop(key,None);return 1
     if command=='ZSCORE': return scores.get(key,{}).get(args[0])
     if command=='ZADD': scores.setdefault(key,{})[args[1]]=float(args[0]);return 1
-    if command=='HSET': hashes.setdefault(key,{})[args[0]]=args[1];return 1
+    if command=='HSET':
+        hashes.setdefault(key,{}).update(zip(args[::2],args[1::2]))
+        return 1
+    if command=='HGET': return hashes.get(key,{}).get(args[0])
+    if command=='EXPIRE': return 1
     if command=='HDEL': hashes.setdefault(key,{}).pop(args[0],None);return 1
     raise AssertionError(command)
 lua.globals().redis=lua.table_from({'call':call})
@@ -41,3 +45,16 @@ assert scores['all']['driver']==25 and scores['all:week:two']['driver']==25
 assert not hashes['all:replays']
 assert scores['all:week:one']['driver']==30
 print('Weekly Lua: independent PBs, fresh weeks, atomic run consumption, metadata and all-time ghosts pass.')
+
+def tour(stage,car='3'):
+    tokens.add('ticket')
+    lua.globals().KEYS=lua.table_from(['ticket','all','car','week','weekcar','daily','progress','tour'])
+    lua.globals().ARGV=lua.table_from(['driver',30,'name','',stage,car])
+    assert lua.execute(script)==1
+tour(1)
+tour(3)
+tour(2,'4')
+assert hashes['progress']['stage']==1 and scores['daily']['driver']==30
+for n in range(2,8): tour(n)
+assert scores['tour']['driver']==210 and 'progress' not in hashes
+print('Daily and championship Lua: same-car order, score aggregation, reset pass.')

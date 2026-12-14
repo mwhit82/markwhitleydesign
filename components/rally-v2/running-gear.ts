@@ -292,7 +292,7 @@ export class RunningGear {
       ? T.MathUtils.clamp((dx * c - dz * s) * 0.0036, -0.094, 0.094)
       : 0;
     const pitch = load
-      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0037, -0.057, 0.078)
+      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0046, -0.067, 0.093)
       : 0;
     this.angle = angle;
     this.vx = v.x;
@@ -317,7 +317,7 @@ export class RunningGear {
           ? 0.067
           : world.selection.stage === "mountain"
             ? 0.008
-            : 0.036)
+            : 0.043)
       : 0;
     const steeringTangent = Math.tan(this.steer);
     // Replays store the chassis pose, but not the suspension spring.

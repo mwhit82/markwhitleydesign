@@ -93,8 +93,8 @@ test("V2 clean runs, weekly and personal ranks, leader replay and one-time submi
         if (args[0] === 1) return board.get(args[1]) || [];
         const [, token, ...rest] = args;
         if (!tokens.delete(token)) return 0;
-        for (const b of rest.slice(0, 4))
-          board.set(b, [String(rest[5]), rest[6], rest[7]]);
+        for (const b of rest.slice(0, args[0] - 1))
+          board.set(b, [String(rest.at(-5)), rest.at(-4), rest.at(-3)]);
         return 1;
       }
       const data = board.get(key.replace(/:info$/, ""));
@@ -108,6 +108,7 @@ test("V2 clean runs, weekly and personal ranks, leader replay and one-time submi
     },
   };
   const imports = {
+    competition: await load("components/rally-v2/competition"),
     store: fakeStore,
     stages,
     "node:crypto": crypto,
@@ -179,4 +180,67 @@ test("V2 clean runs, weekly and personal ranks, leader replay and one-time submi
     time,
   );
   assert.equal((await (await ghost.GET(new Request(url))).json()).replay, null);
+});
+
+test("Daily resets at London midnight and always picks a valid course and car", async () => {
+  const { daily, matches } = await load("components/rally-v2/competition");
+  assert.equal(daily(new Date("2026-07-01T23:00:00Z")).date, "2026-07-02");
+  assert.equal(daily(new Date("2026-12-01T23:00:00Z")).date, "2026-12-01");
+  for (let i = 0; i < 365; i++) {
+    const d = daily(new Date(Date.UTC(2026, 0, i + 1)));
+    assert.ok(
+      stages.validSelection(d.selection) &&
+        stages.compatibleCar(d.selection, d.car),
+    );
+    assert.ok(matches(d.selection, d.car, d));
+    assert.ok(
+      !matches({ ...d.selection, reverse: !d.selection.reverse }, d.car, d),
+    );
+  }
+});
+test("Tour resumes in order with the same car and saves aggregate and splits", async (t) => {
+  const { recordFinish, profile, tourStage } = await load(
+    "components/rally-v2/competition",
+  );
+  const { presets } = await load("components/rally-v2/destinations");
+  const values = new Map(),
+    old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k) => values.get(k),
+      setItem: (k, v) => values.set(k, v),
+    },
+  });
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, "localStorage", old);
+    else delete globalThis.localStorage;
+  });
+  let i = 0;
+  for (const selection of Object.values(presets)) {
+    const w = {
+      selection,
+      selected: 3,
+      startBest: null,
+      sectorGates: [12, 25],
+      flightTime: 1,
+    };
+    assert.equal(tourStage(selection), ++i);
+    if (i > 1)
+      assert.ok(!recordFinish({ ...w, selected: 1 }, 38, [], true).advanced);
+    const report = recordFinish(w, 38, [], true);
+    assert.equal(report.times.length, i);
+    assert.deepEqual(report.sectors, [12, 13, 13]);
+    assert.equal(profile().times.length, i);
+  }
+  assert.equal(profile().bestTotal, 266);
+});
+test("Auto preserves capped 30 fps detail but steps down for an overloaded GPU", async () => {
+  const { MobileBudget } = await load("components/rally-v2/mobile");
+  for (const gpu of [0, 12, 32]) {
+    const budget = new MobileBudget();
+    let tier = 1;
+    for (let i = 0; i < 100; i++) tier = budget.sample(1 / 30, tier, gpu);
+    assert.equal(tier > 1, gpu === 32);
+  }
 });

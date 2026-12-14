@@ -22,7 +22,15 @@ export function cornerGrip(
     1,
     Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.76) / 0.28),
   );
-  return grip * (1 - load * (1 - catchSlide ** 3) * (0.84 + 0.11 * brake));
+  return (
+    grip *
+    (1 -
+      load *
+        load *
+        (3 - 2 * load) *
+        (1 - catchSlide ** 3) *
+        (0.84 + 0.11 * brake))
+  );
 }
 
 // Redirect part of the lost sideways velocity along the exit line.
