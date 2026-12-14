@@ -43,7 +43,6 @@ export type Panel =
   | 'play'
   | 'paused'
   | 'caught'
-  | 'payday'
   | 'clear';
 export const storageKey = 'mw.mine.v1';
 export const deadzone = (v = 0) => Math.sign(v) * clamp((Math.abs(v) - 0.16) / 0.84, 0, 1);
@@ -65,6 +64,7 @@ export class Session {
   menu = true;
   panel: Panel = 'title';
   previous: Panel = 'title';
+  shiftReceipt?: { practice: boolean; credits: number; xp: number };
   private opener = '';
   restoreFocus = '';
   audio = new MineAudio();
@@ -182,6 +182,7 @@ export class Session {
     }
     this.reset();
     this.panel = panel;
+    if (panel === 'play' || panel === 'title') this.shiftReceipt = undefined;
     if (panel !== 'play') this.endVR?.();
     if (panel !== 'play' && document.pointerLockElement === this.container) document.exitPointerLock();
     if (panel !== 'play')
@@ -200,7 +201,6 @@ export class Session {
     if (this.panel === 'play') {
       if (this.g.phase !== 'caught') this.open('paused');
     } else if (this.panel === 'paused') this.open('play');
-    else if (this.panel === 'payday') this.open('lift');
     else if (this.panel === 'lift') {
       this.restoreFocus = 'Play';
       this.open('title');
@@ -362,6 +362,9 @@ export class Session {
             ? 'stick'
             : 'look'
           : '');
+      // Shop actions replace the HUD. Let the button's click finish the tap
+      // before opening a menu so the release cannot activate a second control.
+      if (kind === 'alarm' && inShop(this.g)) return;
       if (!kind || Array.from(this.contacts.values()).some((c) => c.kind === kind)) return;
       e.preventDefault();
       const rect = kind === 'stick' ? undefined : control?.getBoundingClientRect();
@@ -642,7 +645,9 @@ export class Session {
           this.audio.play('sale', this.reduced, g.i);
           this.save.wardenTip = this.save.magicTip = true;
           this.persist();
-          this.open('payday');
+          // Keep the receipt in the lift, so progress never depends on dismissing a second dialog.
+          this.shiftReceipt = { practice: g.lesson.practice, credits: g.banked, xp: g.earned };
+          this.open('lift');
         } else this.travel();
         return;
       }

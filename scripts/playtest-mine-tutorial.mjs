@@ -141,22 +141,39 @@ try {
       await snap('shop');
       await press('market');
       await snap('sell');
-      await press('alarm');
-      await expectText('First shift complete');
+      if (touch) {
+        await hold('alarm', true);
+        await wait(300);
+        assert.equal(await p.getByRole('dialog').count(), 0);
+        await hold('alarm', false);
+      } else await press('alarm');
+      await expectText('Choose a mine');
+      await expectText('+65 credits · +16 XP');
+      assert.equal(await p.getByRole('dialog').count(), 1);
+      await btn(/Old Works/).waitFor();
       await snap('complete');
       const s = await saved();
       assert.equal(s.firstShift, 'complete');
       assert.equal(s.cash, 65);
       assert.equal(s.sales, 1);
       assert.equal(s.xp, 16);
-      await click('Workshop');
-      await click(/Swift swing/);
-      await click('Back');
-      assert.equal((await saved()).cash, 5);
-      await click('Choose a mine');
-      await click(/Old Works/);
+      if (pad) {
+        // A single confirm on the focused mine must work without a mouse.
+        await press('jump');
+      } else {
+        await click('Workshop');
+        await click(/Swift swing/);
+        await click(/Upgrade · 60 cr/);
+        await click('Back');
+        assert.equal((await saved()).cash, 5);
+        await click(/Old Works/);
+      }
       await expectText('Cores 0/2');
-      if (mode === 'keyboard') {
+      await hold('stick', true);
+      await until(3);
+      await hold('stick', false);
+      assert.equal((await saved()).sales, 1);
+      if (mode === 'keyboard' && !process.argv.includes('--first-sale')) {
         await hold('stick', true);
         await until(10);
         await hold('stick', false);
@@ -207,7 +224,7 @@ try {
       await expectText('Practice');
       await click('Pause');
       await click('Skip tutorial');
-      assert.equal((await saved()).cash, 5);
+      assert.equal((await saved()).cash, pad ? 65 : 5);
       console.log(mode, 'passed');
       await p.close();
     } catch (e) {

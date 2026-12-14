@@ -795,6 +795,13 @@ function HUD({ s }: { s: Session }) {
           {(!chase || magic) && (!shop || trade) && (!g.lesson || (shop ? payday(g) : !payday(g))) && (
             <button
               data-control={alarm || trade ? 'alarm' : 'mine'}
+              onClick={
+                shop && trade
+                  ? () => {
+                      s.useQueued = true;
+                    }
+                  : undefined
+              }
               data-ready={
                 g.lesson
                   ? cue?.control === 'alarm' || cue?.control === 'mine'
@@ -872,7 +879,6 @@ const labels: Partial<Record<Panel, string>> = {
   paused: 'Paused',
   map: 'Mine map',
   settings: 'Settings',
-  payday: 'First shift complete',
   caught: 'Caught!',
   clear: 'Haul secured',
   leave: 'Leave this mine?',
@@ -1494,7 +1500,7 @@ function Overlay({ s }: { s: Session }) {
         aria-label={labels[p]}
       >
         <header>
-          {!['paused', 'caught', 'clear', 'payday'].includes(p) && (
+          {!['paused', 'caught', 'clear'].includes(p) && (
             <button aria-label="Back" className={styles.back} onClick={() => s.back()}>
               <Icon icon={ArrowLeft01Icon} size={24} />
             </button>
@@ -1516,6 +1522,19 @@ function Overlay({ s }: { s: Session }) {
         </header>
         {p === 'lift' && (
           <>
+            {s.shiftReceipt && (
+              <div className={styles.receipt}>
+                <span role="status">
+                  {s.shiftReceipt.practice
+                    ? 'Practice complete'
+                    : '+' + s.shiftReceipt.credits + ' credits · +' + s.shiftReceipt.xp + ' XP'}
+                </span>
+                <button onClick={() => s.open('gear')}>
+                  <Icon icon={ToolsIcon} />
+                  Workshop
+                </button>
+              </div>
+            )}
             <Choices items={['Original mines', 'New mines']} active={bank} choose={setBank} />
             <div className={styles.mines}>
               {levels.map((l, i) => {
@@ -1605,25 +1624,6 @@ function Overlay({ s }: { s: Session }) {
                 </>
               )}
             </div>
-          </>
-        )}
-        {p === 'payday' && (
-          <>
-            <div className={styles.receipt}>
-              <strong>
-                {g.lesson?.practice ? 'Practice sale · ' : '+'}
-                {g.banked} credits
-              </strong>
-              {!g.lesson?.practice && <b>+{g.earned} XP</b>}
-              <p>Copper 12 · Iron 23 · Order bonus 30</p>
-            </div>
-            <p>
-              {g.lesson?.practice
-                ? 'Your balance is unchanged.'
-                : 'You earned enough for an upgrade. Spend your credits in the workshop.'}
-            </p>
-            {action('Choose a mine', () => s.open('lift'), true)}
-            {action('Workshop', () => s.open('gear'))}
           </>
         )}
         {p === 'leave' && (
