@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { DrivePad } from "./drive-pad";
-import { Instruments, PauseGlass } from "./instruments";
+import { Instruments, Speedometer, PauseGlass } from "./instruments";
 import { RallyGame } from "../rally/rally-game";
 import { SeasonalPresentation } from "./presentation";
 import styles from "./seasons.module.css";
@@ -121,6 +121,7 @@ const edition = {
   SeasonSelect,
   DrivePad,
   Instruments,
+  Speedometer,
   PauseGlass,
   initial: presets.Finland,
   preview(stage: string) {

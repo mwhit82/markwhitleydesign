@@ -1,0 +1,116 @@
+import * as T from "three";
+import type { StageSelection } from "../rally/stages";
+import type { daylight } from "./daylight";
+import { valueNoise } from "./noise";
+
+// Bake successive slices of the distant hills into one panorama at load time.
+// The high passes reveal the skyline, while the playable slopes stay in 3D.
+export function createRange(
+  s: StageSelection,
+  light: ReturnType<typeof daylight>,
+) {
+  const north = s.region === "scotland",
+    noise = valueNoise(north ? 377 : 83);
+  const canvas = document.createElement("canvas"),
+    width = (canvas.width = 1536),
+    height = (canvas.height = 320);
+  const ctx = canvas.getContext("2d")!,
+    sky = ctx.createLinearGradient(0, 0, 0, 150);
+  const haze = light.horizon;
+  sky.addColorStop(0, light.zenith.clone().lerp(haze, 0.48).getStyle());
+  sky.addColorStop(1, haze.getStyle());
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+  const rock = new T.Color(north ? 0x435974 : 0x634560).multiply(light.sky);
+  const sun = new T.Color(north ? 0x819397 : 0xcf8967).multiply(light.sun);
+  const snow = new T.Color(0xe3edff).multiply(light.sky);
+  // Quantise once into small colour ramps instead of formatting a CSS
+  // colour per sample on mobile.
+  const palette = Array.from({ length: 3 }, (_, layer) =>
+    Array.from({ length: 49 }, (_, depth) =>
+      Array.from({ length: 32 }, (_, index) => {
+        const facing = (index % 16) / 15;
+        const colour = rock.clone().lerp(sun, facing * 0.89);
+        if (index >= 16) colour.lerp(snow, 0.32 + facing * 0.64);
+        return colour
+          .lerp(haze, Math.min(1, 0.56 - layer * 0.17 + depth / 62))
+          .getStyle();
+      }),
+    ),
+  );
+  for (let layer = 0; layer < 3; layer++) {
+    const seed = layer * 23,
+      scale = north ? 139 : 102;
+    // A lit face and a shaded face share a crest. Offset the strata in depth
+    // for broken snow lines, spurs and the narrow gullies between them.
+    for (let depth = 0; depth <= 48; depth++) {
+      let prior = 0;
+      for (let x = 0; x < width; x += 2) {
+        const u = (x + depth * 0.75) / scale,
+          v = seed + depth * 0.009;
+        const ridge =
+          Math.abs(noise(u, v)) * 94 +
+          noise(u * 3, v * 2) * 17 +
+          noise(u * 9, v * 6) * 7 +
+          noise(u * 32, v * 23) * 3;
+        const y = Math.floor(19 + layer * 43 + ridge + depth * 3.5);
+        const facing = T.MathUtils.smoothstep(
+          (ridge - prior) * (light.direction.x > 0 ? 1 : -1),
+          -3,
+          3,
+        );
+        prior = ridge;
+        const cap = north && y < 76 + noise(u * 9, v * 14) * 16;
+        ctx.fillStyle =
+          palette[layer][depth][Math.round(facing * 15) + (cap ? 16 : 0)];
+        ctx.fillRect(x, y, 2, 9);
+      }
+    }
+  }
+  const fade = ctx.createLinearGradient(0, 0, 0, height);
+  fade.addColorStop(0, "white");
+  fade.addColorStop(0.46, "white");
+  fade.addColorStop(1, "transparent");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, width, height);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    toneMapped: false,
+  });
+  const band = { value: 0 };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.rangeBand = band;
+    shader.vertexShader =
+      "uniform float rangeBand;\n" +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        "gl_Position=vec4(position.x,1.-(1.-position.y)*rangeBand,0.,1.);",
+      );
+  };
+  const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  mesh.visible = false;
+  function update(camera: T.Camera, grade: number) {
+    const reveal = T.MathUtils.smoothstep(grade, 2, 17);
+    mesh.visible = reveal > 0;
+    if (!mesh.visible) return;
+    const m = camera.projectionMatrix.elements,
+      aspect = m[5] / m[0];
+    band.value = 0.17 + 0.115 * reveal;
+    material.opacity =
+      T.MathUtils.smoothstep(grade, 2, 12) * (s.weather === "fog" ? 0.9 : 0.98);
+    map.repeat.x = T.MathUtils.clamp(aspect * 0.67, 0.28, 0.78);
+    map.offset.x =
+      (1 - map.repeat.x) * 0.5 +
+      (camera.position.x - camera.position.z) * 0.00045;
+  }
+  return { mesh, update };
+}

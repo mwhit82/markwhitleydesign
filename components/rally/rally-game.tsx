@@ -26,6 +26,7 @@ type Edition = {
   presets: Record<string, StageSelection>;
   GarageLoader: typeof import("../rally-v2/four-seasons").GarageLoader;
   DrivePad: typeof import("../rally-v2/drive-pad").DrivePad;
+  Speedometer: typeof import("../rally-v2/instruments").Speedometer;
   Instruments: typeof import("../rally-v2/instruments").Instruments;
   PauseGlass: typeof import("../rally-v2/instruments").PauseGlass;
   Presentation: typeof import("../rally-v2/presentation").SeasonalPresentation;
@@ -393,12 +394,18 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     }
     const menus=game.current?.querySelectorAll<HTMLElement>('[data-rally-menu]');
     const menu=menus?.[menus.length-1];if(!menu)return;if(menu.dataset.carousel&&action!=='activate'){menu.querySelector<HTMLButtonElement>(action==='next'?'[data-carousel-next]':'[data-carousel-previous]')?.click();return;}
-    const buttons=Array.from(menu.querySelectorAll<HTMLElement>('button:not(:disabled),summary,input,select,a[href]')).filter(el=>el.getClientRects().length>0);
+    const buttons=Array.from(menu.querySelectorAll<HTMLElement>('button:not(:disabled),summary,input,select,a[href],[data-time-list]')).filter(el=>el.getClientRects().length>0);
     if(!buttons.length)return;
     const current=buttons.indexOf(document.activeElement as HTMLElement);
     if(action==='activate'){
       const target=current<0?menu.querySelector<HTMLElement>('[data-menu-default]')||buttons[0]:buttons[current];
       target.focus();if(target.tagName==='BUTTON'||target.tagName==='A'||target.tagName==='SUMMARY')target.click();else if(target instanceof HTMLSelectElement){target.selectedIndex=(target.selectedIndex+1)%target.options.length;target.dispatchEvent(new Event('change',{bubbles:true}));}return;
+    }
+    if(buttons[current]?.hasAttribute('data-time-list')&&(action==='previous'||action==='next')){
+      const list=buttons[current],down=action==='next';
+      if(down?list.scrollTop+list.clientHeight<list.scrollHeight-1:list.scrollTop>1){
+        list.scrollBy({top:(down?1:-1)*Math.max(60,list.clientHeight*.75)});return;
+      }
     }
     if(edition && current>=0){
       const origin=buttons[current].getBoundingClientRect();
@@ -459,7 +466,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         onClickCapture={event=>{if((event.target as HTMLElement).closest("[data-sound-toggle]"))return;api.current?.unlockAudio();const button=(event.target as HTMLElement).closest("button");if(button&&!button.hasAttribute("data-driving-control")&&!button.hasAttribute("data-start-cue"))api.current?.uiCue();}}
         onKeyDown={event=>{
           if(!(optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel||mode==='garage'||mode==='paused'||mode==='finished'))return;
-          if((event.target as HTMLElement).matches('input,select,textarea'))return;
+          if((event.target as HTMLElement).matches('input,select,textarea')&&!(event.key==='Tab'&&(event.target as HTMLElement).closest('[data-timing-board]')))return;
           if(edition && (event.key==="ArrowLeft"||event.key==="ArrowRight")){
             event.preventDefault();event.stopPropagation();menuAction.current(event.key==="ArrowLeft"?"left":"right");return;
           }
@@ -467,7 +474,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             event.preventDefault();event.stopPropagation();menuAction.current(event.key==='ArrowDown'?'next':'previous');
           }
           if(event.key==='Tab' && (optionPanel||setupPanel||leaderboard||installHelp||allBoards||settingsPanel||mode==='paused')){
-            event.preventDefault();const menus=game.current?.querySelectorAll<HTMLElement>('[data-rally-menu]');const menu=menus?.[menus.length-1];const items=Array.from(menu?.querySelectorAll<HTMLElement>('button:not(:disabled),summary,input,select,a[href]')??[]).filter(el=>el.getClientRects().length);if(items.length){const index=items.indexOf(document.activeElement as HTMLElement);items[(index+(event.shiftKey?-1:1)+items.length)%items.length].focus();}
+            event.preventDefault();const menus=game.current?.querySelectorAll<HTMLElement>('[data-rally-menu]');const menu=menus?.[menus.length-1];const items=Array.from(menu?.querySelectorAll<HTMLElement>('button:not(:disabled),summary,input,select,a[href],[data-time-list]')??[]).filter(el=>el.getClientRects().length);if(items.length){const index=items.indexOf(document.activeElement as HTMLElement);items[(index+(event.shiftKey?-1:1)+items.length)%items.length].focus();}
           }
         }}
       >
@@ -678,6 +685,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             </div>
           </div>
         )}
+        {watchingReplay && edition && <HudRead store={hud}>{stats=><edition.Speedometer stats={stats} replay/>}</HudRead>}
         {watchingReplay && (
           <div data-rally-menu="true" data-replay-view="true">
             <button type="button" data-menu-default onClick={() => showReplay(false)}>
@@ -741,7 +749,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           {edition&&<a className={styles.credits} href="/rally-v2/music.txt" target="_blank" rel="noreferrer">Music credits ↗</a>}
           <div className={styles.controlReset}><button onClick={()=>setControls({...defaults})}>Reset controls</button><small>Normal sensitivity · Haptics off<br/>Records stay saved.</small></div>
         </section></div></div>}
-        {allBoards&&<Standings presets={edition?.presets} stage={selection.region??selection.stage} onClose={()=>setAllBoards(false)}/>}
+        {allBoards&&<Standings selection={edition?selection:undefined} presets={edition?.presets} stage={selection.region??selection.stage} onClose={()=>setAllBoards(false)}/>}
         {!edition&&<FriendRaces openRequest={friendsOpen} mode={mode} ready={ready} world={()=>api.current} selection={selection} car={selected} onActive={setInRoom} onSetup={(s,car)=>{const w=api.current;if(!w)return;if(w.mode!=='garage')w.garage();if(boardKey(w.selection)!==boardKey(s))w.configure(s);if(w.selected!==car)w.choose(car);setSelection({...s});setSelected(car);}}/>}
         {leaderboard && <Leaderboard key={edition?save?.status:undefined} seasons={!!edition} selection={selection} result={edition?null:result} onClose={()=>setLeaderboard(false)} />}
       </div>

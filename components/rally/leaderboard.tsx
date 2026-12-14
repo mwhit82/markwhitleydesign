@@ -1,4 +1,5 @@
 "use client";
+import {TimingBoard} from "../rally-v2/timing-board";
 import {compatibleCar} from './stages';
 import { useEffect, useRef, useState } from 'react';
 import { cars, formatTime } from './data';
@@ -63,6 +64,8 @@ export function Leaderboard({selection,result,onClose,seasons=false}:{seasons?:b
       setSubmitted(true);setMessage('Time submitted to the week your run started and to all time. Each board keeps your fastest run.');setRevision(r=>r+1);
     }catch(e){setMessage(e instanceof Error?e.message:'Could not submit time.');}finally{setBusy(false);}
   };
+  if(seasons&&!result)return <TimingBoard selection={selection} query={query} period={period} setPeriod={setPeriod} rows={entries} mine={me?[me]:[]} busy={loading} error={error} gap={gap} close={onClose} retry={()=>setRevision(n=>n+1)} more={more?showMore:undefined}
+    control={<select aria-label="Filter by car" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All cars</option>{cars.map((car,i)=>compatibleCar(selection,i)&&<option key={i} value={i}>{car.name}</option>)}</select>}/>;
   const row=(entry:Entry)=><><b>#{entry.rank}</b><span>{entry.name}{entry.mine?' · You':''}<small>{cars[entry.car]?.name || 'Rally car'}</small></span><strong>{formatTime(entry.time)}</strong></>;
   return <div className={styles.leaderboard} data-rally-menu="true" role="dialog" aria-modal="true" aria-label="Stage leaderboard" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}}}>
     <header><div><span className={styles.tag}>STAGE LEADERBOARD</span><h2>{trackName(selection)}</h2><p>{weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]} · {selection.reverse?'Reverse':'Forward'}{isCircuit(selection)?` · ${lapCount(selection)} laps`:''}</p></div><button autoFocus onClick={onClose} aria-label="Close leaderboard">Close ×</button></header>

@@ -35,10 +35,11 @@ const surfaces = {
   mud: [350, 0.27, 0.15],
 };
 export const playlist = [
-  { name: "Lemon Knife · Ignite!", level: 0.135 },
-  { name: "Lemon Knife · Zen in Motion", level: 0.155 },
-  { name: "JMHBM · Wrecked", level: 0.185 },
-  { name: "JMHBM · Salvage", level: 0.22 },
+  { file: "race-0", name: "Lemon Knife · Ignite!", level: 0.135 },
+  { file: "race-1", name: "Lemon Knife · Zen in Motion", level: 0.155 },
+  { file: "heavy-battle", name: "MintoDog · Heavy Battle 1", level: 0.18 },
+  { file: "rock-theme", name: "Umplix · Rock Theme 3", level: 0.23 },
+  { file: "super-wreck", name: "Umplix · Super Wreck Roadway", level: 0.27 },
 ];
 export class SeasonalSound {
   selection: StageSelection;
@@ -83,7 +84,10 @@ export class SeasonalSound {
       (prior === mode && !freshRun)
     )
       return;
-    if (mode === "countdown" && (freshRun || prior !== "paused")) {
+    if (
+      (mode === "countdown" && (freshRun || prior !== "paused")) ||
+      (mode === "race" && freshRun && this.selection.yard)
+    ) {
       if (!this.queue.length) {
         this.queue = playlist.map((_, i) => i);
         for (let i = this.queue.length - 1; i > 0; i--) {
@@ -167,7 +171,7 @@ export class SeasonalSound {
       const response = await fetch(
         this.index < 0
           ? "/rally-v2/bach-goldberg-05.m4a"
-          : `/rally-v2/race-${this.index}.m4a`,
+          : `/rally-v2/${playlist[this.index].file}.m4a`,
         {
           signal,
         },

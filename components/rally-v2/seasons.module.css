@@ -1291,3 +1291,8 @@
     padding: 7px;
   }
 }
+
+.dial[data-replay-dial] {
+  bottom: var(--safe-bottom);
+  z-index: 40;
+}

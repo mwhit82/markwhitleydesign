@@ -140,6 +140,10 @@ test("Landmarks leave both directions clear and broad climbs preserve the jump r
             hill.index > hill.half &&
               hill.index + hill.half < points.length - 1,
           );
+          if (hill.grade) {
+            assert.ok(hill.half > 100);
+            continue;
+          }
           assert.ok(
             ramps.every(
               (j) =>
@@ -200,4 +204,41 @@ test("Mobile terrain keeps visible triangles through camera turns and resizes", 
     assert.equal(g.index.version, version);
   }
   g.dispose();
+});
+
+test("Long mountain grades mirror on reverse runs without changing the launch ramps", async () => {
+  const { gradeHeight, rampHeight, selectRamps } = await load(
+    "components/rally/jumps",
+  );
+  const { climbs } = await load("components/rally-v2/landmarks");
+  for (const [id, preset] of Object.entries(presets))
+    for (const track of [1, 2, 3]) {
+      const course = { ...preset, track, reverse: false },
+        points = stagePoints(course);
+      const jumps = selectRamps(points, course),
+        grades = climbs(points, course, jumps);
+      if (!["Scotland", "Corsica"].includes(id)) {
+        assert.ok(!grades.some((r) => r.grade));
+        continue;
+      }
+      const back = climbs(
+        [...points].reverse(),
+        { ...course, reverse: true },
+        jumps,
+      );
+      assert.ok(
+        grades.length &&
+          grades.every((g) => g.grade && g.half >= 100 && g.height >= 15),
+      );
+      for (let i = 0; i < points.length; i++) {
+        const h = gradeHeight(i, grades);
+        assert.equal(h, gradeHeight(points.length - 1 - i, back));
+        assert.ok(
+          Math.abs(
+            rampHeight(i, [...grades, ...jumps]) - h - rampHeight(i, jumps),
+          ) < 1e-6,
+        );
+        if (i) assert.ok(Math.abs(h - gradeHeight(i - 1, grades)) < 0.24);
+      }
+    }
 });

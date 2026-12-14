@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {StageSelection} from './stages';
-export type Ramp={index:number;height:number;half?:number;show?:boolean;compact?:boolean};
+export type Ramp={index:number;height:number;half?:number;show?:boolean;compact?:boolean;grade?:boolean};
 export const legacyRamps:Ramp[]=[{index:135,height:.85},{index:325,height:2.2},{index:515,height:.85}];
 /** Bidirectional straight-run clearance, measured in world units rather than sample count. */
 export function selectRamps(points:T.Vector3[],selection:StageSelection,compact=false):Ramp[]{
@@ -20,10 +20,27 @@ export function selectRamps(points:T.Vector3[],selection:StageSelection,compact=
  }
  return chosen;
 }
-export function rampHeight(index:number,ramps:Ramp[]=legacyRamps){let y=0;for(const r of ramps){const half=r.half??12,u=(index-(r.index-half))/(2*half);if(u>0&&u<1)y=Math.max(y,r.height*Math.sin(Math.PI*u)**2);}return y;}
+// A jump on a pass is measured from the local grade, not sea level.
+export function gradeHeight(index:number,ramps:Ramp[]){
+ let y=0;
+ for(const r of ramps)if(r.grade){
+   const u=Math.abs(index-r.index)/(r.half??12);
+   if(u<1)y+=r.height*(1-u*u*(3-2*u));
+ }
+ return y;
+}
+export function rampHeight(index:number,ramps:Ramp[]=legacyRamps){
+ let y=0,graded=false;
+ for(const r of ramps){
+  if(r.grade){graded=true;continue;}
+  const half=r.half??12,u=(index-(r.index-half))/(2*half);
+  if(u>0&&u<1)y=Math.max(y,r.height*Math.sin(Math.PI*u)**2);
+ }
+ return graded?y+gradeHeight(index,ramps):y;
+}
 export function elevationPose(index:number,speed:number,reduced=false,ramps:Ramp[]=legacyRamps){
  let y=rampHeight(index,ramps),pitch=0,roll=0;
- for(const r of ramps){const half=r.half??12,u=(index-(r.index-half))/(2*half),lift=Math.max(0,Math.min(1,(speed-7)/18));
+ for(const r of ramps){if(r.grade)continue;const half=r.half??12,u=(index-(r.index-half))/(2*half),lift=Math.max(0,Math.min(1,(speed-7)/18));
   if(u>0&&u<1)pitch=-Math.sin(2*Math.PI*u)*r.height*.12;
   if(u>.5&&u<1.3){y+=r.height*lift*Math.sin((u-.5)/.8*Math.PI);pitch*=.5;}
   if(!reduced&&u>=1.3&&u<1.55){const t=(u-1.3)/.25;roll=Math.sin(t*Math.PI*4)*(1-t)*lift*.06;}

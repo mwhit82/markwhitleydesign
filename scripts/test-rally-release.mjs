@@ -8,7 +8,7 @@ import * as crypto from "node:crypto";
 
 const load = async (name) => import(await moduleUrl(resolve(name + ".ts")));
 const stages = await load("components/rally/stages");
-const { SeasonalSound } = await load("components/rally-v2/sound");
+const { SeasonalSound, playlist } = await load("components/rally-v2/sound");
 const selection = {
   stage: "forest",
   track: 1,
@@ -22,14 +22,14 @@ test("A fresh race advances the playlist, pausing preserves it and every track i
   const music = new SeasonalSound(selection);
   const seen = new Set();
   let last;
-  for (let j = 0; j < 8; j++) {
+  for (let j = 0; j < playlist.length * 2; j++) {
     music.changeMode("countdown", true);
     const current = music.index;
     assert.notEqual(current, last);
     last = current;
     assert.ok(!seen.has(current));
     seen.add(current);
-    if (seen.size === 4) seen.clear();
+    if (seen.size === playlist.length) seen.clear();
     music.changeMode("race");
     music.changeMode("paused");
     music.changeMode("race");
@@ -38,12 +38,15 @@ test("A fresh race advances the playlist, pausing preserves it and every track i
   }
   music.changeMode("garage");
   assert.equal(music.index, -1);
-  for (let i = 0; i < 4; i++) {
-    const bytes = await readFile("public/rally-v2/race-" + i + ".m4a");
+  assert.ok(playlist.length >= 5);
+  for (const { file, name } of playlist) {
+    assert.ok(credits.includes(name.split(" · ")[1]));
+    const bytes = await readFile("public/rally-v2/" + file + ".m4a");
     assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
     assert.ok(bytes.length < 3000000);
   }
   assert.equal(credits.match(/freemusicarchive.org/g).length, 4);
+  assert.equal(credits.match(/opengameart.org/g).length, 3);
 });
 test("all eight V2 cars have an embedded livery, garage LOD and four named axles", async () => {
   for (let i = 0; i < 8; i++) {

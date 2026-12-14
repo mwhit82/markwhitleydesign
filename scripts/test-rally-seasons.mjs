@@ -1487,3 +1487,18 @@ test("Auto catches sustained slow frames early and waits for the garage to promo
   mini.setGarage(true);
   assert.equal(mini.profile,"Ultra");
 });
+
+test("Replay engine and dial follow the recorded run through a lift and loop", async () => {
+  const { replayMotor } = await load("rally/replay");
+  const samples = [
+    { time: 0.05, speed: 2, rpm: 1400, throttle: 1, limited: false },
+    { time: 1, speed: 22, rpm: 6600, throttle: 1, limited: true },
+    { time: 1.5, speed: 16, rpm: 3400, throttle: 0, limited: false },
+  ];
+  assert.equal(replayMotor([], 0), undefined);
+  assert.equal(replayMotor(samples, 1.25).rpm, 5000);
+  assert.equal(replayMotor(samples, 1.25).speed, 19);
+  assert.equal(replayMotor(samples, 1.1).limited, true);
+  assert.equal(replayMotor(samples, 1.6).throttle, 0);
+  assert.equal(replayMotor(samples, 0).speed, 2);
+});

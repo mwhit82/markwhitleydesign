@@ -1,7 +1,7 @@
 import { TerrainWindow } from "./terrain-window";
 import { valueNoise } from "./noise";
 import { landmark, hillsideDetails } from "./landmarks";
-import { courseScale } from "../rally/stages";
+import { courseScale, mountainStage } from "../rally/stages";
 import { regions } from "./destinations";
 import { daylight } from "./daylight";
 import * as T from "three";
@@ -84,6 +84,8 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
         : ground[stage],
     ),
     c = new T.Color();
+  const mountain = mountainStage(world.selection);
+  const grades = mountain ? world.points.map((_, i) => world.passAt(i)) : null;
   const highland = world.selection?.region === "scotland";
   const cliffs = stage === "mountain" && !world.selection?.region;
   const dunes = world.selection?.region === "namibia";
@@ -109,11 +111,12 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     pos.setX(i, x);
     pos.setZ(i, z);
     const outer = Math.max(Math.abs(x), Math.abs(z)) / extent;
+    const near = mountain && outer < 114 ? index.nearest(x, z) : null;
     const clearance = world.atmosphere.reserved(x, z)
       ? 0
       : outer > 96
         ? outer - 70
-        : index.nearest(x, z).distance;
+        : (near ?? index.nearest(x, z)).distance;
     const slope = T.MathUtils.smoothstep(clearance, 8, 24);
     const hum =
       0.6 +
@@ -123,7 +126,7 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     // Keep both shoulders clear, then raise rock faces and broken ridgelines.
     const crag =
       variation(x * 0.095, z * 0.095) + 0.42 * variation(x * 0.25, z * 0.25);
-    const ridge = world.selection?.tour
+    let ridge = world.selection?.tour
       ? T.MathUtils.smoothstep(clearance, cliffs ? 11 : 12, cliffs ? 19 : 34) *
         rise *
         (0.68 +
@@ -131,6 +134,35 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
           0.17 * hum +
           (dunes ? 0.06 : 0.17) * crag)
       : 0;
+    const grade = near && grades ? grades[near.index] : 0;
+    // Fold a broad ridge with smaller gullies running down its flanks.
+    // The foreground falls away so a peak cannot hide the racing line.
+    if (mountain) {
+      const facing = near
+        ? (world.points[near.index].x - x + world.points[near.index].z - z) /
+          Math.max(1, near.distance * 1.414)
+        : 1;
+      const backing = T.MathUtils.smoothstep(facing, -0.25, 0.75);
+      const spine = variation(x * 0.031, z * 0.031);
+      const gully =
+        1 - Math.abs(variation(0.061 * x + 0.021 * z, 0.034 * z) - 0.13);
+      const massif =
+        (highland ? 33 : 38) *
+        (0.62 + 0.24 * spine + 0.24 * gully + 0.14 * crag);
+      const wall = T.MathUtils.smoothstep(
+        clearance,
+        highland ? 15 : 12,
+        highland ? 45 : 37,
+      );
+      const saddle = 0.62 + 0.38 * Math.sin(0.054 * x - 0.042 * z + spine);
+      ridge =
+        wall *
+        T.MathUtils.lerp(
+          Math.min(0.34 * clearance, 9),
+          massif * saddle,
+          backing,
+        );
+    }
     let height =
       -0.27 +
       T.MathUtils.smoothstep(Math.abs(x + 89 * extent), 5, 11) *
@@ -138,13 +170,21 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
           slope *
             (hum * (stage === "desert" ? 2.35 : 1.55) + random() * 0.095) +
           far * (8 + 6 * hum + 5 * Math.sin(z * 0.12) * Math.sin(x * 0.09)));
+    if (mountain && grade > 0 && near) {
+      // Carry the road bench into the hillside. The last few metres meet
+      // the valley floor at different distances on either side of the road.
+      const taper = 1 - T.MathUtils.smoothstep(near.distance, 6, 25 + crag * 3);
+      height += Math.max(0, grade * 0.88 - 0.45) * taper;
+    }
     // Carve a level terrace under buildings so the uphill face cannot
     // swallow a roof or leave foundations hanging over the downhill edge.
     if (clearance > 8 && world.sites)
       for (const [j, site] of world.sites.entries()) {
         const d2 = (x - site.x) ** 2 + (z - site.z) ** 2;
         if (d2 > 121 || j % 3 === 1) continue;
-        const shelf = cliffs ? 4 : highland ? 2.8 : 1;
+        const shelf =
+          (cliffs ? 4 : highland ? 2.8 : 1) +
+          (grades?.[site.anchor] ?? 0) * 0.47;
         const blend =
           T.MathUtils.smoothstep(clearance, 8, 12) *
           (1 - T.MathUtils.smoothstep(d2, 36, 121));
@@ -155,7 +195,7 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     if (world.selection?.tour && clearance > 8 && clearance < 20) {
       const nearness = index.nearest(x, z);
       const center = world.points[nearness.index];
-      const lift = world.roadHeightAt(center.x, center.z) - 0.06;
+      const lift = world.roadHeightAt(center.x, center.z) - grade - 0.06;
       if (lift > 0.08) {
         const falloff =
           (1 - T.MathUtils.smoothstep(clearance, 7, 20)) *
@@ -172,6 +212,12 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
     if (highland && ridge > 10)
       c.lerp(snow, Math.min(0.86, (ridge - 10) * 0.21));
     if (world.selection?.tour) {
+      if (mountain && ridge > 3) {
+        const band = Math.sin(height * 2.3 + 0.28 * x + crag);
+        c.multiplyScalar(
+          0.93 + 0.11 * band + 0.12 * variation(x * 0.16, z * 0.12),
+        );
+      }
       if ((highland || stage === "mountain") && ridge > 1) {
         const layer = Math.sin(height * 3 + 0.14 * x + 0.08 * z + crag);
         c.lerp(highRock, 0.19 + 0.14 * layer);

@@ -100,47 +100,58 @@ export function Instruments({
           </div>
         </div>
       )}
-      <div className={styles.dial}>
-        <svg
-          viewBox="0 0 150 130"
-          role="meter"
-          aria-label="Engine revs"
-          aria-valuemin={0}
-          aria-valuemax={7400}
-          aria-valuenow={stats.rpm}
-        >
-          <path d={dial} pathLength="100" stroke="#ffffff55" strokeWidth="4" />
-          <path
-            d={dial}
-            pathLength="100"
-            stroke="#ffffff"
-            strokeWidth="8"
-            strokeDasharray=".48 4.52"
-            transform="translate(6 6) scale(.92)"
-          />
-          <path
-            d={dial}
-            pathLength="100"
-            stroke="var(--accent)"
-            strokeWidth="4"
-            strokeDasharray="0 85 15 0"
-          />
-          <path
-            d={dial}
-            pathLength="100"
-            stroke={stats.rpm > 6400 ? "#ffffff" : "var(--accent)"}
-            strokeWidth="5"
-            strokeDasharray="100"
-            strokeDashoffset={100 - (100 * stats.rpm) / 7400}
-          />
-        </svg>
-        <strong>{stats.speed}</strong>
-        <span>KM/H</span>
-        <small>
-          {stats.limited ? "LIMIT" : rpmFormat.format(stats.rpm) + " RPM"}
-        </small>
-      </div>
+      <Speedometer stats={stats} />
     </>
+  );
+}
+export function Speedometer({
+  stats,
+  replay = false,
+}: {
+  stats: RaceStats;
+  replay?: boolean;
+}) {
+  return (
+    <div className={styles.dial} data-replay-dial={replay || undefined}>
+      <svg
+        viewBox="0 0 150 130"
+        role="meter"
+        aria-label="Engine revs"
+        aria-valuemin={0}
+        aria-valuemax={7400}
+        aria-valuenow={stats.rpm}
+      >
+        <path d={dial} pathLength="100" stroke="#ffffff55" strokeWidth="4" />
+        <path
+          d={dial}
+          pathLength="100"
+          stroke="#ffffff"
+          strokeWidth="8"
+          strokeDasharray=".48 4.52"
+          transform="translate(6 6) scale(.92)"
+        />
+        <path
+          d={dial}
+          pathLength="100"
+          stroke="var(--accent)"
+          strokeWidth="4"
+          strokeDasharray="0 85 15 0"
+        />
+        <path
+          d={dial}
+          pathLength="100"
+          stroke={stats.rpm > 6400 ? "#ffffff" : "var(--accent)"}
+          strokeWidth="5"
+          strokeDasharray="100"
+          strokeDashoffset={100 - (100 * stats.rpm) / 7400}
+        />
+      </svg>
+      <strong>{stats.speed}</strong>
+      <span>KM/H</span>
+      <small>
+        {stats.limited ? "LIMIT" : rpmFormat.format(stats.rpm) + " RPM"}
+      </small>
+    </div>
   );
 }
 

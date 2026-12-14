@@ -78,6 +78,7 @@ export class RallyAudio {
   private indoor=false;
   private mode: Mode = "garage";
   // The render loop only publishes these numbers. Audio work is bounded to 20 Hz.
+  replayMotor=false;
   drive: DriveSound = { speed: 0, throttle: 0, brake: 0, sliding: false };
 
   constructor(private onError: () => void, private onPlayback: (active:boolean)=>void = ()=>{}, private sound?: import("../rally-v2/sound").SeasonalSound) {
@@ -299,9 +300,10 @@ export class RallyAudio {
   }
   private update() {
     if (!this.playing || !this.context || this.layers.length !== 4) return;
-    const mix = soundMix(this.drive, this.mode, this.car);
+    const motorMode=this.replayMotor&&this.mode==="finished"?"race":this.mode;
+    const mix = soundMix(this.drive, motorMode, this.car);
     const time = this.context.currentTime;
-    this.sound?.mix(mix,this.drive,this.mode,this.car,this.voiceLayers.length>0);
+    this.sound?.mix(mix,this.drive,motorMode,this.car,this.voiceLayers.length>0);
     this.layers[0].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[0].gain.gain.setTargetAtTime(mix.idle, time, 0.08);

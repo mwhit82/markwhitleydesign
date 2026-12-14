@@ -36,6 +36,9 @@ export function boardKey(s:StageSelection):string{
  if(isCircuit(s)&&s.circuitVersion===2){const key=`v3:${s.stage}:track${trackNumber(s)}:${s.reverse?'reverse':'forward'}:laps${lapCount(s)}`;return s.weather==='clear'&&timeOfDay(s)==='midday'?key:`${key}:${s.weather}:${timeOfDay(s)}`;}
  const key=`v2:${s.stage}:${s.weather}:${s.reverse?'reverse':'forward'}`;const timed=timeOfDay(s)==='midday'?key:`${key}:${timeOfDay(s)}`;return trackNumber(s)===1?timed:`${timed}:track${trackNumber(s)}`;
 }
+export function mountainStage(s?:StageSelection){
+ return !!s?.tour && (s.region==="scotland" || (s.stage==="mountain" && !s.region));
+}
 export function courseScale(s?: StageSelection){return s?.yard?2:s?.tour?1.42:1;}
 export function stageCurve(selection: StageSelection) {
   return new CatmullRomCurve3(routeControlPoints(selection).map(([x,z])=>new Vector3(x,0,z)),isCircuit(selection)&&selection.circuitVersion===2,'catmullrom',.4);

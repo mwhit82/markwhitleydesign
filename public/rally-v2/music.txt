@@ -28,3 +28,20 @@ Salvage — JMHBM (Johnathon M. Horner / Beat Mekanik)
 https://freemusicarchive.org/music/beat-mekanik/single/salvage/
 
 Converted to mono AAC at 32 kHz for mobile playback. Tracks loop and fade with gameplay.
+
+Additional race recordings · CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Heavy Battle 1 by MintoDog
+https://opengameart.org/content/heavy-battle-1
+Source file heavy_battle_1_bpm190.mp3
+
+Rock Theme 3 by Umplix
+https://opengameart.org/content/rock-theme-3
+Source file rock_theme_3_loop_.wav
+
+Super Wreck Roadway by Umplix
+https://opengameart.org/content/super-wreck-roadway
+Source file super_wreck_roadway_loop.wav
+
+Converted to mono AAC at 32 kHz and 96 kbps. The game loops the recordings and applies volume fades.

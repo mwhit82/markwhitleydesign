@@ -1,8 +1,10 @@
+import { createRange } from "./range-sky";
 import { Supporters } from "./supporters";
 import { daylight } from "./daylight";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
+import { mountainStage } from "../rally/stages";
 import { Shallows } from "./water";
 import { TrialWater } from "../rally/clay-trial-water";
 import { insidePuddle } from "../rally/puddles";
@@ -284,6 +286,7 @@ export class SeasonalPresentation {
 
   private motes?: T.Points;
   private sky?: T.Mesh;
+  private range?: ReturnType<typeof createRange>;
   private sun?: T.DirectionalLight;
   private sunDirection = new T.Vector3();
   private contact?: ContactShadow;
@@ -404,6 +407,11 @@ export class SeasonalPresentation {
     w.scene.environmentIntensity = scenic ? light.environment : 0.39;
     if (!scenic || !base) return;
     const height = (this.height = terrain(w, base, stage));
+    if (mountainStage(w.selection))
+      w.root.traverse((o) => {
+        if (o.name === "sponsor-gantry")
+          o.position.y = w.roadHeightAt(o.position.x, o.position.z) - 0.04;
+      });
     // Bake the exposure difference between the high crest and the shaded
     // approach, fading back to the flat road at each seam.
     if (w.selection.tour) {
@@ -487,7 +495,13 @@ export class SeasonalPresentation {
     const fog = w.scene.fog;
     if (fog instanceof T.Fog) {
       fog.near = light.near;
-      fog.far = light.far;
+      fog.far =
+        light.far +
+        (mountainStage(w.selection)
+          ? w.selection.weather === "fog"
+            ? 20
+            : 10
+          : 0);
       fog.color.copy(light.horizon);
     }
     const sky = (this.sky = new T.Mesh(
@@ -512,6 +526,10 @@ export class SeasonalPresentation {
     sky.renderOrder = -100;
     sky.frustumCulled = false;
     w.root.add(sky);
+    if (mountainStage(w.selection)) {
+      this.range = createRange(w.selection, light);
+      w.root.add(this.range.mesh);
+    }
     const finish = (this.finish = new StageFinish(
       w.selection,
       stage,
@@ -537,6 +555,7 @@ export class SeasonalPresentation {
         w.atmosphere.group,
         ...(w.precipitation ? [w.precipitation.object] : []),
         this.tracks.mesh,
+        ...(this.range ? [this.range.mesh] : []),
         ...(this.air ? [this.air.mesh] : []),
         ...(this.wake ? [this.wake.mesh] : []),
       ];
@@ -639,6 +658,7 @@ export class SeasonalPresentation {
       r.shadowMap.autoUpdate = false;
       for (const o of effects) o.visible = true;
       tracks.setDrawRange(0, 12);
+      this.range?.update(camera, 17);
       // Stage the start and upcoming scenery batches while the loading UI is up.
       for (const index of this.field ? [35, 105, 175] : [35]) {
         const point = w.points[index];
@@ -653,6 +673,7 @@ export class SeasonalPresentation {
       r.setScissorTest(test);
       effects.forEach((o, i) => (o.visible = visible[i]));
       tracks.setDrawRange(range.start, range.count);
+      this.range?.update(camera, 0);
       this.field?.update(w.vehicle.position, w.miniature.low, 0, w.camera);
     }
   }
@@ -688,6 +709,10 @@ export class SeasonalPresentation {
     this.clock += dt;
     this.lightTime.value = reduced ? 0 : this.clock;
     this.sky?.position.copy(camera.position);
+    this.range?.update(
+      camera,
+      w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),
+    );
     this.clearSightline(p, camera);
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
@@ -906,6 +931,7 @@ export class SeasonalPresentation {
     this.shallows = undefined;
     this.field = undefined;
     this.motes = undefined;
+    this.range = undefined;
     this.sky = undefined;
     this.fx = undefined;
     this.hidden = [];

@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { StageSelection } from "../rally/stages";
+import { mountainStage, type StageSelection } from "../rally/stages";
 import type { Ramp } from "../rally/jumps";
 import { Model } from "./park";
 import { RouteIndex } from "../rally/route-index";
@@ -46,6 +46,22 @@ export function sitesFor(points: T.Vector3[], a: Atmosphere) {
 // Keep the authored jumps, then use the longest remaining runs for gentler
 // climbs. The normal road, chassis, ghosts and shadow share the same triangles.
 export function climbs(points: T.Vector3[], s: StageSelection, ramps: Ramp[]) {
+  // Measure the long grades in route stations, mirrored on the return run.
+  // The shorter launch ramps keep their own suspension and camera behaviour.
+  if (mountainStage(s)) {
+    const scots = s.region === "scotland";
+    const pass = (index: number, half: number, height: number): Ramp => ({
+      index: s.reverse ? points.length - 1 - index : index,
+      half,
+      height,
+      grade: true,
+    });
+    if ((s.track ?? 1) === 1)
+      return scots
+        ? [pass(147, 108, 15), pass(454, 145, 20)]
+        : [pass(323, 201, 22)];
+    return [pass(s.track === 3 ? 306 : 325, 185, scots ? 19 : 21)];
+  }
   const added: Ramp[] = [];
   const step =
     points.reduce((n, p, i) => n + (i ? p.distanceTo(points[i - 1]) : 0), 0) /
