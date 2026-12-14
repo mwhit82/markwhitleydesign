@@ -1,3 +1,4 @@
+import { newBook } from './wonders';
 import type { Actor, Kind } from './simulation';
 export const venues = {
   cocoa: ['Hot chocolate', 2, 0, 2, 'Warm cold hands and welcome your first families.'],
@@ -65,6 +66,7 @@ export type Difficulty = 'Storybook' | 'Adventurer' | 'Commander';
 export function festival(difficulty: Difficulty = 'Adventurer') {
   return {
     difficulty,
+    book: newBook(),
     coins: 10,
     spirit: 0,
     happy: 0,

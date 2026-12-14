@@ -4,9 +4,10 @@ import { Mesh, MeshStandardMaterial } from 'three';
 import { dayRemaining } from './simulation';
 import { useState, memo, useMemo, useRef, useLayoutEffect, useEffect } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { regions } from './wonders';
 import { festivities } from './festivities';
 import { SquadSelection } from './squad-selection';
-import { Snow, Lanterns } from './winter';
+import { Snow, Lanterns, Aurora } from './winter';
 import Characters from './characters';
 import { POWERS } from './campaign';
 import { OrbitControls } from '@react-three/drei';
@@ -27,7 +28,7 @@ import {
   biome,
   riverX,
   heightAt,
-  onIsland,
+  territory,
   centre,
   sizeOf,
   CATALOG,
@@ -167,15 +168,15 @@ function pine(v: Part[], x: number, z: number, h: number, snow: boolean) {
     if (snow) add(v, 'cone', '#dce9df', x, y + h * (0.52 + i * 0.2), z, w * 0.72, h * 0.4, w * 0.72);
   }
 }
-function terrain() {
+function terrain(lands: number[]) {
   const g = new BufferGeometry(),
     pos: number[] = [],
     colors: number[] = [];
   const c = new Color();
   const palette = { snow: '#dce9fb', forest: '#92b4c9', pumpkin: '#c4c9d5', marsh: '#8eaabb' };
-  for (let x = -32; x < 32; x++)
+  for (let x = -32; x < 36; x++)
     for (let z = -30; z < 30; z++) {
-      if (!onIsland(x + 0.5, z + 0.5)) continue;
+      if (!territory(lands, x + 0.5, z + 0.5)) continue;
       for (const [dx, dz] of [
         [0, 0],
         [0, 1],
@@ -197,15 +198,20 @@ function terrain() {
   g.computeVertexNormals();
   return g;
 }
-function landscape(g: Pick<Game, 'buildings' | 'camps' | 'shrines'>) {
+function landscape(g: Pick<Game, 'buildings' | 'camps' | 'shrines'>, clearings: Point[], lands: number[]) {
   const v: Part[] = [];
-  for (let x = -30; x <= 30; x += 1.7)
+  for (let x = -30; x <= 35; x += 1.7)
     for (let z = -28; z <= 28; z += 1.7) {
-      if (!onIsland(x, z)) continue;
+      if (!territory(lands, x, z)) continue;
       const r = hash(x, z),
         b = biome(x, z),
         y = heightAt(x, z);
-      if (!onIsland(x + 1.8, z) || !onIsland(x - 1.8, z) || !onIsland(x, z + 1.8) || !onIsland(x, z - 1.8)) {
+      if (
+        !territory(lands, x + 1.8, z) ||
+        !territory(lands, x - 1.8, z) ||
+        !territory(lands, x, z + 1.8) ||
+        !territory(lands, x, z - 1.8)
+      ) {
         add(v, 'rock', '#66777a', x, y - 1.5, z, 2.8, 3.3, 2.5, r * 6);
         add(v, 'rock', '#435965', x, -3, z, 2.7, 2.6, 2.8, r * 5);
       }
@@ -213,6 +219,8 @@ function landscape(g: Pick<Game, 'buildings' | 'camps' | 'shrines'>) {
         g.buildings.some(
           (b) => Math.abs(centre(b).x - x) < sizeOf(b) / 2 + 1 && Math.abs(centre(b).z - z) < sizeOf(b) / 2 + 1,
         ) ||
+        lands.some((i) => Math.hypot(x - regions[i][1], z - regions[i][2]) < 4.5) ||
+        clearings.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5) ||
         Math.hypot(x + 1, z) < 9 ||
         Math.abs(x - riverX(z)) < 3 ||
         g.camps.some((c) => Math.hypot(c.x - x, c.z - z) < 4) ||
@@ -348,8 +356,8 @@ function Camera({
       p.x += dx;
       p.z += dz;
     }
-    const x = Math.max(-27, Math.min(27, p.x)),
-      z = Math.max(-26, Math.min(26, p.z));
+    const x = Math.max(-30, Math.min(34, p.x)),
+      z = Math.max(-29, Math.min(29, p.z));
     camera.position.x += x - p.x;
     camera.position.z += z - p.z;
     p.set(x, 0, z);
@@ -430,12 +438,14 @@ function Scene({
   paused,
   animationSpeed,
 }: WorldProps) {
-  const ground = useMemo(terrain, []);
+  const lands = g.village.book.lands;
+  const ground = useMemo(() => terrain(lands), [lands]);
   const { buildings: sites, camps, shrines } = g;
   const count = sites.length;
+  const { marks: ornaments, route, party } = g.village.book;
   const land = useMemo(
-    () => landscape({ buildings: sites.slice(0, count), camps, shrines }),
-    [sites, count, camps, shrines],
+    () => landscape({ buildings: sites.slice(0, count), camps, shrines }, [...ornaments, ...route], lands),
+    [sites, count, camps, shrines, ornaments, route, lands],
   );
   const [kit, setKit] = useState<Record<string, Mesh>>({});
   useEffect(() => {
@@ -468,8 +478,16 @@ function Scene({
     };
   }, []);
   const glow =
-    g.phase === 'night' ? 1 : g.finalSiegeWon ? 0.25 : Math.max(0, 1 - dayRemaining(g) / 65, 0.6 - g.time / 40);
-  const storm = 0.5 + 0.5 * Math.sin(g.elapsed * 0.031 + g.day * 1.7);
+    g.phase === 'night'
+      ? 1
+      : party >= 4
+        ? 1
+        : party === 0
+          ? 0.8
+          : g.finalSiegeWon
+            ? 0.25
+            : Math.max(0, 1 - dayRemaining(g) / 65, 0.6 - g.time / 40);
+  const storm = party === 2 ? 1.6 : 0.5 + 0.5 * Math.sin(g.elapsed * 0.031 + g.day * 1.7);
   const decorations = festivities(g, reduced);
   const buildings = useMemo(
     () =>
@@ -614,13 +632,19 @@ function Scene({
           geometry={kit.fir.geometry}
           material={kit.fir.material}
           position={[2, 0.14, 1]}
-          scale={0.62 + g.day * 0.032 + (g.village.lit ? 0.2 : 0)}
+          scale={
+            (g.village.book.built.includes(1) ? 0.14 + Math.min(0.46, g.village.book.wishes * 0.012) : 0) +
+            0.62 +
+            g.day * 0.032 +
+            (g.village.lit ? 0.2 : 0)
+          }
           castShadow
           raycast={noop}
           dispose={null}
         />
       )}
       {g.village.lit && <pointLight color="#ffd27c" intensity={45} distance={8} position={[2, 3, 1]} />}
+      {party === 4 && <Aurora time={reduced ? 0 : g.elapsed} />}
       {!reduced && <Snow paused={paused && !title && g.intro === 3} storm={storm} />}
       {g.troops
         .filter((t) => selected.includes(t.id))
@@ -745,7 +769,7 @@ function Scene({
               <meshBasicMaterial color="#16ccdd" />
             </mesh>
           ))}
-      {build && hover && onIsland(hover.x, hover.z) && (
+      {build && hover && territory(lands, hover.x, hover.z) && (
         <>
           <Models
             opacity={0.52}
@@ -766,7 +790,7 @@ function Scene({
               0,
             )}
           />
-          {build && hover && onIsland(hover.x, hover.z) && (
+          {build && hover && territory(lands, hover.x, hover.z) && (
             <mesh
               position={[
                 hover.x + (CATALOG[build].size - 1) / 2,

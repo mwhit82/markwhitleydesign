@@ -3,6 +3,8 @@ import Image from 'next/image';
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Storybook, Portrait } from './storybook';
+import { MagicPanel } from './magic-panel';
+import { decor, trainAt, trials, regions } from './wonders';
 import { HolidayPanel } from './holiday-panel';
 import { isVenue, elfName, familyName, venues, nights, type Difficulty } from './festival';
 import { Metric, Tool, Tally, SymbolIcon } from './village-controls';
@@ -21,7 +23,18 @@ const price = (s: sim.Stock) =>
     .map(([k, n]) => `${n} ${k}`)
     .join(' · ');
 type Panel =
-  'holiday' | 'build' | 'kingdom' | 'army' | 'help' | 'pause' | 'night' | 'new' | 'powers' | 'resource' | null;
+  | 'magic'
+  | 'holiday'
+  | 'build'
+  | 'kingdom'
+  | 'army'
+  | 'help'
+  | 'pause'
+  | 'night'
+  | 'new'
+  | 'powers'
+  | 'resource'
+  | null;
 class WorldBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -41,6 +54,8 @@ class WorldBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 export default function GameView() {
   const [difficulty, setDifficulty] = useState<Difficulty>('Adventurer');
+  const [paintHint, setPaintHint] = useState('');
+  const [brush, setBrush] = useState<number | null>(null);
   const [following, follow] = useState<number | null>(null),
     [cinema, setCinema] = useState(false);
   const state = useRef<Game>(sim.newGame());
@@ -150,6 +165,7 @@ export default function GameView() {
   const drawer =
     panel === 'kingdom' ||
     panel === 'holiday' ||
+    panel === 'magic' ||
     panel === 'army' ||
     panel === 'powers' ||
     panel === 'resource' ||
@@ -195,6 +211,14 @@ export default function GameView() {
           setReward(null);
           if (state.current.phase === 'day') {
             try {
+              if (phase === 'night' && state.current.village.endless) {
+                state.current = sim.finishChallenge(
+                  state.current,
+                  localStorage.getItem(sim.SAVE_KEY + '-dawn') ?? '',
+                );
+                setSpeed(1);
+                acc = 0;
+              }
               localStorage.setItem(sim.SAVE_KEY + '-dawn', sim.saveGame(state.current));
             } catch {
               setNote('Dawn checkpoint unavailable.');
@@ -270,7 +294,8 @@ export default function GameView() {
       if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (quick) setQuick(null);
+        if (brush !== null) setBrush(null);
+        else if (quick) setQuick(null);
         else if (panel) back();
         else if (cinema) setCinema(false);
         else if (following !== null) follow(null);
@@ -333,9 +358,11 @@ export default function GameView() {
     power,
     cinema,
     following,
+    brush,
     mapOpen,
   ]);
   const open = (p: Panel) => {
+    setBrush(null);
     setQuick(null);
     buildSite.current = null;
     if (!panel) returnFocus.current = document.activeElement;
@@ -357,6 +384,7 @@ export default function GameView() {
     setFocus((n) => n + 1);
   };
   const begin = (resume: boolean, retry?: Game) => {
+    setBrush(null);
     state.current =
       retry ?? (resume && saved ? sim.loadGame(sim.saveGame(saved))! : sim.newGame(261225, difficulty));
     if (!resume && !retry) {
@@ -389,7 +417,17 @@ export default function GameView() {
   const tile = (p: Point, screen: { left: number; top: number }, troopId?: number) => {
     setQuick(null);
     follow(null);
-    if (!playing || cinema || blocking || power || !sim.onIsland(p.x, p.z)) return;
+    if (!playing || cinema || blocking || power || !sim.inKingdom(g, p.x, p.z)) return;
+    if (brush !== null) {
+      mutate(() => {
+        const error = sim.paint(state.current, { x: Math.round(p.x), z: Math.round(p.z) }, brush);
+        setPaintHint(error);
+        if (error) {
+          void audio.current?.cue('invalid');
+        } else state.current.messageTime = 0;
+      });
+      return;
+    }
     if (build) {
       setPreview(null);
       setHover(p);
@@ -521,6 +559,7 @@ export default function GameView() {
   const v = g.village,
     person = g.elves.find((e) => e.id === following) ?? v.families.find((f) => f.id === following);
   const title: Record<Exclude<Panel, null>, string> = {
+    magic: 'Christmas magic',
     holiday: 'Christmas village',
     build: 'Build',
     kingdom: 'Village',
@@ -605,13 +644,14 @@ export default function GameView() {
             <World
               title={!playing}
               onSquad={(ids) => {
+                if (brush !== null) return;
                 setQuick(null);
                 setSelectedBuilding(null);
                 setSelected(ids);
                 setOrder(null);
                 setRally(null);
               }}
-              follow={person}
+              follow={following === -1 ? trainAt(v.book) : person}
               g={g}
               build={build}
               hover={preview ?? hover}
@@ -745,6 +785,11 @@ export default function GameView() {
                 <Tool icon="menu" label="Pause and open settings" onClick={() => open('pause')} />
               </div>
             </header>
+            {following === -1 && (
+              <div className={styles.goal}>
+                <button onClick={() => follow(null)}>Leave train ×</button>
+              </div>
+            )}
             {person && (
               <div className={styles.goal}>
                 <button onClick={() => follow(null)}>
@@ -759,36 +804,53 @@ export default function GameView() {
                 </button>
               </div>
             )}
-            {!build && !order && !rally && !selectedTroops.length && !selectedB && !power && !panel && (
-              <>
-                <div className={styles.west}>
-                  <Tool icon="map" label="Map" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)} />
-                  <Tool
-                    icon="home"
-                    label={night ? 'Battle' : 'Keep'}
-                    onClick={() => centreCamera(g.enemies.find((e) => !e.campId) ?? keep)}
-                  />
-                </div>
-                <div className={styles.east}>
-                  <Tool icon="letter" label="Wishes and visitors" onClick={() => open('holiday')} />
-                  <Tool icon="view" label="Hide controls" onClick={() => setCinema(true)} />
-                </div>
-              </>
-            )}
+            {brush === null &&
+              !build &&
+              !order &&
+              !rally &&
+              !selectedTroops.length &&
+              !selectedB &&
+              !power &&
+              !panel && (
+                <>
+                  <div className={styles.west}>
+                    <Tool icon="map" label="Map" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)} />
+                    <Tool
+                      icon="home"
+                      label={night ? 'Battle' : 'Keep'}
+                      onClick={() => centreCamera(g.enemies.find((e) => !e.campId) ?? keep)}
+                    />
+                  </div>
+                  <div className={styles.east}>
+                    {v.endless && !night ? (
+                      <button className={styles.magicEntry} onClick={() => open('magic')}>
+                        <GameIcon name="cheer" size={22} />
+                        Magic
+                      </button>
+                    ) : (
+                      <Tool icon="letter" label="Wishes and visitors" onClick={() => open('holiday')} />
+                    )}
+                    <Tool icon="view" label="Hide controls" onClick={() => setCinema(true)} />
+                  </div>
+                </>
+              )}
             {mapOpen && (
               <div className={styles.minimap}>
                 <svg
-                  viewBox="-33 -31 66 62"
+                  viewBox="-35 -31 70 62"
                   role="img"
                   aria-label="Village map. Click to move the camera."
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     centreCamera({
-                      x: ((e.clientX - r.left) / r.width) * 66 - 33,
+                      x: ((e.clientX - r.left) / r.width) * 70 - 35,
                       z: ((e.clientY - r.top) / r.height) * 62 - 31,
                     });
                   }}
                 >
+                  {v.book.lands.map((i) => (
+                    <circle key={i} cx={regions[i][1]} cy={regions[i][2]} r={6.4} fill="#629976" />
+                  ))}
                   <ellipse rx="31" ry="29" fill="#557667" />
                   <path d="M 12 -28 Q 5 -5 12 8 T 10 28" fill="none" stroke="#8cbabc" strokeWidth="3" />
                   {g.buildings
@@ -819,7 +881,7 @@ export default function GameView() {
                 <span>SANTA’S VILLAGE</span>
               </div>
             )}
-            {reward && !panel && !build && !selectedB && !night && !power && !ended && (
+            {brush === null && reward && !panel && !build && !selectedB && !night && !power && !ended && (
               <div role="status" className={styles.reward}>
                 <span className={styles.adviserPortrait} data-page="1" />
                 <strong>
@@ -1065,9 +1127,40 @@ export default function GameView() {
                 </>
               )}
             <footer
-              className={`${styles.commandBar} ${!build && !order && !rally && !selectedTroops.length ? styles.compactCommands : ''}`}
+              className={`${styles.commandBar} ${brush === null && !build && !order && !rally && !selectedTroops.length ? styles.compactCommands : ''}`}
             >
-              {build ? (
+              {brush !== null ? (
+                <>
+                  <div className={styles.commandLabel}>
+                    <strong>{decor[brush] ?? 'Lay track'}</strong>
+                    <span role="status">
+                      {paintHint ||
+                        (brush === 8
+                          ? v.book.route.length
+                            ? v.book.route.length + ' tiles · Tap to extend'
+                            : 'Tap a destination'
+                          : 'Tap the snow')}
+                    </span>
+                  </div>
+                  {brush === 8 && (
+                    <button
+                      disabled={!v.book.route.length}
+                      onClick={() =>
+                        mutate(() => {
+                          v.book.route = v.book.route.slice(0, -1);
+                          v.book.miles = 0;
+                        })
+                      }
+                    >
+                      Undo
+                    </button>
+                  )}
+                  <button onClick={() => open('magic')}>Magic</button>
+                  <button className={styles.primary} onClick={() => setBrush(null)}>
+                    Done
+                  </button>
+                </>
+              ) : build ? (
                 <>
                   <div className={styles.commandLabel}>
                     <small>PLACING</small>
@@ -1276,6 +1369,30 @@ export default function GameView() {
               {panel === 'build' && (
                 <BuildCatalog g={g} category={category} setCategory={setCategory} onBuild={previewSite} />
               )}
+              {panel === 'magic' && v.endless && (
+                <MagicPanel
+                  g={g}
+                  mutate={(fn) => mutate(() => fn(state.current))}
+                  look={(p) => {
+                    centreCamera(p);
+                    close();
+                  }}
+                  draw={(kind) => {
+                    setPaintHint('');
+                    follow(null);
+                    setBrush(kind);
+                    close();
+                    const station = g.buildings.find((b) => b.kind === 'station' && b.progress === 1);
+                    if (kind === 8 && station) centreCamera(v.book.route.at(-1) ?? sim.centre(station));
+                  }}
+                  ride={() => {
+                    follow(-1);
+                    close();
+                  }}
+                  midnight={() => open('night')}
+                  build={previewSite}
+                />
+              )}
               {panel === 'holiday' && (
                 <HolidayPanel
                   g={g}
@@ -1288,6 +1405,11 @@ export default function GameView() {
               )}
               {panel === 'kingdom' && (
                 <>
+                  {v.endless && !night && (
+                    <button className={styles.primary} onClick={() => open('magic')}>
+                      <GameIcon name="cheer" /> Christmas magic
+                    </button>
+                  )}
                   <div className={styles.stats}>
                     <Metric icon="followers" value={sim.idleElves(g).length} label="Free elves" />
                     <Metric
@@ -1715,7 +1837,29 @@ export default function GameView() {
               )}
               {panel === 'night' && (
                 <>
-                  <h3>{nights[g.day - 1]}</h3>
+                  {v.endless ? (
+                    <>
+                      <h3>Midnight challenges</h3>
+                      <small>Your village returns safely after the challenge.</small>
+                      {trials.map(([name, bonus], i) => (
+                        <button
+                          disabled={night}
+                          key={name}
+                          className={v.book.trial === i ? styles.primary : styles.secondary}
+                          aria-pressed={v.book.trial === i}
+                          onClick={() =>
+                            mutate(() => {
+                              v.book.trial = i;
+                            })
+                          }
+                        >
+                          {name} · +{bonus} Spirit {v.book.medals[i] ? ' · ✓ ' + v.book.medals[i] : ''}
+                        </button>
+                      ))}
+                    </>
+                  ) : (
+                    <h3>{nights[g.day - 1]}</h3>
+                  )}
                   <ThreatBrief g={g} />
                   {g.troops.length > 0 ? (
                     <button
@@ -1748,6 +1892,10 @@ export default function GameView() {
                             close();
                             return;
                           }
+                        }
+                        if (v.endless) {
+                          centreCamera(sim.centre(keep));
+                          setPaused(false);
                         }
                         mutate(() => sim.startNight(state.current));
                         setSpeed((x) => Math.min(4, x));
@@ -1890,7 +2038,11 @@ export default function GameView() {
                     : 'The Keep fell. Bring guards home before nightfall.'}
             </p>
             <div className={styles.stats}>
-              <Metric icon="cheer" value={g.phase === 'won' ? 12 : g.day - 1} label="Nights survived" />
+              <Metric
+                icon="cheer"
+                value={g.phase === 'won' || v.endless ? 12 : g.day - 1}
+                label="Nights survived"
+              />
               <Metric icon="army" value={g.kills} label="Raiders defeated" />
               <Metric icon="followers" value={v.happy} label="Happy families" />
               <Metric icon="toys" value={v.visits} label="Visits" />

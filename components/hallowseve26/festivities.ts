@@ -1,3 +1,4 @@
+import { enchantedVillage } from './magic-models';
 import { add, type Part } from './models';
 import { centre, heightAt, type Game } from './simulation';
 
@@ -54,7 +55,7 @@ export function festivities(g: Game, reduced: boolean) {
         );
       }
     }
-    if (b.kind === 'station') {
+    if (b.kind === 'station' && !v.book.route.length) {
       for (let i = -6; i <= 6; i++) {
         add(parts, 'box', oak, x + i * 0.5, y + 0.09, z + 1.79, 0.16, 0.09, 0.84);
       }
@@ -106,5 +107,6 @@ export function festivities(g: Game, reduced: boolean) {
         0.19,
       );
     }
+  if (v.endless) enchantedVillage(g, t, parts);
   return parts;
 }

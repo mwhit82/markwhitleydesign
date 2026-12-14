@@ -845,3 +845,124 @@ test('scouting counts match the night after camp captures and commander reinforc
     assert.equal(s.forecast(g).length, incoming.length);
   }
 });
+
+const holiday = () => {
+  const g = fixture();
+  g.day = 12;
+  g.phase = 'won';
+  g.finalSiegeWon = true;
+  for (const c of g.camps) c.cleared = true;
+  g.enemies = [];
+  s.continueKingdom(g);
+  g.village.spirit = 5000;
+  g.village.coins = 500;
+  rich(g);
+  return g;
+};
+test('Older v4 kingdoms open with an empty book and corrupt projects are refused', () => {
+  const g = holiday();
+  delete g.village.book;
+  const old = s.loadGame(s.saveGame(g));
+  assert.deepEqual(old.village.book.built, []);
+  old.village.book.built = [1, 1];
+  assert.equal(s.loadGame(s.saveGame(old)), null);
+  old.village.book.built = [2];
+  old.village.book.route = [
+    { x: 0, z: 0 },
+    { x: 9, z: 0 },
+  ];
+  assert.equal(s.loadGame(s.saveGame(old)), null);
+});
+test('Spirit purchases require a completed site and never charge twice', () => {
+  const g = holiday();
+  assert.equal(s.buyMagic(g, 'built', 3), false);
+  assert.ok(s.buyMagic(g, 'built', 1));
+  assert.equal(s.buyMagic(g, 'built', 1), false);
+  assert.equal(g.village.spirit, 4850);
+  g.village.spirit = 59;
+  assert.equal(s.buyMagic(g, 'hired', 0), false);
+  for (let i = 0; i < 6; i++) {
+    g.village.spirit = 100;
+    assert.ok(s.buyMagic(g, 'hosted', i));
+    assert.equal(s.buyMagic(g, 'hosted', i), false);
+    advance(g, 46);
+    assert.equal(g.village.book.party, -1);
+  }
+  assert.equal(g.village.book.hosted.length, 6);
+});
+test('Free landscaping can be repainted, saved and erased', () => {
+  const g = holiday(),
+    p = { x: 6, z: 1 };
+  for (let i = 0; i < 7; i++) assert.equal(s.paint(g, p, i), '');
+  assert.equal(g.village.book.marks.length, 1);
+  assert.equal(s.loadGame(s.saveGame(g)).village.book.marks[0].kind, 6);
+  assert.ok(s.placementError(g, 'road', 6, 1));
+  assert.equal(s.paint(g, p, 7), '');
+  assert.equal(g.village.spirit, 5000);
+  assert.equal(g.village.book.marks.length, 0);
+});
+test('Express routes cross the river, survive reload and deliver freight and passengers', () => {
+  const g = holiday();
+  complete(g, 'station', -7, 6);
+  assert.ok(s.buyMagic(g, 'built', 2));
+  assert.ok(s.buyMagic(g, 'hired', 1));
+  assert.equal(s.paint(g, { x: 6, z: 7 }, 8), '');
+  assert.equal(s.paint(g, { x: 18, z: 7 }, 8), '');
+  assert.ok(g.village.book.route.some((p) => s.water(p.x, p.z)));
+  const copy = s.loadGame(s.saveGame(g));
+  copy.village.book.service = 1;
+  const before = copy.stock.stone;
+  advance(copy, 40);
+  assert.ok(copy.stock.stone > before);
+  const trips = copy.village.book.trips;
+  copy.village.book.service = 0;
+  advance(copy, 40);
+  assert.ok(copy.village.book.trips > trips);
+  assert.ok(copy.village.spirit > 4740);
+});
+test('New land admits builders, grants one treasure and supplies renewable resources', () => {
+  const g = holiday();
+  assert.ok(!s.inKingdom(g, -24, -22));
+  assert.ok(s.buyMagic(g, 'lands', 0));
+  assert.ok(s.inKingdom(g, -24, -22));
+  complete(g, 'home', -24, -22);
+  advance(g, 2);
+  assert.deepEqual(g.village.book.found, [0]);
+  assert.equal(g.village.spirit, 4975);
+  const copy = s.loadGame(s.saveGame(g));
+  const before = copy.stock.wood;
+  advance(copy, 30);
+  assert.ok(copy.stock.wood > before);
+  assert.equal(copy.village.spirit, 4975);
+});
+test('Midnight choices change the forecast and award medals only after survival', () => {
+  for (const i of [0, 1, 2]) {
+    const g = holiday();
+    g.village.book.trial = i;
+    const checkpoint = s.saveGame(g);
+    s.startNight(g);
+    assert.equal(g.pending.length, [16, 12, 3][i]);
+    assert.deepEqual(s.loadGame(checkpoint).village.book.medals, [0, 0, 0]);
+    g.pending = [];
+    advance(g, 0.1);
+    assert.equal(g.village.book.medals[i], 1);
+    assert.equal(g.village.spirit, 5000 + [35, 60, 100][i]);
+  }
+});
+test('Optional wins bring every building and troop home and account for ward costs', () => {
+  const g = holiday();
+  const save = s.saveGame(g);
+  const original = JSON.parse(save);
+  s.startNight(g);
+  s.useSpirit(g);
+  g.buildings = g.buildings.filter((b) => b.kind === 'hearth');
+  g.troops = [];
+  g.pending = [];
+  advance(g, 0.1);
+  const back = s.finishChallenge(g, save);
+  assert.deepEqual(back.buildings, original.buildings);
+  assert.equal(back.village.spirit, 5025);
+  assert.equal(back.village.book.medals[0], 1);
+  assert.equal(back.village.season, 2);
+  assert.ok(s.loadGame(s.saveGame(back)));
+});

@@ -338,6 +338,20 @@ try {
         .waitFor();
       await shot('resumed');
       note('reloaded', await body());
+      if (mode === 'final') {
+        await click('Magic');
+        await click(/^Wonders/);
+        await click(/^Tree of a Thousand Wishes/);
+        await click(/^Enchant /);
+        await wait(1300);
+        await shot('wish-tree');
+        await click('Magic');
+        await click(/^Celebrate/);
+        await click(/^Northern Lights/);
+        await wait(900);
+        await shot('northern-lights');
+        note('earned Spirit spent', await body());
+      }
     }
   }
 } catch (e) {

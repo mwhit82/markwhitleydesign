@@ -1,3 +1,18 @@
+import {
+  active,
+  newBook,
+  validBook,
+  holidayStep,
+  wonders,
+  trials,
+  parties,
+  partyCost,
+  magic,
+  rank,
+  regions,
+  specialists,
+  decor,
+} from './wonders';
 import { CHAPTERS, BUILD_INFO, POWERS, type TipId } from './campaign';
 export { CHAPTERS, BUILD_INFO, POWERS, TIPS } from './campaign';
 import {
@@ -325,6 +340,9 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const tileKey = (p: Point) => `${Math.round(p.x)},${Math.round(p.z)}`;
 export const onIsland = (x: number, z: number) =>
   Math.abs(x) <= LIMIT && Math.abs(z) <= LIMIT && (x * x) / 1024 + (z * z) / 900 < 1;
+export const territory = (lands: number[], x: number, z: number) =>
+  onIsland(x, z) || lands.some((i) => regions[i] && Math.hypot(x - regions[i][1], z - regions[i][2]) <= 6.4);
+export const inKingdom = (g: Game, x: number, z: number) => territory(g.village?.book?.lands ?? [], x, z);
 export const riverX = (z: number) => 10 + Math.sin(z * 0.13) * 3;
 export const bridge = (x: number, z: number) =>
   Math.abs(x - riverX(z)) < 2.3 && (Math.abs(z + 12) < 1.5 || Math.abs(z - 9) < 1.5);
@@ -490,9 +508,14 @@ export function placementError(g: Game, kind: Kind, x: number, z: number) {
   for (let dx = 0; dx < CATALOG[kind].size; dx++)
     for (let dz = 0; dz < CATALOG[kind].size; dz++) {
       const p = { x: x + dx, z: z + dz };
-      if (!onIsland(p.x, p.z) || water(p.x, p.z) || bridge(p.x, p.z))
+      if (!inKingdom(g, p.x, p.z) || water(p.x, p.z) || bridge(p.x, p.z))
         return 'Choose dry land clear of the bridges.';
       if (p.x === 2 && p.z === 1) return 'Leave room for the Christmas tree.';
+      if (
+        g.village.book.route.some((t) => t.x === p.x && t.z === p.z) ||
+        g.village.book.marks.some((t) => t.x === p.x && t.z === p.z)
+      )
+        return 'Erase the decoration or track first.';
       if (buildingAt(g, p.x, p.z)) return 'Another building or road is here.';
       if (
         g.deposits.some((d) => d.amount > 0 && distance(d, p) < 1.8) ||
@@ -593,7 +616,7 @@ function occupancy(g: Game) {
   return c.map;
 }
 function blocked(g: Game, x: number, z: number, enemy = false, breach = false) {
-  if (!onIsland(x, z) || water(x, z)) return true;
+  if (!inKingdom(g, x, z) || water(x, z)) return true;
   const b = occupancy(g).get(`${x},${z}`);
   return !!b && b.kind !== 'road' && (enemy || b.kind !== 'gate') && !breach;
 }
@@ -669,7 +692,10 @@ function walk(
     a.path = [];
     return;
   }
-  const road = occupancy(g).get(tileKey(a))?.kind === 'road';
+  const road =
+    occupancy(g).get(tileKey(a))?.kind === 'road' ||
+    (g.village.endless &&
+      g.village.book.marks.some((m) => m.kind < 2 && m.x === Math.round(a.x) && m.z === Math.round(a.z)));
   const step = speed * dt * (road && !enemy ? 1.5 : 1),
     d = distance(a, p);
   if (d <= step) {
@@ -715,7 +741,7 @@ export function recruit(g: Game, id: number, kind: TroopKind) {
   return true;
 }
 export function command(g: Game, ids: number[], type: Order['type'], target: Point) {
-  if (!onIsland(target.x, target.z) || water(target.x, target.z)) return;
+  if (!inKingdom(g, target.x, target.z) || water(target.x, target.z)) return;
   const troops = g.troops.filter((t) => ids.includes(t.id));
   troops.forEach((t, i) => {
     const p =
@@ -728,7 +754,9 @@ export function command(g: Game, ids: number[], type: Order['type'], target: Poi
     t.order = {
       type,
       target:
-        !onIsland(Math.round(p.x), Math.round(p.z)) || blocked(g, Math.round(p.x), Math.round(p.z)) ? target : p,
+        !inKingdom(g, Math.round(p.x), Math.round(p.z)) || blocked(g, Math.round(p.x), Math.round(p.z))
+          ? target
+          : p,
     };
     t.goal = undefined;
     t.path = [];
@@ -801,6 +829,10 @@ export function wave(day: number): Clan[] {
 export function forecast(g: Game): Clan[] {
   if (g.phase === 'night') return [...g.pending, ...g.enemies.filter((e) => !e.campId).map((e) => e.clan)];
   if (g.finalSiegeWon && !g.village.endless) return [];
+  if (g.village.endless) {
+    const [, , clan, count] = trials[g.village.book.trial];
+    return Array.from({ length: count }, (_, i) => (clan === 'witch' && i % 2 ? 'skeleton' : clan));
+  }
   const cleared = new Set(g.camps.filter((c) => c.cleared).map((c) => c.clan));
   const pending = wave(g.day).filter((c, i) => !cleared.has(c === 'zombie' ? 'skeleton' : c) || i % 3 === 0);
   if (g.village.difficulty === 'Commander' && g.day > 2) pending.unshift(...wave(g.day).slice(0, g.day));
@@ -964,7 +996,10 @@ function elfStep(g: Game, dt: number) {
         site.progress = Math.min(
           1,
           previous +
-            (dt * rate * (g.village.festivalTime > 0 || distance(g.santa, p) < 3 ? 1.5 : 1)) /
+            (dt *
+              rate *
+              (g.village.book.hired.includes(0) ? 1.25 : 1) *
+              (g.village.festivalTime > 0 || distance(g.santa, p) < 3 ? 1.5 : 1)) /
               BUILD_INFO[site.kind].seconds,
         );
         if (site.progress === 1) {
@@ -1078,12 +1113,12 @@ function elfStep(g: Game, dt: number) {
     e.job = site.kind === 'sawmill' ? 'Sawing planks' : 'Making toys';
     e.activity = site.kind === 'sawmill' ? 'saw' : 'craft';
     const previous = e.work;
-    e.work += dt * site.level;
+    e.work += dt * site.level * (site.kind === 'workshop' && g.village.book.hired.includes(3) ? 1.5 : 1);
     if (Math.floor(e.work) !== Math.floor(previous)) emit(g, site.kind === 'sawmill' ? 'saw' : 'craft', e);
     if (e.work >= 5) {
       e.work = 0;
       for (const k of Object.keys(recipe) as Resource[]) site.inventory[k] -= recipe[k];
-      site.inventory[output] += site.kind === 'sawmill' ? 3 : 4;
+      site.inventory[output] += site.kind === 'sawmill' ? 3 : active(g, 6) ? 8 : 4;
     }
   }
   for (const b of g.buildings) {
@@ -1416,6 +1451,13 @@ export function tick(g: Game, dt: number) {
       dawn(g);
       if (g.village.endless) {
         g.village.season++;
+        const v = g.village,
+          i = v.book.trial,
+          [name, bonus] = trials[i];
+        v.book.medals[i]++;
+        v.spirit += bonus;
+        say(g, name + ' won · +' + bonus + ' Spirit');
+        emit(g, 'carol', g.santa);
       } else if (g.day === 12) {
         g.finalSiegeWon = true;
         say(g, 'The final siege is over. Liberate the remaining clan camps to secure Christmas.');
@@ -1448,7 +1490,7 @@ export function loadGame(raw: string): Game | null {
         : v === null || typeof v !== 'object' || Object.values(v).every(finite);
     const nums = (o: object, keys: string[]) =>
       !!o && keys.every((k) => typeof (o as Record<string, unknown>)[k] === 'number');
-    const point = (p: Point) => !!p && nums(p, ['x', 'z']) && onIsland(Math.round(p.x), Math.round(p.z));
+    const point = (p: Point) => !!p && nums(p, ['x', 'z']) && inKingdom(g, Math.round(p.x), Math.round(p.z));
     const actor = (a: Actor) => point(a) && Array.isArray(a.path) && a.path.length < 5000 && a.path.every(point);
     const stock = (s: Stock) =>
       s &&
@@ -1579,6 +1621,14 @@ export function loadGame(raw: string): Game | null {
       g.migrated = true;
     }
     const v = g.village;
+    if (v && v.book === undefined) v.book = newBook();
+    if (
+      !v ||
+      !validBook(v.book, (x, z) => inKingdom(g, x, z)) ||
+      !v.book.guests.every(isVenue) ||
+      (!v.endless && JSON.stringify(v.book) !== JSON.stringify(newBook()))
+    )
+      return null;
     if (v && v.rebuild === undefined) v.rebuild = [];
     if (
       !v ||
@@ -1713,6 +1763,7 @@ export const TIP_KEYS = {
   liberate: 1,
 };
 export function offerTip(g: Game, id: TipId) {
+  if (g.village.endless) return;
   if (
     !g.tip &&
     g.tipQuiet === 0 &&
@@ -1813,7 +1864,7 @@ export function constructionStatus(g: Game, b: Building, speed = 1) {
       ? 'Route blocked'
       : 'Builders travelling · work has not started';
   const rate = active.length === 1 ? 1 : active.length === 2 ? 1.6 : 2;
-  return `${Math.ceil(((1 - b.progress) * BUILD_INFO[b.kind].seconds) / rate / speed / (g.village.festivalTime > 0 || distance(g.santa, centre(b)) < 3 ? 1.5 : 1))}s work remaining at ${speed}×`;
+  return `${Math.ceil(((1 - b.progress) * BUILD_INFO[b.kind].seconds) / rate / (g.village.book.hired.includes(0) ? 1.25 : 1) / speed / (g.village.festivalTime > 0 || distance(g.santa, centre(b)) < 3 ? 1.5 : 1))}s work remaining at ${speed}×`;
 }
 export function readiness(g: Game) {
   const target = {
@@ -1897,6 +1948,10 @@ export function useSpirit(g: Game) {
   } else {
     v.lit = true;
     v.festivalTime = 45;
+    if (v.endless) {
+      v.book.party = 0;
+      if (!v.book.hosted.includes(0)) v.book.hosted.push(0);
+    }
     say(g, 'Lights aglow! Faster building and delighted visitors for 45 seconds.');
   }
   emit(g, 'carol', g.santa);
@@ -1975,7 +2030,10 @@ function villageStep(g: Game, dt: number) {
   }
   if (v.auto && Math.floor(g.time) !== Math.floor(g.time - dt)) staff(g);
   v.festivalTime = Math.max(0, v.festivalTime - dt);
-  v.nextTrain -= dt;
+  holidayStep(g, dt);
+  const book = v.book;
+  if (!v.festivalTime) book.party = -1;
+  v.nextTrain -= dt * (active(g, 5) ? 2 : 1) * (book.party === 3 ? 2 : 1);
   const open = g.buildings.filter((b) => isVenue(b.kind) && b.progress === 1 && b.hp > 0);
   const has = (k: Venue) => open.some((b) => b.kind === k);
   const closing = !g.finalSiegeWon && dayRemaining(g) < 18;
@@ -1983,7 +2041,7 @@ function villageStep(g: Game, dt: number) {
   if (!closing && v.nextTrain <= 0) {
     v.nextTrain = (station ? 12 : 24) / (has('inn') ? 1.5 : 1);
     if (station) g.stock.wood += 3;
-    if (v.families.length < Math.min(16, 3 + 4 * open.filter((b) => b.kind === 'inn').length)) {
+    if (v.families.length < Math.min(16, 3 + rank(book) + 4 * open.filter((b) => b.kind === 'inn').length)) {
       const id = g.nextId++,
         wish = dailyWish(g.day, v);
       const start = station
@@ -2004,7 +2062,7 @@ function villageStep(g: Game, dt: number) {
         state: 'arriving',
         wait: 0,
         visited: [],
-        joy: 40,
+        joy: 40 + Math.min(20, Math.floor(magic(book) / 4)),
         path: [],
       });
       emit(g, 'train', start);
@@ -2049,7 +2107,7 @@ function villageStep(g: Game, dt: number) {
     if (f.state === 'queuing') {
       if (
         v.families.filter((a) => a.target === b.id && a.state === 'playing').length >=
-        (b.kind === 'rink' ? 3 : b.level)
+        (b.kind === 'rink' ? (active(g, 3) ? 6 : 3) : b.kind === 'carousel' && active(g, 0) ? 3 : b.level)
       ) {
         f.joy = Math.max(0, f.joy - dt);
         continue;
@@ -2075,14 +2133,29 @@ function villageStep(g: Game, dt: number) {
         (has('bakery') ? 5 : 0) +
         (santa || v.festivalTime > 0 ? 12 : 0),
     );
+    if (v.endless) {
+      if (matched) book.wishes++;
+      if (!book.guests.includes(k)) book.guests.push(k);
+    }
+    const bonus =
+      (matched ? (active(g, 1) ? 3 : 0) + (book.hired.includes(2) ? 2 : 0) + (book.party === 5 ? 20 : 0) : 0) +
+      (k === 'rink' ? (active(g, 3) ? 4 : 0) + (book.party === 2 ? 5 : 0) : 0) +
+      (active(g, 4) ? 1 : 0) +
+      (book.party === 4 ? 3 : 0);
     const spirit =
-      (f.joy >= 60 ? 2 : 1) *
-      (matched && has('post') ? 2 : 1) *
-      (['parade', 'grotto', 'maze', 'snowball', 'deer'].includes(k) ? 2 : 1);
+      (active(g, 7) ? 2 : 1) *
+      (bonus +
+        (f.joy >= 60 ? 2 : 1) *
+          (matched && has('post') ? 2 : 1) *
+          (['parade', 'grotto', 'maze', 'snowball', 'deer'].includes(k) ? 2 : 1));
     v.spirit += spirit;
     v.daily.spirit += spirit;
     const coins =
-      b.level + (['toyshelf', 'railway', 'carousel'].includes(k) || (k === 'icing' && has('bakery')) ? 6 : 2);
+      (book.party === 1 ? 2 : 1) *
+      ((k === 'carousel' && active(g, 0) ? 6 : 0) +
+        (k === 'toyshelf' && active(g, 6) ? 8 : 0) +
+        b.level +
+        (['toyshelf', 'railway', 'carousel'].includes(k) || (k === 'icing' && has('bakery')) ? 6 : 2));
     v.coins += coins;
     const firstHappy = f.joy >= 60 && !f.visited.length && v.daily.happy === 0;
     if (f.joy >= 60 && !f.visited.length) {
@@ -2149,4 +2222,154 @@ export function restoreVillage(g: Game) {
   }
   say(g, 'Market guild volunteers repaired the village.');
   return true;
+}
+
+export function buyMagic(g: Game, group: 'built' | 'lands' | 'hired' | 'hosted', i: number) {
+  const v = g.village,
+    b = v.book;
+  if (
+    !v.endless ||
+    g.phase !== 'day' ||
+    !Number.isInteger(i) ||
+    i < 0 ||
+    i >= { built: wonders.length, lands: regions.length, hired: specialists.length, hosted: parties.length }[group]
+  )
+    return false;
+  const cost =
+    group === 'built' ? wonders[i][1] : group === 'lands' ? 75 : group === 'hired' ? 60 : partyCost(b, i);
+  if (v.spirit < cost || (group === 'hosted' ? v.festivalTime > 0 : b[group].includes(i))) return false;
+  if (
+    group === 'built' &&
+    !g.buildings.some((site) => site.kind === wonders[i][2] && site.progress === 1 && site.hp > 0)
+  )
+    return false;
+  v.spirit -= cost;
+  if (!b[group].includes(i)) b[group] = [...b[group], i];
+  if (group === 'hosted') {
+    b.party = i;
+    v.festivalTime = 45;
+  }
+  b.best = Math.max(b.best, magic(b));
+  emit(g, 'carol', g.santa);
+  emit(g, 'complete', g.santa);
+  say(
+    g,
+    (group === 'built' ? wonders : group === 'lands' ? regions : group === 'hired' ? specialists : parties)[i][0] +
+      (group === 'hosted' ? ' · 45s' : ' · Welcome to the kingdom!'),
+  );
+  return true;
+}
+export function paint(g: Game, p: Point, kind: number) {
+  const b = g.village.book;
+  if (
+    !g.village.endless ||
+    g.phase !== 'day' ||
+    !Number.isInteger(p.x) ||
+    !Number.isInteger(p.z) ||
+    !inKingdom(g, p.x, p.z) ||
+    !Number.isInteger(kind) ||
+    kind < 0 ||
+    kind > decor.length
+  )
+    return 'Choose a tile on the island.';
+  const same = (a: Point) => a.x === p.x && a.z === p.z;
+  const marks = b.marks.filter((m) => !same(m));
+  if (kind === 7) {
+    b.marks = marks;
+    return '';
+  }
+  const clear = (a: Point) =>
+    !buildingAt(g, a.x, a.z) &&
+    !(a.x === 2 && a.z === 1) &&
+    !g.deposits.some((d) => distance(d, a) < 1.5) &&
+    !g.shrines.some((s) => distance(s, a) < 1.5);
+  if (kind === 8) {
+    const station = g.buildings.find((s) => s.kind === 'station' && s.progress === 1);
+    if (!station || !active(g, 2)) return 'Restore the Express station.';
+    const route = b.route.slice(),
+      last = route.at(-1);
+    if (last && same(last)) return 'Tap another tile to extend the line.';
+    // Search back from the tap to a platform or to the last rail. Commit only a complete segment.
+    const taken = new Set([...route, ...b.marks].map(tileKey));
+    const seen = new Set<string>();
+    const queue: Point[][] = [[p]];
+    let segment: Point[] | undefined;
+    const start = centre(station);
+    for (let i = 0; i < queue.length && i < 3000; i++) {
+      const path = queue[i],
+        a = path[0],
+        key = tileKey(a);
+      if (seen.has(key) || taken.has(key) || !inKingdom(g, a.x, a.z) || !clear(a)) continue;
+      seen.add(key);
+      if (last ? distance(last, a) === 1 : distance(start, a) <= 2.3) {
+        segment = path;
+        break;
+      }
+      if (path.length >= 32) continue;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        queue.push([{ x: a.x + dx, z: a.z + dz }, ...path]);
+      }
+    }
+    if (!segment) return 'Choose open ground closer to the line.';
+    if (route.length + segment.length > 128) return 'Track limit reached.';
+    route.push(...segment);
+    b.route = route;
+    b.miles = 0;
+  } else {
+    if (!clear(p) || water(p.x, p.z) || bridge(p.x, p.z) || b.route.some(same)) return 'Choose clear snow.';
+    if (marks.length >= 256) return 'Erase a decoration to make space.';
+    b.marks = [...marks, { x: p.x, z: p.z, kind }];
+  }
+  emit(g, 'complete', p);
+  return '';
+}
+
+// A specialist stays by the relevant workplace without using a regular crew slot.
+export function specialistPost(g: Game, i: number) {
+  const site = g.buildings.find((b) =>
+    i === 0 ? b.progress < 1 : b.progress === 1 && b.kind === ['', 'station', 'grotto', 'workshop'][i],
+  );
+  const start = site ? centre(site) : { x: 2, z: 1 };
+  const radius = site ? sizeOf(site) / 2 + 0.5 : 2;
+  for (let j = 0; j < 8; j++) {
+    const angle = ((i * 2 + j) * Math.PI) / 4;
+    const p = {
+      x: Math.round(start.x + radius * Math.cos(angle)),
+      z: Math.round(start.z + radius * Math.sin(angle)),
+    };
+    if (!blocked(g, p.x, p.z)) return { ...p, heading: Math.atan2(start.x - p.x, start.z - p.z) };
+  }
+  return { ...start, heading: 0 };
+}
+
+// Optional nights take place in a copy of the settlement. Carry forward the result,
+// including any Spirit spent on wards, without making the player rebuild a holiday park.
+export function finishChallenge(result: Game, raw: string) {
+  const home = loadGame(raw);
+  const v = result.village;
+  if (
+    !home ||
+    !home.village.endless ||
+    home.phase !== 'day' ||
+    !v.endless ||
+    result.phase !== 'day' ||
+    home.village.season + 1 !== v.season ||
+    home.village.book.trial !== v.book.trial ||
+    home.village.book.medals[v.book.trial] + 1 !== v.book.medals[v.book.trial]
+  )
+    return result;
+  home.village.season = v.season;
+  home.village.spirit = v.spirit;
+  home.village.book.medals = [...v.book.medals];
+  home.kills = result.kills;
+  home.seed = result.seed;
+  home.time = 0;
+  dawn(home);
+  say(home, result.message + ' · Village restored');
+  return home;
 }

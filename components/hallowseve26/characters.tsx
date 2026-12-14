@@ -15,7 +15,7 @@ import {
   Color,
 } from 'three';
 import { characterParts, PIVOTS, type CharacterKind, type RigPart, type Joint } from './character-model';
-import { heightAt, type Game, type Actor, type Elf } from './simulation';
+import { heightAt, specialistPost, type Game, type Actor, type Elf } from './simulation';
 import type { Shape } from './models';
 const shapes: Shape[] = ['box', 'cone', 'cylinder', 'sphere', 'rock'];
 const noop = () => {};
@@ -110,6 +110,16 @@ export default function Characters({
               ? 'build'
               : '',
       })),
+      ...(g.phase === 'day'
+        ? g.village.book.hired.map((i): Figure => ({
+            ...specialistPost(g, i),
+            id: -10000000 - i,
+            kind: 'elf',
+            path: [],
+            activity: i === 0 ? 'build' : i === 3 ? 'craft' : 'cast',
+            tool: i === 0 ? 'build' : '',
+          }))
+        : []),
       ...g.troops,
       ...g.enemies.map((e) => ({ ...e, kind: e.clan })),
       ...(g.santa.recovering <= 0 ? [{ ...g.santa, id: -1, kind: 'santa' as const }] : []),
@@ -288,7 +298,9 @@ export default function Characters({
         mesh.setMatrixAt(idx, matrix);
         const tint =
           a.kind === 'elf' && part.color === '#35896d'
-            ? ['#348a62', '#218076', '#2c6782', '#b04043'][a.id % 4]
+            ? a.id <= -10000000
+              ? ['#e99f33', '#254e93', '#c83e68', '#885334'][-a.id - 10000000]
+              : ['#348a62', '#218076', '#2c6782', '#b04043'][a.id % 4]
             : a.kind === 'guest' && part.color === '#994668'
               ? ['#9c3865', '#354f84', '#23937a', '#a04134'][a.id % 4]
               : part.color;

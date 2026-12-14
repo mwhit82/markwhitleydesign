@@ -86,3 +86,28 @@ export function Lanterns({ parts, light }: { parts: Part[][]; light: number }) {
     </points>
   );
 }
+
+export function Aurora({ time }: { time: number }) {
+  return (
+    <mesh raycast={noop} renderOrder={5} frustumCulled={false}>
+      <planeGeometry args={[2, 2]} />
+      <shaderMaterial
+        transparent
+        depthTest={false}
+        depthWrite={false}
+        blending={AdditiveBlending}
+        uniforms={{ t: { value: time } }}
+        vertexShader={`varying vec2 v;
+ void main(){ v=uv;gl_Position=vec4(position.xy,0.,1.); }`}
+        fragmentShader={`varying vec2 v; uniform float t;
+ void main(){
+ float x=v.x*8.+t*.25;
+ float h=v.y-.76-.087*sin(x)-.031*sin(x*2.6+t*.3);
+ float d=smoothstep(-.06,.012,h)*exp(-9.*max(0.,h));
+ vec3 light=mix(vec3(.06,.97,.72),vec3(.59,.32,1.),smoothstep(-.02,.17,h));
+ gl_FragColor=vec4(light,d*(.35+.12*sin(x*23.)+.06*sin(x*83.)));
+ }`}
+      />
+    </mesh>
+  );
+}

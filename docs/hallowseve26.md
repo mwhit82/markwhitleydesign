@@ -22,6 +22,35 @@ After a raid, the number on Village shows missing buildings. Choose one to previ
 
 See the [release playtests](hallowseve26-playtests/santas-village/README.md) for the four latest runs.
 
+## Christmas Kingdom
+
+Continue after victory and choose **Magic** beside the main controls or inside Village. The game pauses while you choose a project. Complete the required building before enchanting it. A missing building has a shortcut to its construction preview.
+
+| Wonder | Spirit | Base | Benefit |
+| --- | ---: | --- | --- |
+| Grand Christmas Carousel | 100 | Star carousel | Three families per ride and six bonus coins |
+| Tree of a Thousand Wishes | 150 | Keep | The tree grows as wishes come true. Each match adds three Spirit |
+| North Pole Express | 200 | Christmas Express | Lay a railway and choose passenger or freight service |
+| Crystal Ice Palace | 300 | Frozen lake | Six skating slots and four extra Spirit per visit |
+| Aurora Observatory | 350 | Lantern maze | Free Northern Lights and one extra Spirit per visit |
+| Santa’s Flying Academy | 400 | Reindeer paddock | Flying service and twice as many scheduled arrivals |
+| Grand Toy Factory | 500 | Toy workshop | Double output and eight bonus coins per toy sale |
+| Kingdom Above the Clouds | 1,000 | Keep | A floating village above the square and double visitor Spirit |
+
+**Decorate** is free. Tap snow to place each piece, tap again with another tool to replace it, then choose Done. Paths speed up travel. Erase clears decorations before construction. A kingdom holds up to 256 pieces. Variety adds Magic, as do projects, journeys, discoveries, events, specialists and medals. Ranks at 25, 65, 120 and 200 Magic add a family slot each, up to the overall limit of 16 families.
+
+**Railway** starts at the station. Tap a destination to route rails and bridge water automatically. Add intermediate stops for longer lines. Undo removes the last tile. Trains shuttle along a single line of 4–128 tiles. Passenger service brings arrivals, coins and Spirit. Freight delivers wood, planks and stone. Ride along follows the train. The Flying Academy unlocks faster airborne passenger service.
+
+**Specialists** cost 60 Spirit each. Juniper helps builders, Pippin speeds up trains, Noelle rewards wishes and Cedar speeds up workshops. These elves work outside ordinary crew slots. Pick a hired specialist to find them.
+
+**Explore** adds land for 75 Spirit per region. Complete a building within the flag circle to discover a treasure, recover 50 Spirit and receive ten units of the region’s material every 30 seconds. Sugarpine Woods provides timber, Moonlit Glade supplies stone and Sunrise Vale produces planks.
+
+**Celebrate** hosts one 45-second event at a time. Try the Festival of Lights for construction, a toy parade for sales, Great Snowfall for skating, the Reindeer Festival for arrivals, Northern Lights for Spirit or New Year fireworks for wishes. **Memories** records firsts, visits, journeys, wins and your best Magic score.
+
+**Midnight** offers three optional challenges. A peaceful checkpoint is saved before each. A win restores the settlement with a medal, earned Spirit and any ward cost deducted. After defeat, select Return to peaceful kingdom to resume the checkpoint.
+
+See the [Magic playtest journal](hallowseve26-playtests/magic/README.md). Existing v4 kingdoms start with an empty project book.
+
 ## Persistence
 
 The browser uses `hallowseve26-save-v4` and a separate `-dawn` checkpoint. A validated v3 or v2 kingdom can migrate without writing to its original key. A new story replaces the v4 save and clears that checkpoint. The optional postgame challenge stores a peaceful return point before starting.
