@@ -480,8 +480,21 @@
   outline-color: var(--accent);
 }
 .preview [data-mode] [data-turn-pad] {
+  position: relative;
   touch-action: none;
   pointer-events: auto;
+}
+/* Catch near misses on the steering pad before the canvas captures the
+   thumb. Keep the visible buttons and the left/right midpoint in place. */
+.preview [data-mode] [data-turn-pad]::before {
+  content: "";
+  position: absolute;
+  inset: -12px -10px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.preview [data-mode] [data-turn-pad] button {
+  position: relative;
 }
 .preview
   [data-mode]
