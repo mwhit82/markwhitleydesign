@@ -3,7 +3,9 @@ import type { StageSelection } from "../rally/stages";
 
 // One continuous pair of tyre ribbons per stage. Only upload the newly driven
 // segment. On very long excursions the oldest section is reused in place.
-const capacity = 2048;
+// Five seconds at the 60 Hz presentation cap, plus a little headroom.
+const capacity = 320;
+const life = 5;
 export class WheelTracks {
   private positions = new T.BufferAttribute(
     new Float32Array(capacity * 8 * 3),
@@ -13,6 +15,12 @@ export class WheelTracks {
     new Float32Array(capacity * 8 * 4),
     4,
   ).setUsage(T.DynamicDrawUsage);
+  private born = new T.BufferAttribute(
+    new Float32Array(capacity * 8),
+    1,
+  ).setUsage(T.DynamicDrawUsage);
+  private clock = { value: 0 };
+  private lastMark = 0;
   private previous = new T.Vector3();
   private heading = 0;
   private length = 0;
@@ -49,6 +57,7 @@ export class WheelTracks {
     for (let i = 0; i < capacity * 8; i += 4)
       indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
     geo.setIndex(indices);
+    geo.setAttribute("markBorn", this.born);
     geo.setAttribute("uv", this.uv);
     geo.setAttribute("position", this.positions);
     geo.setAttribute("color", this.colors);
@@ -84,6 +93,17 @@ export class WheelTracks {
     texture.magFilter = T.LinearFilter;
     texture.needsUpdate = true;
     this.mesh.material.map = texture;
+    // Age the ribbons in the vertex shader. Only new wheel contacts need uploads.
+    this.mesh.material.onBeforeCompile = (shader) => {
+      shader.uniforms.markTime = this.clock;
+      shader.vertexShader =
+        "attribute float markBorn;\nuniform float markTime;\n" +
+        shader.vertexShader.replace(
+          "#include <color_vertex>",
+          `#include <color_vertex>
+         vColor.a *= 1.0 - smoothstep(2.5, ${life.toFixed(1)}, markTime - markBorn);`,
+        );
+    };
     this.mesh.material.forceSinglePass = true;
     this.mesh.name = "seasonal-tyre-marks";
     this.mesh.renderOrder = 2;
@@ -91,10 +111,16 @@ export class WheelTracks {
     this.reset();
   }
   reset() {
+    this.clock.value = 0;
+    this.lastMark = 0;
     this.count = 0;
     this.length = 0;
     this.disconnect();
     this.mesh.geometry.setDrawRange(0, 0);
+  }
+  advance(dt: number) {
+    this.clock.value += dt;
+    if (this.count && this.clock.value - this.lastMark >= life) this.reset();
   }
   disconnect() {
     this.connected = false;
@@ -104,6 +130,7 @@ export class WheelTracks {
     if (this.connected && distance < 0.65) return;
     if (this.connected && distance < 4) {
       const start = (this.count++ % capacity) * 8;
+      this.lastMark = this.clock.value;
       const alpha = Math.min(0.59, this.opacity + Math.min(0.31, slip * 0.052));
       for (let j = 0; j < 8; j++) {
         const rear = (j & 2) === 0,
@@ -118,6 +145,7 @@ export class WheelTracks {
           j % 2,
           (this.length + (rear ? 0 : distance)) * 1.32,
         );
+        this.born.setX(start + j, this.clock.value);
         this.positions.setXYZ(start + j, x, y, z);
         this.colors.setXYZW(
           start + j,
@@ -128,7 +156,7 @@ export class WheelTracks {
         );
       }
       this.length += distance;
-      for (const attr of [this.colors, this.positions, this.uv]) {
+      for (const attr of [this.colors, this.positions, this.uv, this.born]) {
         attr.addUpdateRange(start * attr.itemSize, 8 * attr.itemSize);
         attr.needsUpdate = true;
       }

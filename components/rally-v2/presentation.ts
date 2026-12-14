@@ -220,6 +220,8 @@ export class SeasonalPresentation {
   private fx?: SurfaceEffects;
   private height?: (x: number, z: number) => number;
   private tracks?: WheelTracks;
+  private rearAxle = new T.Vector3();
+  private lastReplayTime = -1;
   private air?: Air;
   private wake?: WheelWake;
   private gear?: RunningGear;
@@ -584,8 +586,14 @@ export class SeasonalPresentation {
       r.shadowMap.autoUpdate = false;
       for (const o of effects) o.visible = true;
       tracks.setDrawRange(0, 12);
-      this.field?.update(focus, w.miniature.low, 0, camera);
-      checkpoints.preview(() => r.render(w.scene, camera));
+      // Stage the start and upcoming scenery batches while the loading UI is up.
+      for (const index of this.field ? [35, 105, 175] : [35]) {
+        const point = w.points[index];
+        camera.position.copy(point).add(new T.Vector3(28, 36, 28));
+        camera.updateMatrixWorld();
+        this.field?.update(point, w.miniature.low, 0, camera);
+        checkpoints.preview(() => r.render(w.scene, camera));
+      }
     } finally {
       r.shadowMap.autoUpdate = shadows;
       r.setScissor(scissor);
@@ -654,8 +662,8 @@ export class SeasonalPresentation {
     }
     this.field?.update(p, low, reduced ? 0 : dt, camera);
     w.atmosphere.supporters?.update(camera, this.lightTime.value);
-    if (this.motes) {
-      this.motes.visible = !low;
+    if (this.motes) this.motes.visible = !low;
+    if (this.motes && !low && dt > 0) {
       const attr = this.motes.geometry.attributes.position;
       const x = Math.floor(p.x / 58) * 58,
         z = Math.floor(p.z / 58) * 58;
@@ -688,10 +696,13 @@ export class SeasonalPresentation {
       w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle),
     );
     sound.slip = slip / 7;
-    const roadDistance = racing ? w.nearest(p.x, p.z).distance : 0;
+    const driving =
+      racing || (w.mode === "finished" && w.replayEnabled && !!w.resultReplay);
+    const roadDistance = driving ? w.nearest(p.x, p.z).distance : 0;
     sound.shoulder = roadDistance > 5.6;
     sound.wet =
-      racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
+      driving &&
+      !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
     const airborne = w.inFlight;
     if (airborne) sound.wet = false;
     this.finish?.setTime(this.lightTime.value);
@@ -704,8 +715,26 @@ export class SeasonalPresentation {
         sound.wet,
         airborne,
       );
-    if (airborne) this.tracks?.disconnect();
-    else if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
+    const replaying = driving && !racing;
+    if (
+      replaying &&
+      (this.lastReplayTime < 0 || w.replayClock < this.lastReplayTime)
+    ) {
+      this.tracks?.reset();
+      this.recover();
+    }
+    this.lastReplayTime = replaying ? w.replayClock : -1;
+    this.tracks?.advance(dt);
+    if (!driving || airborne) this.tracks?.disconnect();
+    else if (dt > 0 && this.tracks) {
+      const offset = Math.abs(this.gear?.wheels[0]?.z ?? 1.33);
+      this.rearAxle.set(
+        p.x - Math.sin(w.angle) * offset,
+        p.y,
+        p.z - Math.cos(w.angle) * offset,
+      );
+      this.tracks.update(this.rearAxle, w.angle, slip);
+    }
     this.wake?.update(
       w,
       dt,

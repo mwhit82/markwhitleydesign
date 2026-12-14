@@ -833,7 +833,7 @@ export class RallyWorld {
     if(!this.reasons.includes(reason)){this.reasons.push(reason);this.callbacks.practice?.([...this.reasons]);}
   }
   private parkAfterReplay() {
-    if(this.presentation)this.checkpointEffects.seek(Infinity);
+    if(this.presentation){this.checkpointEffects.seek(Infinity);this.velocity.set(0,0,0);}
     this.vehicle.position.copy(this.atmosphere.layout.center);
     this.vehicle.rotation.set(0, this.atmosphere.layout.angle, 0);
   }
@@ -850,7 +850,11 @@ export class RallyWorld {
     return true;
   }
   clearFeedback(){this.presentation?.clearTyres();this.plume?.reset();this.fountains?.reset();this.resultReplay=null;this.replayClock=0;this.surfaceEffects?.reset();if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=0;if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=0;this.checkpointEffects?.reset();this.splitReference=[];this.notifications.clear();this.callbacks.checkpoints?.([]);this.reasons=[];this.callbacks.practice?.([]);}
+  private readonly lead = new T.Vector3();
+  private readonly chase = new T.Vector3();
+  private followReady = false;
   resetPosition() {
+    this.followReady=false;
     this.crest?.reset();
     this.presentation?.recover();
     this.visual?.resetPods();
@@ -1126,11 +1130,19 @@ export class RallyWorld {
       const motor = engine(speed / paceScale, throttle, this.rpm, this.limited, dt, c.shape === "kart");
       this.rpm = motor.rpm;
       this.limited = motor.limited;
-      this.angle -=
-        steer *
+      const yaw = -steer *
         c.steer * (seasonal?Math.max(1,sensitivity)*turnGain:1) * (seasonal&&this.crest.airborne?.16:1) *
         (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
+      this.angle += yaw;
+      // Front axle bite redirects momentum immediately while leaving the rear free.
+      if(seasonal && !hand && !this.crest.airborne && speed>3 && yaw){
+        const lateral=Math.abs(this.velocity.x*forward.z-this.velocity.z*forward.x);
+        const bite=yaw*(.31-.16*T.MathUtils.smoothstep(lateral,6,16))*Math.min(1,(speed-3)/10);
+        const {x,z}=this.velocity;
+        this.velocity.x=x*Math.cos(bite)+z*Math.sin(bite);
+        this.velocity.z=z*Math.cos(bite)-x*Math.sin(bite);
+      }
       const longitudinal = forward.clone().multiplyScalar(speed);
       const rolling = seasonal && !hand && !brake && throttle && speed > 6 ? this.velocity.length() : 0;
       this.velocity.lerp(longitudinal, seasonal&&this.crest.airborne?0:1 - Math.exp(-tuning.grip * dt));
@@ -1227,6 +1239,10 @@ export class RallyWorld {
       this.replayClock=(this.replayClock+dt)%this.resultReplay.time;
       if(this.presentation)this.checkpointEffects.seek(this.replayClock);
       const pose=replayPose(this.resultReplay,this.replayClock);
+      if(this.presentation && pose){
+        this.angle=pose.angle;
+        this.velocity.set(pose.vx,0,pose.vz).clampLength(0,30);
+      }
       if(pose){const profile=elevationPose(this.routeProgress(pose),pose.speed,this.atmosphere.reduced,this.ramps);const shoulder=T.MathUtils.clamp((8-this.nearest(pose.x,pose.z).distance)/2.4,0,1);this.vehicle.position.set(pose.x,this.playbackHeight(pose.x,pose.z,profile.y*shoulder+.08)+(this.selected===9?.85:0),pose.z);if(pose.y!==undefined)this.vehicle.position.y=this.playbackHeight(pose.x,pose.z,pose.y);this.vehicle.rotation.set(pose.pitch??profile.pitch,pose.angle,pose.roll??profile.roll,this.presentation?'YXZ':'XYZ');}
     }
     if(!this.presentation&&this.mode==="race"&&this.selected<9){const profile=elevationPose(this.routeProgress(this.vehicle.position),this.velocity.length(),this.atmosphere.reduced,this.ramps),shoulder=T.MathUtils.clamp((7.8-this.nearest(this.vehicle.position.x,this.vehicle.position.z).distance)/2.2,0,1);this.vehicle.position.y=this.playbackHeight(this.vehicle.position.x,this.vehicle.position.z,profile.y*shoulder+.08)+(this.selected===9?.85:0);this.vehicle.rotation.x=profile.pitch;this.vehicle.rotation.z+=profile.roll;}
@@ -1313,8 +1329,20 @@ export class RallyWorld {
       if(this.mode==="finished"){if(this.host.clientWidth>this.host.clientHeight)target.add(new T.Vector3(8,0,-8));else target.y-=8;}
       desired=target.clone().add(new T.Vector3(20,24,20));this.camera.zoom=1.3;
     } else {
-      target.addScaledVector(this.velocity, 0.35);
+      if(this.presentation){
+        // Move a fixed rig. Steering never changes the viewing angle.
+        if(!this.followReady){
+          this.chase.copy(target);
+          this.lead.set(0,0,0);
+          this.followReady=true;
+        }
+        const step=this.mode==="paused"?0:dt;
+        this.lead.lerp(this.velocity,1-Math.exp(-step*5));
+        this.chase.lerp(target,1-Math.exp(-step*15));
+        target.copy(this.chase).addScaledVector(this.lead,.23);
+      }else target.addScaledVector(this.velocity, 0.35);
       desired = target.clone().add(new T.Vector3(28, 36, 28));
+      if(this.presentation)this.camera.position.copy(desired);
       this.camera.zoom = this.presentation ? 1.19 : 1;
     }
     this.camera.position.lerp(
@@ -1350,7 +1378,7 @@ export class RallyWorld {
         this.elapsedFrames=this.counterTime=0;
       }
     }
-    this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race');this.metrics.end(frameDt,this.mode==='race',this.presentation?this.miniature.profile:'');
+    this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race'||!!this.presentation&&(this.mode==='countdown'||replaying));this.metrics.end(frameDt,this.mode==='race',this.presentation?this.miniature.profile:'');
     if(this.waitingForCarFrame){
       this.waitingForCarFrame=false;
       this.callbacks.vehicleLoading?.(false);

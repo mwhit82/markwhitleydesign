@@ -34,8 +34,11 @@ export function boardKey(s:StageSelection):string{
  if(isCircuit(s)&&s.circuitVersion===2){const key=`v3:${s.stage}:track${trackNumber(s)}:${s.reverse?'reverse':'forward'}:laps${lapCount(s)}`;return s.weather==='clear'&&timeOfDay(s)==='midday'?key:`${key}:${s.weather}:${timeOfDay(s)}`;}
  const key=`v2:${s.stage}:${s.weather}:${s.reverse?'reverse':'forward'}`;const timed=timeOfDay(s)==='midday'?key:`${key}:${timeOfDay(s)}`;return trackNumber(s)===1?timed:`${timed}:track${trackNumber(s)}`;
 }
+export function stageCurve(selection: StageSelection) {
+  return new CatmullRomCurve3(routeControlPoints(selection).map(([x,z])=>new Vector3(x,0,z)),isCircuit(selection)&&selection.circuitVersion===2,'catmullrom',.4);
+}
 export function stagePoints(selection: StageSelection) {
-  const points = new CatmullRomCurve3(routeControlPoints(selection).map(([x,z])=>new Vector3(x,0,z)),isCircuit(selection)&&selection.circuitVersion===2,'catmullrom',.4).getSpacedPoints(650);
+  const points = stageCurve(selection).getSpacedPoints(650);
   if(selection.yard)for(const point of points){point.x=Math.max(-152,Math.min(152,point.x));point.z=Math.max(-142,Math.min(142,point.z));}
   return selection.reverse ? points.reverse() : points;
 }

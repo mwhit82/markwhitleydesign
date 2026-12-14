@@ -17,7 +17,8 @@ export function replayPose(r:Replay,time:number) {
  while(lo+1<hi){const mid=(lo+hi)>>1;if(r.samples[mid][0]<=time)lo=mid;else hi=mid;}
  const a=r.samples[lo],b=r.samples[hi],t=Math.max(0,Math.min(1,(time-a[0])/Math.max(.000001,b[0]-a[0])));
  const extra=r.version===2?{y:a[4]+(b[4]-a[4])*t,pitch:a[5]+(b[5]-a[5])*t,roll:a[6]+(b[6]-a[6])*t}:{};
- return {...extra,x:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t,angle:headingBetween(a[3],b[3],t),speed:Math.hypot(b[1]-a[1],b[2]-a[2])/Math.max(.001,b[0]-a[0])};
+ const duration=Math.max(.001,b[0]-a[0]);
+ return {...extra,vx:(b[1]-a[1])/duration,vz:(b[2]-a[2])/duration,x:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t,angle:headingBetween(a[3],b[3],t),speed:Math.hypot(b[1]-a[1],b[2]-a[2])/Math.max(.001,b[0]-a[0])};
 }
 export function matchingReplay(r:unknown,selection:StageSelection,car:number,time?:number):r is Replay {
  return validReplay(r)&&r.car===car&&boardKey(r.selection)===boardKey(selection)&&(time===undefined||Math.abs(r.time-time)<.001);

@@ -234,7 +234,10 @@ export class WheelWake {
     roadDistance?: number,
   ) {
     if (dt <= 0) return;
-    if (w.mode !== "race" && w.mode !== "celebrating") {
+    const moving =
+      w.mode === "race" ||
+      (w.mode === "finished" && w.replayEnabled && !!w.resultReplay);
+    if (!moving && w.mode !== "celebrating") {
       if (this.mesh.visible) this.reset();
       return;
     }
@@ -297,11 +300,7 @@ export class WheelWake {
       slip <= 2.2 &&
       !braking;
     const emitting =
-      !clean &&
-      w.mode === "race" &&
-      speed > 2.8 &&
-      !airborne &&
-      w.selected !== 9;
+      !clean && moving && speed > 2.8 && !airborne && w.selected !== 9;
     if (emitting) {
       const lateral = w.velocity.dot(axle);
       const rate = (low ? limit / 4 : 21) * (0.48 + 0.66 * load + 0.16 * slide);

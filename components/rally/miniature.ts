@@ -55,6 +55,7 @@ export class MiniatureRenderer {
     this.resetTier();
     this.apply();
   }
+  private promoteInGarage=false;
   private measured=false;
   private garage=true;
   get profile(){return ['Ultra','High','Balanced','Performance','Safe'][this.tier];}
@@ -78,7 +79,12 @@ export class MiniatureRenderer {
   setGarage(value:boolean){
     if(!this.prefix||this.garage===value)return;
     this.garage=value;
-    if(this.budget instanceof MobileBudget)this.budget.reset();
+    if(value && this.promoteInGarage && this.graphics==="auto" && this.tier===1){
+      this.tier=0;
+      this.apply();
+    }
+    this.promoteInGarage=false;
+    if(this.budget instanceof MobileBudget)this.budget.newStage();
     this.resizeMobile();
   }
   private resetTier() {
@@ -159,7 +165,12 @@ export class MiniatureRenderer {
     if (this.prefix) {
       if (active && this.graphics === 'auto') {
         const tier = this.budget.sample(dt, this.tier);
-        if (tier !== this.tier) {
+        // High to Ultra doubles the pixel budget. Allocate that larger buffer
+        // in the garage, never halfway through a stage.
+        if (tier === 0 && this.tier===1 && !this.garage) {
+          this.promoteInGarage=true;
+        } else if (tier !== this.tier) {
+          this.promoteInGarage=false;
           this.tier = tier;
           this.apply();
         }

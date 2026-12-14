@@ -515,7 +515,7 @@ test("Auto resists isolated stalls, steps down under load, then restores detail"
   assert.equal(tier, 0);
 });
 
-test("Tyre ribbons persist, break at recovery, follow surface heights and have bounded storage", async () => {
+test("Tyre ribbons follow the car, break at recovery, follow surface heights and have bounded storage", async () => {
   const { WheelTracks } = await load("rally-v2/tracks");
   const tracks = new WheelTracks(selection, (x, z) => z * 0.1);
   const geo = tracks.mesh.geometry;
@@ -1434,4 +1434,56 @@ test("Jump photographers fire locally during flight and respect reduced motion",
   scene.reduced = true;
   scene.update(.04, 0, car, 20, true, true);
   assert.equal(lit().length, 0);
+});
+
+test("Wheel tracks age independently, freeze when paused and expire even at rest",async()=>{
+  const {WheelTracks}=await load("rally-v2/tracks");
+  const tr=new WheelTracks(selection,()=>0);
+  const geo=tr.mesh.geometry;
+  const p=new T.Vector3();
+  tr.update(p,0,0);
+  tr.update(p.setZ(1),0,1);
+  tr.advance(3);
+  tr.update(p.setZ(2),0,1);
+  assert.equal(geo.attributes.markBorn.getX(0),0);
+  assert.equal(geo.attributes.markBorn.getX(8),3);
+  tr.advance(4.99);
+  tr.advance(0);
+  assert.equal(geo.drawRange.count,24);
+  tr.advance(.02);
+  assert.equal(geo.drawRange.count,0);
+  releaseVisual(tr.mesh);
+});
+
+test("Playback uses recorded travel for wheel spray and clears it when parked",async()=>{
+  const {replayPose}=await load("rally/replay");
+  const pose=replayPose({version:1,time:1,samples:[[0,0,0,0],[1,-6,18,0]]},.5);
+  assert.equal(pose.vx,-6);
+  assert.equal(pose.vz,18);
+  const w={mode:"finished",selection:{...selection,stage:"alpine"},miniature:{low:false},vehicle:new T.Group(),velocity:new T.Vector3(pose.vx,0,pose.vz),angle:pose.angle,resultReplay:{},replayEnabled:true};
+  const wake=new WheelWake(w);
+  for(let i=0;i<15;i++) wake.update(w,1/60,6,false);
+  assert.ok(wake.mesh.visible);
+  w.replayEnabled=false;
+  wake.update(w,1/60,0,false);
+  assert.ok(!wake.mesh.visible);
+  releaseVisual(wake.mesh);
+});
+
+test("Auto catches sustained slow frames early and waits for the garage to promote to Ultra",async()=>{
+  const {MobileBudget}=await load("rally-v2/mobile");
+  const {MiniatureRenderer}=await load("rally/miniature");
+  const budget=new MobileBudget();
+  let tier=1;
+  for(let i=0;i<12;i++)tier=budget.sample(1/35,tier);
+  assert.equal(tier,2);
+  const renderer={render(){},setDrawingBufferSize(){}};
+  const camera=new T.Camera();
+  const mini=new MiniatureRenderer(renderer,new T.Scene(),camera,new T.DirectionalLight(),"rally2:",true);
+  mini.resize(1366,1024);
+  mini.setGarage(false);
+  for(let i=0;i<750;i++)mini.render(camera,1/60,true);
+  assert.equal(mini.profile,"High");
+  mini.setGarage(true);
+  assert.equal(mini.profile,"Ultra");
 });

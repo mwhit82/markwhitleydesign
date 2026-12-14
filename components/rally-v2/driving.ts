@@ -2,7 +2,7 @@ import type { Vector3 } from "three";
 
 export const pace = 1.156;
 export const powerGain = 1.11;
-export const turnGain = 1.055;
+export const turnGain = 1.17;
 
 // Let the tail rotate under power, then recover grip as the driver unwinds
 // the steering or the slip angle grows. Brake + Go gives touch users a kick.

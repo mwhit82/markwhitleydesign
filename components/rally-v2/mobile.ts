@@ -50,6 +50,12 @@ export class MobileBudget {
   private slow = 0;
   private good = 0;
   private cooldown = 0;
+  private ceiling = 0;
+  newStage() {
+    this.reset();
+    this.ceiling = 0;
+    this.cooldown = 0;
+  }
   reset() {
     this.seconds =
       this.frames =
@@ -61,11 +67,20 @@ export class MobileBudget {
   }
   sample(dt: number, tier: number) {
     if (dt <= 0 || dt >= 0.25) return tier;
+    // A missed budget after a promotion would repeatedly reallocate the canvas.
+    // Remember a failed quality level for this stage.
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.seconds += dt;
     this.frames++;
     if (dt > 0.021) this.late++;
     if (dt > 0.045) this.stalls++;
+    // React before the start lights go out on sustained 30–40 fps devices.
+    if (this.stalls < 3 && this.frames === 12 && this.late >= 9 && tier < 3) {
+      this.reset();
+      this.ceiling = Math.min(2, tier + 1);
+      this.cooldown = 6;
+      return tier + 1;
+    }
     if (this.stalls >= 3) {
       this.reset();
       this.cooldown = 8;
@@ -78,12 +93,13 @@ export class MobileBudget {
     this.seconds = this.frames = this.late = this.stalls = 0;
     if (this.slow >= 2) {
       this.reset();
+      this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
       return Math.min(4, tier + 1);
     }
     if (this.good >= 6) {
       this.reset();
-      return Math.max(0, tier - 1);
+      return Math.min(tier, Math.max(this.ceiling, tier - 1));
     }
     return tier;
   }

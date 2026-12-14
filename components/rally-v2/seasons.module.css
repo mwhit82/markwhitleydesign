@@ -708,12 +708,6 @@
   font-weight: 750;
   padding: 12px 0;
 }
-.preview [data-driver-name] small {
-  display: block;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--rally-muted);
-}
 .preview [data-driver-name] input {
   width: 44%;
   border: var(--rally-edge);
@@ -1070,4 +1064,207 @@
   button {
   min-height: 44px;
   font-size: clamp(10px, 2.9vw, 14px);
+}
+.preview [data-mode][data-quality] [data-edition] [data-driver-name] {
+  pointer-events: auto;
+  margin-top: 8px;
+  padding: 0 9px;
+  width: min(212px, 48vw);
+  height: 44px;
+  gap: 5px;
+  border: var(--rally-edge);
+  border-radius: 12px;
+  color: white;
+  background: var(--smoke);
+  text-shadow: none;
+}
+.preview [data-edition] [data-driver-name] input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  font-weight: 800;
+}
+.preview [data-mode][data-quality] [data-visual-setup] button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(88px, 14vh, 124px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 2px;
+  text-shadow: 0 1px 5px #000;
+}
+.preview [data-visual-setup] button > svg {
+  position: absolute;
+  top: 10px;
+  right: 9px;
+  width: 16px;
+  height: 16px;
+}
+.preview [data-mode] [data-visual-setup] small {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  color: var(--accent);
+}
+.preview [data-mode] [data-visual-setup] strong {
+  font-size: clamp(14px, 3.8vw, 18px);
+  margin: 0;
+  line-height: 1.1;
+}
+.preview [data-art] {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  width: 68px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  background-size: cover;
+  background-position: center;
+}
+.preview [data-visual-setup] [data-art] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.preview [data-visual-setup] [data-art]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #050407f5, #08070cbc 25%, transparent 76%),
+    linear-gradient(110deg, #0004, transparent);
+}
+.preview [data-mode][data-quality] [data-art] svg {
+  position: absolute;
+  width: 82%;
+  height: 85%;
+  color: var(--accent);
+  filter: drop-shadow(0 1px 3px #000);
+}
+.preview [data-mode][data-quality] [data-visual-setup] [data-art] svg {
+  top: 5%;
+  left: 5%;
+  width: 42%;
+  height: 52%;
+}
+.preview [data-visual-setup] [data-art="ghost"] {
+  filter: grayscale(1);
+}
+.preview [data-mode][data-quality] [data-apply-practice] {
+  background: linear-gradient(120deg, #7753bd, #191622);
+}
+.preview [data-mode][data-quality] [data-practice-settings] {
+  color: var(--accent);
+}
+.preview
+  [data-quality][data-mode]
+  [role="dialog"]
+  .editor
+  button[data-route-map] {
+  touch-action: none;
+  cursor: crosshair;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview [data-mode] [data-visual-setup] {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .preview [data-mode][data-quality] [data-visual-setup] button {
+    min-height: 74px;
+  }
+  .preview [data-mode] [data-visual-setup] strong {
+    font-size: 13px;
+  }
+  .preview [data-mode] [data-visual-setup] small {
+    font-size: 8px;
+  }
+}
+.preview [data-mode][data-quality] button[data-setup-option] > span {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.preview [data-edition] [data-driver-name] svg {
+  flex-shrink: 0;
+}
+
+.preview [data-mode][data-quality] [data-conditions] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.preview [data-mode][data-quality] [data-conditions] button {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: clamp(92px, 15vh, 132px);
+  padding: 11px;
+  gap: 0;
+  align-items: flex-end;
+}
+.preview [data-conditions] [data-art] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.preview [data-conditions] [data-art]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 30%, #0b0a0dbb 73%, #06050afb);
+}
+.preview [data-mode] [data-conditions] button b {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  background: #08080c95;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.preview
+  [data-mode][data-quality]
+  [data-conditions]
+  button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--accent);
+}
+.preview
+  [data-mode][data-quality]
+  [data-conditions]
+  button[aria-pressed="true"]
+  b {
+  color: black;
+  background: var(--accent);
+}
+.preview [data-mode][data-quality] [data-conditions] button small {
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+.preview [data-mode] [data-conditions] button svg {
+  width: 14px;
+  height: 14px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview [data-mode][data-quality] [data-conditions="weather"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .preview [data-mode][data-quality] [data-conditions] button {
+    min-height: 84px;
+    padding: 7px;
+  }
 }
