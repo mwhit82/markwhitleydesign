@@ -702,19 +702,64 @@
 .preview [data-driver-name] {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
+  margin-top: 10px;
+  padding: 0 12px;
+  min-height: 46px;
+  border: var(--rally-edge);
+  border-radius: var(--rally-control);
+  background: var(--rally-tile);
+  color: var(--readout);
   font-size: 14px;
   font-weight: 750;
-  padding: 12px 0;
+  cursor: text;
+}
+.preview [data-driver-name]:focus-within {
+  border-color: var(--accent);
 }
 .preview [data-driver-name] input {
-  width: 44%;
-  border: var(--rally-edge);
-  padding: 0 10px;
-  background: #070708;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--accent);
+  text-align: right;
   font-size: 16px;
+  font-weight: 800;
+}
+.preview [data-driver-name] + button {
+  margin-top: 8px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview [data-season-garage] > div:first-child {
+    display: grid;
+    grid-template-columns: 38% 1fr;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .preview [data-season-garage] > div:first-child > div {
+    grid-column: 1 / -1;
+  }
+  .preview [data-season-garage] [data-driver-name] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 5px 8px;
+    gap: 0;
+    margin-top: 6px;
+    font-size: 11px;
+  }
+  .preview [data-driver-name] input {
+    height: 22px;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .preview [data-driver-name] svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 @media (max-height: 550px) and (orientation: landscape) {
   .preview [data-mode][data-quality] [aria-label="Race results"] {
@@ -1065,28 +1110,6 @@
   min-height: 44px;
   font-size: clamp(10px, 2.9vw, 14px);
 }
-.preview [data-mode][data-quality] [data-edition] [data-driver-name] {
-  pointer-events: auto;
-  margin-top: 8px;
-  padding: 0 9px;
-  width: min(212px, 48vw);
-  height: 44px;
-  gap: 5px;
-  border: var(--rally-edge);
-  border-radius: 12px;
-  color: white;
-  background: var(--smoke);
-  text-shadow: none;
-}
-.preview [data-edition] [data-driver-name] input {
-  width: 100%;
-  min-width: 0;
-  height: 42px;
-  padding: 0 3px;
-  border: 0;
-  background: none;
-  font-weight: 800;
-}
 .preview [data-mode][data-quality] [data-visual-setup] button {
   position: relative;
   isolation: isolate;
@@ -1193,7 +1216,7 @@
   flex: 1;
   min-width: 0;
 }
-.preview [data-edition] [data-driver-name] svg {
+.preview [data-driver-name] svg {
   flex-shrink: 0;
 }
 

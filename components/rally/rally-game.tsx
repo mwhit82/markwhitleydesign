@@ -548,19 +548,6 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         {ready && (!edition||garageShown) && mode === "garage" && (
           <>
             <div className={styles.garageCopy} data-edition={edition?"seasons":undefined}><img src={edition?"/rally-v2/wordmark.svg":"/rally/pocket-rally-logo.svg"} alt={edition?"Pocket Rally V2":"Pocket Rally"}/>
-              {edition && <label data-driver-name="">
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 16L16 4Q18 2 20 4T20 8L8 20L3 21Z M14 6L18 10"/></svg>
-                <input value={driver} maxLength={20} autoComplete="nickname" aria-label="Leaderboard name"
-                  title="Leaderboard name · Eligible times post automatically" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}} onChange={e=>setDriver(e.target.value)}
-                  onBlur={e=>{
-                    const value=e.target.value.trim();
-                    if(validAlias(value)){
-                      alias.current=value;
-                      try{localStorage.setItem("rally2:name",value);}catch{}
-                    }
-                    setDriver(alias.current);
-                  }}/>
-              </label>}
             </div>
             <div className={styles.garage} data-season-garage={edition?"true":undefined} data-rally-menu="true">
               <div className={styles.garageScroll}>
@@ -585,6 +572,20 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                   <HudIcon name="right"/>
                 </button>
               </div>
+              {edition && <label data-driver-name="">
+                <span>Driver name</span>
+                <input value={driver} maxLength={20} autoComplete="nickname" aria-label="Leaderboard name"
+                  title="Leaderboard name · Eligible times post automatically" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}} onChange={e=>setDriver(e.target.value)}
+                  onBlur={e=>{
+                    const value=e.target.value.trim();
+                    if(validAlias(value)){
+                      alias.current=value;
+                      try{localStorage.setItem("rally2:name",value);}catch{}
+                    }
+                    setDriver(alias.current);
+                  }}/>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 16L16 4Q18 2 20 4T20 8L8 20L3 21Z M14 6L18 10"/></svg>
+              </label>}
               <button className={styles.raceSetup} onClick={e=>{setupReturn.current=e.currentTarget;setSetupPanel(true)}}><HudIcon name="settings"/><span><strong>{yard?"Sandbox setup":"Race setup"}</strong><small>{edition?placeLabel+" · ":""}{trackName(selection)} · {weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]}</small></span><HudIcon name="next"/></button>
               
               </div><div className={styles.garageActions}>
