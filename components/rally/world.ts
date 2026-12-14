@@ -3,7 +3,7 @@ import {stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
 import {RouteIndex} from './route-index';
 import {DriveInput} from "../rally-v2/drive-input";
-import {cornerGrip, brakeForce, pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
+import {carrySlide, cornerGrip, brakeForce, pace, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
 import {mobileRendering} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
@@ -1063,7 +1063,10 @@ export class RallyWorld {
       if(this.driveInput.brake)brake=1;
     }
     hand = hand || this.keys.has("Space");
-    steer=T.MathUtils.clamp(steer*this.controls.sensitivity,-1,1);
+    // Keep full-lock inputs normalised for tyres, haptics and animation.
+    // Gain above 1 belongs on yaw, or digital steering clips at 100%.
+    const sensitivity=this.controls.sensitivity;
+    steer=T.MathUtils.clamp(steer*(this.presentation?Math.min(1,sensitivity):sensitivity),-1,1);
     this.haptics.update(now,dt,this.controls.haptics,this.mode==="race",this.velocity.length(),steer,pad??undefined,this.touchActive);
     if (this.audio) {
       // Publish telemetry only; the audio mixer runs independently at 20 Hz.
@@ -1111,11 +1114,13 @@ export class RallyWorld {
       this.limited = motor.limited;
       this.angle -=
         steer *
-        c.steer * (seasonal&&this.crest.airborne?.16:1) *
+        c.steer * (seasonal?Math.max(1,sensitivity):1) * (seasonal&&this.crest.airborne?.16:1) *
         (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
       const longitudinal = forward.clone().multiplyScalar(speed);
+      const rolling = seasonal && !hand && !brake && throttle && speed > 6 ? this.velocity.length() : 0;
       this.velocity.lerp(longitudinal, seasonal&&this.crest.airborne?0:1 - Math.exp(-tuning.grip * dt));
+      if (rolling) carrySlide(this.velocity,rolling,throttle);
       const stopping = seasonal ? brakeForce(speed,throttle) : speed > 1 ? (c.shape === "kart" ? 28 : 25) : 8;
       const acceleration = (this.limited ? 0 : throttle * c.power * paceScale) - brake * stopping;
       if(!seasonal||!this.crest.airborne)this.velocity.addScaledVector(forward, acceleration * dt);

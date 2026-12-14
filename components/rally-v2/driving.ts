@@ -14,11 +14,25 @@ export function cornerGrip(
 ) {
   const load =
     Math.min(1, Math.max(0, (speed - 6) / 10)) * Math.abs(steer) * throttle;
+  // With opposite lock the tyres should immediately bite again.
+  if (lateral * steer < 0) return grip;
   const catchSlide = Math.min(
     1,
-    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.42) * 3),
+    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.68) * 3),
   );
-  return grip * (1 - load * (1 - catchSlide) * (0.44 + 0.22 * brake));
+  return grip * (1 - load * (1 - catchSlide) * (0.74 + 0.16 * brake));
+}
+
+// Redirect part of the lost sideways velocity along the exit line.
+// The result is bounded by the speed before the tyres took hold.
+export function carrySlide(
+  velocity: Vector3,
+  before: number,
+  throttle: number,
+) {
+  const after = velocity.length();
+  if (after > 6 && after < before)
+    velocity.multiplyScalar(1 + (before / after - 1) * 0.46 * throttle);
 }
 
 // Ease over the edge of the road. Grass limits sustained top speed without

@@ -31,6 +31,7 @@ type Edition = {
   initial: StageSelection;
   preview: (stage:string)=>string|undefined;
 };
+const seasonalDefaults:ControlSettings={...defaultControls,sensitivity:1.05};
 export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?:Edition}={}) {
   const prefix=edition?"rally2:":"";
   const SeasonSelect=edition?.SeasonSelect;
@@ -68,9 +69,19 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [allBoards,setAllBoards]=useState(false);
   const [settingsPanel,setSettingsPanel]=useState(false);
   const [setupPanel,setSetupPanel]=useState(false);
-  const [controls,setControls]=useState<ControlSettings>({...defaultControls});
-  useEffect(()=>{try{setControls(readControls(JSON.parse(localStorage.getItem(prefix+"rally-controls")||"null")));}catch{}},[prefix]);
-  useEffect(()=>{if(api.current)api.current.controls=controls;try{localStorage.setItem(prefix+"rally-controls",JSON.stringify(controls));}catch{}},[controls,prefix]);
+  const defaults=edition?seasonalDefaults:defaultControls;
+  const [controls,setControls]=useState<ControlSettings>(defaults);
+  const [loadedControls,setLoadedControls]=useState(false);
+  useEffect(()=>{
+    try{setControls(loadControls(prefix,!!edition));}catch{}
+    setLoadedControls(true);
+  },[prefix,edition]);
+  useEffect(()=>{
+    if(!loadedControls)return;
+    if(api.current)api.current.controls=controls;
+    const saved=edition?{...controls,version:2}:controls;
+    try{localStorage.setItem(prefix+"rally-controls",JSON.stringify(saved));}catch{}
+  },[controls,prefix,loadedControls,edition]);
   const [leaderboard, setLeaderboard] = useState(false);
   const alias=useRef("");
   const [driver,setDriver]=useState("");
@@ -172,7 +183,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           audioPlayback:setAudioPlaying,
           audioError: () => setNotice("Sound couldn't start. Tap again to retry."),
         },edition ? new edition.Presentation(edition.initial) : undefined);
-        try{api.current.controls=readControls(JSON.parse(localStorage.getItem(prefix+"rally-controls")||"null"));}catch{}
+        try{api.current.controls=loadControls(prefix,!!edition);}catch{}
         setGhostSource(api.current.ghostSource);setSelection({...api.current.selection});
         setCodriver(api.current.codriverEnabled);setDriverView(api.current.driverCamera?.enabled??false);
         setMuted(api.current.muted);setReplayEnabled(api.current.replayEnabled);
@@ -397,6 +408,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           className={styles.canvas}
           aria-label={edition?"Pocket Rally V2 driving stage":"Isometric clay rally driving stage"}
         />
+        {edition && mode!=="race" && (graphics==="high"||graphics==="ultra") && <edition.PauseGlass/>}
         {screenWeather && ((!edition && selection.weather==='rain') || ['snow','fog','haze'].includes(selection.weather)) && <div aria-hidden="true" className={`${styles.screenWeather} ${selection.weather==='rain'?styles.screenRain:selection.weather==='snow'?styles.screenSnow:styles.screenMist}`} data-paused={mode==='paused'}>
           {Array.from({length:selection.weather==='rain'?8:selection.weather==='snow'?12:3},(_,i)=><i key={i} style={{left:`${i%2===0?2+(i*7)%19:78+(i*7)%19}%`,animationDelay:`${-i*1.3}s`,animationDuration:`${selection.weather==='rain'?5+i%3:8+i%4}s`}}/>)}
         </div>}
@@ -450,7 +462,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             {notice}
           </div>
         )}
-        {mode === "garage" && (
+        {!edition && mode === "garage" && (
           <div className={styles.rotateHint}>
             ↻ Rotate to landscape for a wider track and bigger controls.
           </div>
@@ -465,7 +477,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         )}
         {ready && (!edition||garageShown) && mode === "garage" && (
           <>
-            <div className={styles.garageCopy} data-edition={edition?"seasons":undefined}><img src={edition?"/rally-v2/wordmark.svg":"/rally/pocket-rally-logo.svg"} alt={edition?"Pocket Rally V2":"Pocket Rally"}/>{edition&&<p>V2 / FOUR SEASONS</p>}</div>
+            <div className={styles.garageCopy} data-edition={edition?"seasons":undefined}><img src={edition?"/rally-v2/wordmark.svg":"/rally/pocket-rally-logo.svg"} alt={edition?"Pocket Rally V2":"Pocket Rally"}/></div>
             <div className={styles.garage} data-season-garage={edition?"true":undefined} data-rally-menu="true">
               <div className={styles.garageScroll}>
               <div className={styles.carSelect}>
@@ -570,7 +582,6 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         )}
         {mode === "paused" && (
           <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Pause menu" data-rally-menu="true">
-            {edition&&(graphics==="high"||graphics==="ultra")&&<edition.PauseGlass/>}
             <div className={styles.pauseCard} data-season-pause={edition?"true":undefined}>
               <span className={styles.tag}>SERVICE BREAK</span>
               <h2>PAUSED<span>.</span></h2>
@@ -647,7 +658,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
                 <button aria-pressed={screenWeather} onClick={toggleScreenWeather}><small><HudIcon name="screen"/> {edition?"SNOW & MIST":"SCREEN WEATHER"}</small><strong>{screenWeather?"On":"Off"}</strong></button>
               </div><div className={styles.secondaryTiles}><button data-sound-toggle onClick={toggleSound}><HudIcon name={muted?'muted':'sound'}/>{muted?'Sound off':'Sound on'}</button><button onClick={()=>{api.current?.toggleReplay();setReplayEnabled(Boolean(api.current?.replayEnabled));}}><HudIcon name="replay"/>Replay {replayEnabled?'on':'off'}</button><button onClick={toggleFullscreen}><HudIcon name={nativeFullscreen?'contract':'expand'}/>{nativeFullscreen?'Exit fullscreen':'Fullscreen'}</button></div><section className={styles.controlFeedback} aria-label="Steering and feedback">
           {edition&&<label className={styles.controlRange}>Music volume <strong>{Math.round(volume*100)}%</strong><input type="range" min="0" max="1" step=".05" value={volume} onChange={e=>{setVolume(+e.target.value);api.current?.setMusicVolume(+e.target.value)}}/></label>}
-          <label className={styles.controlRange}>Steering sensitivity <strong>{controls.sensitivity.toFixed(1)}×</strong><input type="range" min="0.5" max="1.5" step="0.1" value={controls.sensitivity} onChange={e=>setControls(c=>({...c,sensitivity:Number(e.target.value)}))}/></label>
+          <label className={styles.controlRange}>Steering sensitivity <strong>{controls.sensitivity.toFixed(edition?2:1)}×</strong><input type="range" min="0.5" max="1.5" step={edition?0.05:0.1} value={controls.sensitivity} onChange={e=>setControls(c=>({...c,sensitivity:Number(e.target.value)}))}/></label>
           <div className={styles.feedbackActions}>
             <button disabled={hapticSupport==='unavailable'} aria-pressed={controls.haptics} onClick={()=>setControls(c=>({...c,haptics:!c.haptics}))}>{hapticSupport==='controller'?'Controller rumble':hapticSupport==='device'?'Device vibration':'Haptics unavailable'}{hapticSupport!=='unavailable'?`: ${controls.haptics?'On':'Off'}`:''}</button>
             <button disabled={hapticSupport==='unavailable'} onClick={()=>void testHaptics().then(setHapticMessage)}>Test feedback</button>
@@ -656,7 +667,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           <p>Vibration needs a supported browser or controller. iPhone/iPad browsers do not support device vibration.</p>
           {edition&&<button className={styles.diagnostics} aria-pressed={performanceVisible} onClick={()=>{api.current?.showPerformance(!performanceVisible);setPerformanceVisible(!performanceVisible)}}>Frame rate {performanceVisible?"on":"off"}</button>}
           {edition&&<a className={styles.credits} href="/rally-v2/music.txt" target="_blank" rel="noreferrer">Music credits ↗</a>}
-          <div className={styles.controlReset}><button onClick={()=>setControls({...defaultControls})}>Reset controls</button><small>Normal sensitivity · Haptics off<br/>Records stay saved.</small></div>
+          <div className={styles.controlReset}><button onClick={()=>setControls({...defaults})}>Reset controls</button><small>Normal sensitivity · Haptics off<br/>Records stay saved.</small></div>
         </section></div></div>}
         {allBoards&&<Standings presets={edition?.presets} stage={selection.stage} onClose={()=>setAllBoards(false)}/>}
         {!edition&&<FriendRaces openRequest={friendsOpen} mode={mode} ready={ready} world={()=>api.current} selection={selection} car={selected} onActive={setInRoom} onSetup={(s,car)=>{const w=api.current;if(!w)return;if(w.mode!=='garage')w.garage();if(boardKey(w.selection)!==boardKey(s))w.configure(s);if(w.selected!==car)w.choose(car);setSelection({...s});setSelected(car);}}/>}
@@ -694,4 +705,12 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
       </div>
     </div>
   );
+}
+
+function loadControls(prefix:string,seasonal:boolean) {
+  const saved=JSON.parse(localStorage.getItem(prefix+"rally-controls")||"null");
+  const controls=readControls(saved);
+  // Migrate the old default once. Choosing 1.00 manually now sticks.
+  if(seasonal && !saved?.version && controls.sensitivity===1) controls.sensitivity=seasonalDefaults.sensitivity;
+  return controls;
 }

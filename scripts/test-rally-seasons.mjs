@@ -1116,7 +1116,23 @@ test("Power slides keep low speed grip and recover on counteracting lateral slip
   assert.equal(grip(20, 0, 0), 1);
   assert.ok(grip(20, 0, 1) < 0.65);
   assert.ok(grip(20, 0, -1, 1) < grip(20, 0, -1));
-  assert.equal(grip(20, 16, 1), 1);
+  assert.ok(grip(20, 16, 1) > grip(20, 0, 1));
+  assert.equal(grip(20, 21, 1), 1);
+  assert.equal(grip(20, -8, 1), 1);
+  assert.equal(grip(20, 8, -1), 1);
+});
+
+test("Slide recovery carries momentum without generating speed", async () => {
+  const { carrySlide } = await load("rally-v2/driving");
+  for (const sign of [-1, 1]) {
+    const v = new T.Vector3(sign * 8, 0, 15);
+    const direction = v.clone().normalize();
+    carrySlide(v, 21, 0);
+    assert.equal(v.length(), 17);
+    carrySlide(v, 21, 1);
+    assert.ok(v.length() > 17 && v.length() < 21);
+    assert.ok(direction.distanceTo(v.clone().normalize()) < 1e-6);
+  }
 });
 
 test("Full pace at race sampling intervals passes server verification", async () => {

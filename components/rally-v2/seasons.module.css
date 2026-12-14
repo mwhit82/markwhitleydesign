@@ -12,17 +12,7 @@
 .preview [data-mode="garage"] [data-edition] {
   width: clamp(160px, 25vw, 350px);
   top: 7%;
-  filter: drop-shadow(0 3px 6px #0000004a);
-}
-.preview [data-mode="garage"] [data-edition] p {
-  font:
-    800 12px/1.2 ui-monospace,
-    monospace;
-  letter-spacing: 0.15em;
-  background: #080808;
-  color: #ffe000;
-  margin: 3px 0 0;
-  transform: skew(-9deg);
+  filter: drop-shadow(0 2px 1px #0006) drop-shadow(0 4px 10px #0005);
 }
 .preview .seasons {
   display: grid;
@@ -55,11 +45,8 @@
 }
 @media (max-width: 700px) and (orientation: portrait) {
   .preview [data-mode="garage"] [data-edition] {
-    width: 145px;
-    top: calc(var(--safe-top) + 50px);
-  }
-  .preview [data-mode="garage"] [data-edition] p {
-    font-size: 9px;
+    width: min(44vw, calc(100% - 222px));
+    top: calc(var(--safe-top) + 3px);
   }
 }
 @media (max-height: 550px) {
@@ -70,9 +57,6 @@
     top: 5%;
     left: 2%;
     width: 21%;
-  }
-  .preview [data-mode="garage"] [data-edition] p {
-    font-size: 8px;
   }
 }
 @media (orientation: landscape) and (max-height: 550px) {
@@ -170,7 +154,12 @@
   [data-mode]
   [aria-label="Touch driving controls"]
   button[aria-label="Accelerate"]:not([data-held="true"]) {
-  background: var(--accent);
+  background: linear-gradient(
+    165deg,
+    var(--accent) 66%,
+    #ffa347 78%,
+    #a134ed 97%
+  );
   color: #090909;
 }
 .timing {
@@ -319,46 +308,9 @@
   margin-top: 7px;
 }
 
-.preview [data-mode] [data-season-garage],
-.preview [data-mode] [data-season-pause] {
-  background: linear-gradient(132deg, #1c1c1ee6, #0a0a0bdb 50%, #040404ea);
-  border: var(--rim);
-  box-shadow: var(--glint);
-  border-radius: 18px;
-}
 .preview [data-season-garage] h3 {
   font-style: italic;
   letter-spacing: -0.04em;
-}
-.preview [data-season-garage] button {
-  border-radius: 9px;
-}
-.preview [data-season-garage] > div:first-child > button {
-  background: #02020280;
-}
-.preview [data-season-garage] > div:first-child > button:hover {
-  background: #ffffff1c;
-}
-.preview [data-season-garage] [data-start-cue],
-.preview [data-season-pause] [data-menu-default] {
-  background: var(--accent);
-  color: #080808;
-  border: var(--rim);
-  font-size: 15px;
-  letter-spacing: 0.02em;
-  font-weight: 900;
-  font-style: italic;
-  border-radius: 9px;
-}
-.preview [data-season-garage] [data-start-cue]:hover,
-.preview [data-season-pause] [data-menu-default]:hover {
-  background: #ffeb52;
-}
-.preview [data-season-pause] button {
-  border-radius: 9px;
-}
-.preview [data-season-pause] > div:last-child {
-  grid-template-columns: 1fr;
 }
 .preview [data-mode] [data-season-pause] p,
 .preview [data-season-garage] p,
@@ -429,10 +381,6 @@
   .dial small {
     display: none;
   }
-  .preview [data-season-garage] [data-start-cue] {
-    font-size: 12px;
-    padding: 8px 10px;
-  }
 }
 @media (max-height: 400px) {
   .dial {
@@ -453,23 +401,11 @@
     padding-bottom: 12px;
   }
 }
-@media (min-width: 701px) and (min-height: 551px) and (prefers-reduced-motion: no-preference) {
-  .preview [data-quality="high"] [data-season-pause] {
-    backdrop-filter: blur(6px);
-  }
-  @supports (backdrop-filter: url("#rally-pause-lens") blur(6px)) {
-    .preview [data-quality="high"] [data-season-pause] {
-      backdrop-filter: url("#rally-pause-lens") blur(6px);
-    }
-  }
-}
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   .preview [data-mode] {
     --smoke: #090909;
     --readout: #fff;
   }
-  .preview [data-mode] [data-season-pause],
-  .preview [data-mode] [data-season-garage],
   .dial {
     backdrop-filter: none;
     background: #090909;
@@ -603,15 +539,10 @@
   gap: 14px;
   text-align: center;
 }
-.garageLoader strong {
-  font-size: clamp(28px, 5vw, 54px);
-  line-height: 1;
-  letter-spacing: -0.055em;
-  font-weight: 950;
-  font-style: italic;
-}
-.garageLoader b {
-  color: var(--accent);
+.garageLoader img {
+  width: min(70vw, 350px);
+  height: auto;
+  margin: auto;
 }
 .garageLoader span {
   font-size: 12px;
@@ -630,7 +561,7 @@
   display: block;
   width: 40%;
   height: 100%;
-  background: var(--accent);
+  background: linear-gradient(90deg, #8022ec, #ff7795, var(--accent) 65%);
   animation: loadCar 1.1s ease-in-out infinite alternate;
 }
 @keyframes loadCar {
@@ -668,11 +599,11 @@
 
 /* V2 service park, timing and classification share the HUD's palette. */
 .preview [data-mode][data-quality] {
-  --rally-surface: linear-gradient(145deg, #212125f7, #09090bf7 68%);
-  --rally-tile: #ffffff0c;
+  --rally-surface: linear-gradient(145deg, #1c1923c9, #060609b8 68%);
+  --rally-tile: #ffffff12;
   --rally-edge: 1px solid #ffffff26;
-  --rally-radius: 16px;
-  --rally-control: 10px;
+  --rally-radius: 24px;
+  --rally-control: 12px;
   --rally-muted: #c2c2c8;
   --rally-label: 750 11px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
@@ -815,4 +746,177 @@
   padding: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Service park panels use the Mine menu proportions. Only menu surfaces
+   sample the canvas. Live driving controls stay on a separate flat layer. */
+.preview
+  [data-mode][data-quality]
+  :is(
+    [data-season-garage],
+    [data-season-pause],
+    [role="dialog"]:not([aria-label="Pause menu"])
+  ) {
+  -webkit-backdrop-filter: blur(9px) saturate(132%);
+  backdrop-filter: var(--rally-lens, blur(9px) saturate(132%));
+  box-shadow:
+    0 18px 55px #0005,
+    inset 0 1px #ffffff32;
+}
+.preview [data-mode][data-quality] [aria-label="Pause menu"] {
+  background: #05050a26;
+  border: none;
+  box-shadow: none;
+}
+.preview
+  [data-mode][data-quality]
+  :is([data-season-garage], [data-season-pause])
+  button {
+  border-radius: var(--rally-control);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.preview
+  [data-mode][data-quality]
+  [data-season-garage]
+  > div:first-child
+  button {
+  background: var(--rally-tile);
+  border: var(--rally-edge);
+}
+.preview
+  [data-mode][data-quality]
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  button[data-menu-default] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: none;
+  background: #ffe000;
+  color: #100b13;
+  font-size: 17px;
+  font-style: italic;
+  font-weight: 900;
+  padding-bottom: 16px;
+  box-shadow: inset 0 -4px #ca8e25;
+}
+.preview
+  [data-mode][data-quality]
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  button[data-menu-default]::before {
+  content: "";
+  position: absolute;
+  inset: 0 -35%;
+  z-index: -1;
+  background:
+    radial-gradient(
+      ellipse 26% 49% at 33% 108%,
+      #6410d9 12%,
+      #a132f7 42%,
+      #f071ab 64%,
+      #ff9e4d 78%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 36% 55% at 85% 110%,
+      #4712ac 10%,
+      #952af8 38%,
+      #ec6cb2 59%,
+      #ffab32 80%,
+      transparent
+    ),
+    linear-gradient(transparent 72%, #ff9a37 86%, #af39f2);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview
+    :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+    button[data-menu-default]::before {
+    animation: slipstream 5s ease-in-out infinite alternate;
+  }
+}
+@keyframes slipstream {
+  from {
+    transform: translateX(-12%);
+  }
+  to {
+    transform: translateX(12%);
+  }
+}
+@media (min-width: 701px) and (min-height: 551px) and (prefers-reduced-motion: no-preference) {
+  @supports (backdrop-filter: url("#rally-pause-lens") blur(6px)) {
+    .preview :is([data-quality="high"], [data-quality="ultra"]) {
+      --rally-lens: url("#rally-pause-lens") blur(7px) saturate(125%);
+    }
+  }
+}
+.preview [data-mode][data-quality] [data-season-pause] > div:last-child {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.preview [data-mode][data-quality] [data-season-garage] button small {
+  font-weight: 520;
+  font-size: 12px;
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .preview
+    [data-mode][data-quality]
+    :is(
+      [data-season-garage],
+      [data-season-pause],
+      [role="dialog"]:not([aria-label="Pause menu"])
+    ) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #090909;
+  }
+}
+
+.preview [data-mode][data-quality] button[data-menu-default] > span {
+  background: transparent;
+}
+.preview [data-mode][data-quality] [data-season-garage] button[data-start-cue] {
+  min-height: 56px;
+  padding: 10px 18px 17px;
+  font-size: 19px;
+}
+.preview [data-mode][data-quality] [data-season-garage] button:enabled:active {
+  filter: brightness(0.87);
+}
+.preview [data-mode][data-quality] [data-season-garage] button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .preview
+    [data-mode][data-quality]
+    [data-season-garage]
+    button[data-start-cue] {
+    min-height: 44px;
+    font-size: clamp(11px, 1.7vw, 15px);
+    padding: 6px 9px 11px;
+  }
+}
+
+@media (hover: hover) {
+  .preview
+    [data-mode][data-quality]
+    [data-season-garage]
+    > div:first-child
+    button:enabled:hover {
+    background: #ffffff24;
+  }
+  .preview [data-mode][data-quality] button[data-menu-default]:enabled:hover {
+    filter: brightness(1.08);
+  }
+}
+@media (min-width: 701px) and (orientation: portrait) {
+  .preview [data-mode="garage"] [data-edition] {
+    top: var(--safe-top);
+    left: var(--safe-left);
+  }
+  .preview
+    [data-mode="garage"]
+    [role="status"]:has([aria-label="Cancel preparation"]) {
+    top: calc(var(--safe-top) + 8vw + 12px);
+  }
 }

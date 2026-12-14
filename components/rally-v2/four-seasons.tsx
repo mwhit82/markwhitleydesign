@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { DrivePad } from "./drive-pad";
 import { Instruments, PauseGlass } from "./instruments";
 import { RallyGame } from "../rally/rally-game";
@@ -80,9 +81,14 @@ export function GarageLoader({
     <div className={styles.garageLoader} data-compact={compact} role="status">
       <div>
         {!compact && (
-          <strong>
-            POCKET RALLY <b>V2</b>
-          </strong>
+          <Image
+            src="/rally-v2/wordmark.svg"
+            alt="Pocket Rally V2"
+            width={391}
+            height={110}
+            priority
+            unoptimized
+          />
         )}
         <span>Loading {name}…</span>
         <i aria-hidden="true" />
