@@ -119,6 +119,7 @@ export class Crest {
     side: number,
     speed: number,
     dt: number,
+    compact = false,
   ) {
     const c = Math.cos(heading),
       s = Math.sin(heading),
@@ -147,7 +148,7 @@ export class Crest {
     }
     const tangent = -Math.atan(forward),
       bank = Math.atan(lateral);
-    const gravity = 30;
+    const gravity = 21;
     this.impact = 0;
     if (!this.valid || dt <= 0) {
       this.y = ground;
@@ -156,20 +157,29 @@ export class Crest {
       this.velocity = 0;
     } else {
       const gradient = clamp((ground - this.previous) / dt, 10);
-      const next = this.y + this.velocity * dt - 0.5 * gravity * dt * dt;
+
       this.lock = Math.max(0, this.lock - dt);
+      const limit = compact ? 5.15 : 6.1;
       const leave =
         this.lock === 0 &&
+        // Ignore the little discontinuities where the apron meets the road.
+        ground > 0.88 &&
+        gradient < limit - 0.6 &&
         speed > 10 &&
         this.velocity > 2.3 &&
         this.velocity - gradient > gravity * dt;
+      if (!this.airborne && leave)
+        this.velocity = Math.min(
+          limit,
+          this.velocity + Math.min(1.25, (speed - 10) * 0.1),
+        );
+      const next = this.y + this.velocity * dt - 0.5 * gravity * dt * dt;
       const along = clamp(
         ((x - this.lastX) * s + (z - this.lastZ) * c) /
           (Math.max(1, speed) * dt),
         1,
       );
       if ((this.airborne || leave) && next > ground) {
-        if (!this.airborne) this.velocity = Math.min(this.velocity, 6);
         this.airborne = true;
         this.y = next;
         this.velocity -= gravity * dt;
@@ -186,9 +196,9 @@ export class Crest {
         if (this.airborne) {
           this.impact = Math.min(
             1,
-            Math.max(0, (gradient - this.velocity) / 11),
+            Math.max(0, (gradient - this.velocity + gravity * dt) / 11),
           );
-          this.rebound = -this.impact * 3.2;
+          this.rebound = -this.impact * 4.1;
           this.lock = 0.38;
         }
         this.airborne = false;
@@ -200,7 +210,7 @@ export class Crest {
     }
     const step = Math.min(0.04, dt) / 3;
     for (let i = 0; i < 3; i++) {
-      this.rebound -= step * (265 * this.compression + 17 * this.rebound);
+      this.rebound -= step * (335 * this.compression + 16 * this.rebound);
       this.compression += step * this.rebound;
     }
     this.lastX = x;

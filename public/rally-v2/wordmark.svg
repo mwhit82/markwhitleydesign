@@ -1,15 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 391 110" fill-rule="evenodd">
   <title>Pocket Rally V2</title>
+  <defs>
+    <linearGradient id="apex" x1="0" x2="0" y1="0" y2="1">
+      <stop offset=".56" stop-color="#ffe000"/>
+      <stop offset=".73" stop-color="#ffb635"/>
+      <stop offset=".84" stop-color="#ff78aa"/>
+      <stop offset="1" stop-color="#9634ff"/>
+    </linearGradient>
+  </defs>
   <g transform="translate(38 4) skewX(-18)">
     <g fill="white">
       <path d="M0 28V0h29q11 0 11 10.5T29 21H10v7zm10-15h17q3 0 3-2.5T27 8H10z"/>
       <path d="M60 0h16q13 0 13 13v2q0 13-13 13H60q-13 0-13-13v-2Q47 0 60 0m2 8q-5 0-5 6t5 6h12q5 0 5-6t-5-6z"/>
       <path d="M135 0v8h-24q-5 0-5 6t5 6h24v8h-26q-13 0-13-14t13-14zM143 0h10v10h7l12-10h14l-17 14 17 14h-15l-11-10h-7v10h-10zM193 0h38v7h-28v4h24v6h-24v4h28v7h-38zM238 0h40v8h-15v20h-10V8h-15z"/>
     </g>
-    <path fill="#ffe000" d="M287 0h44v28h-44z"/>
+    <path fill="#c996ff" d="M287 0h44v28h-44z"/>
     <path fill="#111014" d="M290 7h5l4 9 5-9h5l-8 14h-5zm20 0h13q5 0 5 5 0 4-5 5l-7 1h12v3h-18v-3q0-3 5-4l7-1q2-2-1-2h-11z"/>
-    <g fill="#ffe000">
-      <path d="M332 85h25l-6 6h-19zm0 10h15l-6 6h-9z"/>
+    <g fill="url(#apex)">
+      <path fill="#bd76ff" d="M332 85h25l-6 6h-19zm0 10h15l-6 6h-9z"/>
       <path d="M0 101V37h61q23 0 23 21 0 15-16 20l15 23H56L41 79H23v22zm23-38h31q7 0 7-5t-7-5H23z"/>
       <path d="M86 101l37-64h29l27 64h-25l-4-11h-33l-7 11zm44-27h17l-6-17zM182 37h23v46h34v18h-57zM244 37h23v46h31v18h-54z"/>
       <path d="M275 37h26l14 22 19-22h26l-35 40v24h-22V77z"/>

@@ -150,7 +150,8 @@ export class RallyWorld {
   private haptics=new RallyHaptics();
   private ramps:Ramp[]=[];
   private plume?:RallyPlume;
-  private fountains!:JumpFountains;
+  private fountains?:JumpFountains;
+  inFlight=false;
   private brakeLamps:T.Mesh[]=[];
   private brakeHalos:T.Sprite[]=[];
   private scenery!:StageScenery;
@@ -381,7 +382,8 @@ export class RallyWorld {
       try{this.driverCamera.enabled=localStorage.getItem('rally-camera')==='driver';}catch{}
     }
     this.ramps=selectRamps(this.points,this.selection);
-    this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile,this.presentation?.createSupporters());
+    if(this.presentation && !this.ramps.length)this.ramps=selectRamps(this.points,this.selection,true);
+    this.atmosphere = new Atmosphere(this.points,this.selection,this.miniature.mobile,this.presentation?.createSupporters(),this.presentation?this.ramps:[]);
     const stage = stageDefinition(this.selection);
     const weather = this.selection.weather,preset=lighting(this.selection),sky=timeOfDay(this.selection)==='midday'?stage.sky:preset.sky;
     const fogColor=new T.Color(sky);if(weather==="fog"||weather==="haze")fogColor.lerp(new T.Color(timeOfDay(this.selection)==="night"?"#657487":"#c2c9c4"),.55);
@@ -466,8 +468,9 @@ export class RallyWorld {
     this.rampBounds=this.presentation?relief?.bounds:undefined;
     this.roadSurface=road;road.updateMatrixWorld(true);
     this.root.add(road);
-    this.scenery=new StageScenery(this.selection,this.points,(x,z)=>this.atmosphere.reserved(x,z));this.root.add(this.scenery.group);
-    this.surfaceEffects=new SurfaceEffects(this.selection,this.points,this.atmosphere.reduced,this.points,this.ramps);this.root.add(this.surfaceEffects.group);
+    this.scenery=new StageScenery(this.selection,this.points,(x,z)=>this.atmosphere.reserved(x,z) ||
+      (!!this.presentation && this.ramps.some(r=>Math.hypot(x-this.points[r.index].x,z-this.points[r.index].z)<27)));this.root.add(this.scenery.group);
+    this.surfaceEffects=new SurfaceEffects(this.selection,this.points,this.atmosphere.reduced,this.points,this.ramps,!!this.presentation);this.root.add(this.surfaceEffects.group);
     const propsStart=this.root.children.length;
     const treePlaces:{x:number;z:number;h:number}[]=[];
     let seed = 42;
@@ -577,7 +580,7 @@ export class RallyWorld {
     if(['forest','desert','alpine'].includes(this.selection.stage))this.root.add(roughShoulders(this.points,stage.edge,(x,z)=>this.atmosphere.reserved(x,z)));
 
     const jumpFlags=this.ramps.flatMap(r=>{const p=this.points[r.index],d=this.points[r.index+1].clone().sub(this.points[r.index-1]).normalize();return [-1,1].map(side=>p.clone().add(new T.Vector3(d.z*side*11,0,-d.x*side*11)));}).filter(p=>this.points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>7)&&!this.atmosphere.reserved(p.x,p.z));this.root.add(internationalFlags(jumpFlags,this.atmosphere.supporters?.clock));
-    this.fountains=new JumpFountains(this.ramps,this.points);this.root.add(this.fountains.group);
+    if(!this.presentation){this.fountains=new JumpFountains(this.ramps,this.points);this.root.add(this.fountains.group);}
     if (["rain","snow","wind","haze"].includes(weather)) {
       this.precipitation=new WeatherParticles(weather,this.atmosphere.reduced || this.miniature.mobile);this.root.add(this.precipitation.object);
     }
@@ -1179,7 +1182,7 @@ export class RallyWorld {
       }
       if(seasonal){
         const v=this.vehicle,p=v.position;
-        this.crest.step(this.floor,p.x,p.z,this.angle,this.axle,this.wheelOffset,this.velocity.length(),dt);
+        this.crest.step(this.floor,p.x,p.z,this.angle,this.axle,this.wheelOffset,this.velocity.length(),dt,!!this.ramps[0]?.compact);
         p.y=this.crest.y;
         v.rotation.set(this.crest.pitch,this.angle,this.crest.roll,'YXZ');
         if(this.crest.impact>.1)this.presentation?.impact(this.crest.impact*14);
@@ -1201,7 +1204,7 @@ export class RallyWorld {
       }
       if(passage.finished){
         this.lapTimes.push(this.time-this.lapTimes.reduce((a,b)=>a+b,0));
-        if(this.lap<lapCount(this.selection)){this.lap++;this.checkpoint=0;this.circuitFinishArmed=false;this.checkpointEffects.reset();this.fountains.reset();this.pace=new PaceScheduler(paceNotes(this.selection));}
+        if(this.lap<lapCount(this.selection)){this.lap++;this.checkpoint=0;this.circuitFinishArmed=false;this.checkpointEffects.reset();this.fountains?.reset();this.pace=new PaceScheduler(paceNotes(this.selection));}
         else this.completeRun();
       }
 
@@ -1236,16 +1239,20 @@ export class RallyWorld {
     }
     if(this.notifications.tick(dt,this.mode==="paused"))this.callbacks.checkpoints?.([...this.notifications.items]);
     this.scenery.update(this.mode==="paused"?0:dt,this.atmosphere.reduced,this.presentation?this.vehicle.position:undefined,this.points);
-    this.surfaceEffects.update(this.mode==="paused"?0:dt,this.vehicle.position,this.angle,this.velocity.length(),this.mode==="race"&&this.selected!==9);
+    this.surfaceEffects.update(this.mode==="paused"?0:dt,this.vehicle.position,this.angle,this.velocity.length(),this.mode==="race"&&this.selected!==9&&(!this.presentation||!this.crest.airborne));
     if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=this.surfaceEffects.mud*.95;
     if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=this.surfaceEffects.snow*.95;
-    this.atmosphere.update(this.mode==="paused"?0:dt,now/1000,this.vehicle.position,this.velocity.length(),this.mode==="race");
+    const replaying=this.mode==="finished" && this.replayEnabled;
+    this.inFlight=!!this.presentation && (replaying
+      ? this.vehicle.position.y-this.floor(this.vehicle.position.x,this.vehicle.position.z)>.25
+      : this.mode==="race" && this.crest.airborne);
+    this.atmosphere.update(this.mode==="paused"?0:dt,now/1000,this.vehicle.position,this.velocity.length(),this.mode==="race",this.inFlight);
     this.checkpointEffects.update(this.mode==="paused"?0:dt);
     if(this.mode!=="paused")this.updateWeather(dt);
     const effectDt=this.mode==='paused'?0:dt;
-    const spray=this.selection.weather==='rain'||this.selection.weather==='snow',dirt=!['kart','nyc','neon','mountain'].includes(this.selection.stage),emitting=this.mode==='race'&&this.selected!==9&&(dirt||spray);
+    const spray=this.selection.weather==='rain'||this.selection.weather==='snow',dirt=!['kart','nyc','neon','mountain'].includes(this.selection.stage),emitting=this.mode==='race'&&!this.inFlight&&this.selected!==9&&(dirt||spray);
     this.plume?.update(effectDt,this.vehicle.position,this.angle,this.velocity.length(),emitting?(hand||Math.abs(steer)>.5?1:.8):0,this.driverCamera?.enabled??false);
-    this.fountains.update(effectDt,this.routeProgress(this.vehicle.position),this.mode==='race',this.atmosphere.reduced);
+    this.fountains?.update(effectDt,this.routeProgress(this.vehicle.position),this.mode==='race',this.atmosphere.reduced);
     const braking=this.mode==='race'&&brake>.05;
     if(this.hoverRearLight)this.hoverRearLight.intensity=braking?10:this.hoverRearLight.userData.runningIntensity;
     for(const lamp of this.brakeLamps)(lamp.material as T.MeshStandardMaterial).emissiveIntensity=braking?3:timeOfDay(this.selection)==='midday'?.15:.65;
@@ -1261,6 +1268,9 @@ export class RallyWorld {
       }
       halo.visible=braking&&!this.driverCamera?.enabled;(halo.material as T.SpriteMaterial).opacity=braking?(dirt||spray||this.selection.weather==='fog'?.3:.14):0;}
     const target = this.vehicle.position.clone();
+    // Keep the horizon steady so the car visibly rises away from its shadow.
+    if(this.presentation && (this.mode==="race" || this.mode==="paused" || (this.mode==="finished" && this.replayEnabled)))
+      target.y-=Math.max(0,target.y-.08)*.82;
     let desired: T.Vector3;
     if (this.mode === "garage") {
       const orbit=this.presentation&&!this.atmosphere.reduced?Math.sin(now*.00027):0;

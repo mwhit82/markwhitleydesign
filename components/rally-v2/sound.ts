@@ -166,7 +166,7 @@ export class SeasonalSound {
     try {
       const response = await fetch(
         this.index < 0
-          ? "/rally-v2/bach-goldberg-07.m4a"
+          ? "/rally-v2/bach-goldberg-05.m4a"
           : `/rally-v2/race-${this.index}.m4a`,
         {
           signal,
@@ -288,7 +288,7 @@ export class SeasonalSound {
         this.musicLevel.gain,
         this.musicEnabled && this.started
           ? this.volume *
-              (this.index >= 0 ? playlist[this.index].level * 1.45 : 1.3) *
+              (this.index >= 0 ? playlist[this.index].level * 1.45 : 0.55) *
               (speaking ? 0.36 : 1)
           : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,

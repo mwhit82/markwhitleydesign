@@ -692,7 +692,7 @@ export class SeasonalPresentation {
     sound.shoulder = roadDistance > 5.6;
     sound.wet =
       racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
-    const airborne = racing && !!w.crest?.airborne;
+    const airborne = w.inFlight;
     if (airborne) sound.wet = false;
     this.finish?.setTime(this.lightTime.value);
     if (racing)

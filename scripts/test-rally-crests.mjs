@@ -21,7 +21,8 @@ for (const stage of ["forest", "desert", "mountain", "alpine"])
       const sel = { stage, track: i + 1, weather: "clear", reverse },
         pts = stagePoints(sel),
         ramps = selectRamps(pts, sel);
-      if (!ramps.length) continue;
+      if (!ramps.length) ramps.push(...selectRamps(pts, sel, true));
+      assert.ok(ramps.length, stage + " must have a jump on route " + (i + 1));
       const plane = roadRelief(pts, ramps),
         surface = new Relief();
       surface.add(plane.road, 0.04);
@@ -35,22 +36,42 @@ for (const stage of ["forest", "desert", "mountain", "alpine"])
             .sub(pts[ramp.index - 1])
             .normalize();
         assert.ok(Math.abs(floor(p.x, p.z) - ramp.height - 0.095) < 0.002);
-        for (const speed of [4, 14, 26])
+        for (const speed of [4, 14, 26, 28.5])
           for (const hz of [30, 60, 120])
             for (const offset of [0, 5.75, -7])
               for (const yaw of [0, 0.65, Math.PI]) {
                 const pose = new Crest(),
                   dt = 1 / hz;
-                let flew = false;
+                let flew = false,
+                  duration = 0,
+                  peak = 0,
+                  hits = 0,
+                  settling = 0;
                 for (let dist = -15; dist < 33; dist += speed * dt) {
                   const x = p.x + dist * d.x + offset * d.z,
                     z = p.z + dist * d.z - offset * d.x,
                     angle = Math.atan2(d.x, d.z) + yaw;
                   const previous = pose.y;
-                  pose.step(floor, x, z, angle, 1.33, 0.89, speed, dt);
+                  pose.step(
+                    floor,
+                    x,
+                    z,
+                    angle,
+                    1.33,
+                    0.89,
+                    speed,
+                    dt,
+                    ramp.compact,
+                  );
                   if (dist > -14)
                     step = Math.max(step, Math.abs(pose.y - previous) * hz);
-                  if (pose.airborne) flew = true;
+                  if (pose.airborne) {
+                    flew = true;
+                    duration += dt;
+                    peak = Math.max(peak, pose.y - floor(x, z));
+                  }
+                  if (pose.impact) hits++;
+                  if (hits) settling += dt;
                   if (pose.impact) landed++;
                   high = Math.max(high, pose.y - floor(x, z));
                   for (const a of [-0.89, 0.89])
@@ -70,6 +91,24 @@ for (const stage of ["forest", "desert", "mountain", "alpine"])
                   assert.ok(Number.isFinite(pose.y));
                 }
                 assert.ok(!pose.airborne);
+                if (speed >= 26 && yaw === 0 && offset === 0) {
+                  const label = [
+                    stage,
+                    i + 1,
+                    reverse,
+                    hz,
+                    speed,
+                    duration,
+                    peak,
+                    hits,
+                  ].join(" ");
+                  assert.ok(
+                    duration > 0.48 && duration < 1 && peak > 1.2 && hits === 1,
+                    label,
+                  );
+                  if (settling > 0.34)
+                    assert.ok(Math.abs(pose.compression) < 0.02, label);
+                }
                 if (flew) {
                   air++;
                   if (speed === 4) slow++;
@@ -85,7 +124,7 @@ assert.ok(
   jumps >= 18 &&
     slow === 0 &&
     worst < 0.001 &&
-    high < 3 &&
+    high < 3.8 &&
     air > 0 &&
     landed >= air,
 );

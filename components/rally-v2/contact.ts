@@ -71,6 +71,6 @@ export class ContactShadow {
     m.scale.set(side / 0.85, 1, axle / 1.33);
     m.position.set(p.x, ground + 0.036, p.z);
     m.material.opacity =
-      0.96 - Math.min(0.8, Math.max(0, p.y - ground - 0.08) * 0.44);
+      0.96 - Math.min(0.58, Math.max(0, p.y - ground - 0.08) * 0.21);
   }
 }

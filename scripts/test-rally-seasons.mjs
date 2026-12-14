@@ -1275,8 +1275,8 @@ test("Start preflight draws hidden buffers and restores the scissor, car effects
 });
 
 test("The Bach recording loops, ducks for calls, mutes separately and releases on exit", async (t) => {
-  const bytes = await readFile("public/rally-v2/bach-goldberg-07.m4a");
-  assert.ok(bytes.length > 1000000 && bytes.length < 1500000);
+  const bytes = await readFile("public/rally-v2/bach-goldberg-05.m4a");
+  assert.ok(bytes.length > 850000 && bytes.length < 1000000);
   assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
   const saved = globalThis.window;
   globalThis.window = {};
@@ -1285,7 +1285,7 @@ test("The Bach recording loops, ducks for calls, mutes separately and releases o
     else globalThis.window = saved;
   });
   t.mock.method(globalThis, "fetch", async (path) => {
-    assert.equal(path, "/rally-v2/bach-goldberg-07.m4a");
+    assert.equal(path, "/rally-v2/bach-goldberg-05.m4a");
     return { ok: true, arrayBuffer: async () => bytes };
   });
   const sound = new SeasonalSound(selection);
@@ -1413,4 +1413,25 @@ test("brake alone starts reverse promptly without extra pull at speed or with Go
       speed = (speed - brakeForce(speed, 0) / hz) * Math.exp(-0.12 / hz);
     assert.ok(speed < -5 && speed > -6);
   }
+});
+
+test("Jump photographers fire locally during flight and respect reduced motion", async () => {
+  const { Atmosphere } = await load("rally/atmosphere");
+  const { selectRamps } = await load("rally/jumps");
+  const points = stagePoints(selection);
+  const ramps = selectRamps(points, selection, true);
+  const fans = { mesh: new T.Group(), add() {}, move() {} };
+  const scene = new Atmosphere(points, selection, true, fans, ramps);
+  const press = scene.spectators.filter(p => p.press);
+  assert.equal(press.length, 6);
+  const { origin, dir, trigger } = press[0].press;
+  const car = origin.clone().addScaledVector(dir, trigger);
+  const lit = () => press.filter(p => scene.flashes.instanceMatrix.array[p.camera*16] > 0);
+  scene.update(.04, 0, car, 20, true, false);
+  assert.equal(lit().length, 0);
+  scene.update(.04, 0, car, 20, true, true);
+  assert.ok(lit().length > 0 && lit().length < press.length);
+  scene.reduced = true;
+  scene.update(.04, 0, car, 20, true, true);
+  assert.equal(lit().length, 0);
 });

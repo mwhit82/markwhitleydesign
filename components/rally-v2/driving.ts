@@ -18,9 +18,9 @@ export function cornerGrip(
   if (lateral * steer < 0) return grip;
   const catchSlide = Math.min(
     1,
-    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.68) * 3),
+    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.79) * 4.1),
   );
-  return grip * (1 - load * (1 - catchSlide) * (0.74 + 0.16 * brake));
+  return grip * (1 - load * (1 - catchSlide) * (0.79 + 0.13 * brake));
 }
 
 // Redirect part of the lost sideways velocity along the exit line.

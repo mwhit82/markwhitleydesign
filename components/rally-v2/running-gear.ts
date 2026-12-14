@@ -95,6 +95,7 @@ export class RunningGear {
   private ghostMoving = false;
   private replayVelocity = new T.Vector3();
   private playback = false;
+  private touchdown = 1;
   private previousX = 0;
   private previousZ = 0;
   private vx = 0;
@@ -165,6 +166,7 @@ export class RunningGear {
   }
 
   reset() {
+    this.touchdown = 1;
     this.valid = false;
     this.steer = this.roll = this.pitch = this.heave = 0;
     this.body.rotation.set(0, 0, 0);
@@ -318,8 +320,20 @@ export class RunningGear {
             : 0.036)
       : 0;
     const steeringTangent = Math.tan(this.steer);
-    const compression =
-      enabled && !playback ? (world.crest?.compression ?? 0) : 0;
+    // Replays store the chassis pose, but not the suspension spring.
+    // Reconstruct its short damped landing from the end of the flight.
+    this.touchdown = airborne ? 0 : Math.min(1, this.touchdown + dt);
+    const rebound =
+      this.touchdown < 0.5
+        ? -0.24 * Math.exp(-8 * this.touchdown) * Math.sin(16 * this.touchdown)
+        : 0;
+    const compression = world.atmosphere.reduced
+      ? 0
+      : airborne
+        ? 0.085
+        : playback
+          ? rebound
+          : (world.crest?.compression ?? 0);
     let lift = 0;
     for (const w of this.wheels) {
       // The inside front wheel turns more tightly than the outside one.

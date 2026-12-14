@@ -20,7 +20,7 @@ export class SurfaceEffects {
  private object=new T.Object3D();private previous=new T.Vector3();private hasPrevious=false;
  mud=0;snow=0;
  private selection:StageSelection;
- constructor(selection:StageSelection,points:T.Vector3[],private reduced:boolean,private routePoints:T.Vector3[]=points,private ramps:Ramp[]=legacyRamps){
+ constructor(selection:StageSelection,points:T.Vector3[],private reduced:boolean,private routePoints:T.Vector3[]=points,private ramps:Ramp[]=legacyRamps,seasonal=false){
   this.selection=selection;
   this.group.name="surface-effects";
   const material=new T.MeshBasicMaterial({color:selection.stage==='alpine'?'#667f85':'#51402c',transparent:true,depthWrite:false,opacity:.32,polygonOffset:true,polygonOffsetFactor:-1});
@@ -40,6 +40,8 @@ export class SurfaceEffects {
    // Five small depressions inside the existing road, safely away from gates.
    for(const index of [83,197,395,427,592]){
     if(rampHeight(index,this.ramps)>.05)continue;
+    // The water is a flat sheet. Keep its full footprint off the incline.
+    if(seasonal && this.ramps.some(r=>points[index].distanceTo(points[r.index])<16))continue;
     const p=points[index],next=points[index+1],a=Math.atan2(next.x-p.x,next.z-p.z),side=index%2?1:-1;
     const x=p.x+Math.cos(a)*side,z=p.z-Math.sin(a)*side;
     const mesh=new T.Mesh(geo,mat);mesh.rotation.set(-Math.PI/2,0,a);mesh.scale.set(4,5.2,1);mesh.position.set(x,.065,z);mesh.renderOrder=1;this.group.add(mesh);this.puddles.push({x,z,y:.065,radius:5.2,angle:a,rx:4,rz:5.2});

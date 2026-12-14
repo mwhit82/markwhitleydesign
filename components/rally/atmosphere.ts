@@ -31,6 +31,23 @@ export function fanProgress(current:number,travel:number,distance:number,speed:n
  const step=(target?2:12)*dt/Math.max(1,travel);
  return target?Math.min(1,current+step):Math.max(0,current-step);
 }
+const lensAxis=new T.Vector3(0,0,1),viewAxis=new T.Vector3(28,36,28).normalize();
+// Single additive batch. The lens glint stays local, with no screen flash.
+function pressFlashes(capacity:number){
+ const n=64, pixels=new Uint8Array(n*n*4);
+ for(let i=0;i<n*n;i++){
+  const x=Math.abs((i%n+.5)/n*2-1),y=Math.abs((Math.floor(i/n)+.5)/n*2-1);
+  const r=Math.hypot(x,y);
+  const glow=1.6*Math.exp(-r*r*72)+.5*Math.exp(-r*4)+.95*Math.exp(-Math.min(x,y)*50-r*2);
+  pixels.set([219,236,255,Math.round(255*Math.min(1,glow)*Math.max(0,1-r*r))],4*i);
+ }
+ const map=new T.DataTexture(pixels,n,n);
+ map.magFilter=T.LinearFilter;map.needsUpdate=true;
+ const mesh=new T.InstancedMesh(new T.PlaneGeometry(3.6,3.6),
+  new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}),capacity);
+ mesh.frustumCulled=false;
+ return mesh;
+}
 export class Atmosphere {
  group=new T.Group();
  layout:ReturnType<typeof finishLayout>|ReturnType<typeof kartFinishLayout>;
@@ -41,7 +58,7 @@ export class Atmosphere {
  private cameras:T.InstancedMesh;
  private confetti:T.InstancedMesh;
  private floor:T.InstancedMesh;
- private spectators:{x:number;z:number;angle:number;photo:boolean;road:T.Vector3;excursion:number;progress:number;finish:boolean;camera:number}[]=[];
+ private spectators:{x:number;z:number;angle:number;photo:boolean;road:T.Vector3;excursion:number;progress:number;finish:boolean;camera:number;press?:{origin:T.Vector3;dir:T.Vector3;trigger:number}}[]=[];
  private clock=0;
  private reservedPath:T.Vector3[];
  private dummy=new T.Object3D();
@@ -49,7 +66,7 @@ export class Atmosphere {
  private roofs:T.Mesh[]=[];
  reduced=typeof matchMedia!=='undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
  private pendingTime=0;
- constructor(points:T.Vector3[],selection?:StageSelection,private mobile=false,readonly supporters?:import("../rally-v2/supporters").Supporters) {
+ constructor(points:T.Vector3[],selection?:StageSelection,private mobile=false,readonly supporters?:import("../rally-v2/supporters").Supporters,ramps:import("./jumps").Ramp[]=[]) {
   const kart=selection?.stage==='kart',city=selection?.stage==='nyc',neon=selection?.stage==='neon';
   this.layout=kart?kartFinishLayout(points,selection):finishLayout(points);
   this.reservedPath=this.layout.approach.getPoints(24);
@@ -83,14 +100,19 @@ export class Atmosphere {
   this.people=new T.InstancedMesh(new T.SphereGeometry(.5,mobile?5:7,mobile?3:5),mat('#f2d3ad'),72*3);
   this.arms=new T.InstancedMesh(new T.CapsuleGeometry(.11,.48,mobile?1:2,mobile?4:5),mat('#416b85'),144);
   }
-  this.flashes=new T.InstancedMesh(new T.SphereGeometry(.2,5,3),new T.MeshBasicMaterial({color:'#fffbdc'}),24);
-  const camera=this.cameras=new T.InstancedMesh(mobile?new T.BoxGeometry(.48,.32,.28):new RoundedBoxGeometry(.48,.32,.28,1,.045),mat('#343d3b'),24);
+  const capacity=24+ramps.length*4;
+  this.flashes=supporters?pressFlashes(capacity):new T.InstancedMesh(new T.SphereGeometry(.2,5,3),new T.MeshBasicMaterial({color:'#fffbdc'}),24);
+  const camera=this.cameras=new T.InstancedMesh(mobile?new T.BoxGeometry(.48,.32,.28):new RoundedBoxGeometry(.48,.32,.28,1,.045),mat('#343d3b'),capacity);
+  if(supporters)camera.frustumCulled=false;
   const colors=['#dd593c','#3478a0','#e5b93f','#677f53','#a572a1','#eee9d8'];
   let count=0,photoCount=0;
   for(const [section,index] of [90,210,340,480,560,600,640,640,640,640,640,640].entries()) {
+   // Reuse one existing six-person crowd section per jump.
+   const ramp=ramps[section], anchor=ramp?.index??index;
    const finish=section>=6,u=kart?.85+(section-6)*.025:.25+(section-6)*.13;
-   const p=finish?this.layout.approach.getPointAt(u):points[index],dir=finish?this.layout.approach.getTangentAt(u):points[Math.min(index+3,650)].clone().sub(points[index-3]).normalize();
+   const p=finish?this.layout.approach.getPointAt(u):points[anchor].clone(),dir=finish?this.layout.approach.getTangentAt(u):points[Math.min(anchor+3,650)].clone().sub(points[anchor-3]).normalize();
    const right=new T.Vector3(dir.z,0,-dir.x);
+   if(ramp)p.addScaledVector(dir,6);
    for(let j=0;j<6;j++) {
     let chosen:T.Vector3|null=null;
     for(const side of [j%2?1:-1,j%2?-1:1])for(const distance of [7.8,9,11,14,18]) {
@@ -106,9 +128,9 @@ export class Atmosphere {
      }
     }
     if(!chosen)continue;
-    const a=Math.atan2(p.x-chosen.x,p.z-chosen.z),photo=j===4||j===5;
+    const a=Math.atan2(p.x-chosen.x,p.z-chosen.z),photo=!!ramp||j===4||j===5;
     const excursion=(finish||(!photo && (j===1||j===3))) && chosen.distanceTo(p)<30?1:0;
-    this.spectators.push({x:chosen.x,z:chosen.z,angle:a,photo,road:p.clone().addScaledVector(dir,(j-2.5)*2),excursion,progress:finish&&!this.reduced?1:0,finish,camera:photo?photoCount++:-1});
+    this.spectators.push({press:ramp?{origin:points[anchor],dir,trigger:[.2,5.1,2.8,8.4,4.6,10.2][j]}:undefined,x:chosen.x,z:chosen.z,angle:a,photo,road:p.clone().addScaledVector(dir,(j-2.5)*2),excursion,progress:finish&&!this.reduced?1:0,finish,camera:photo?photoCount++:-1});
     if(supporters)supporters.add(chosen.x,0,chosen.z,a,1,photo);
     else if(this.people)for(let part=0;part<3;part++) {
      this.dummy.position.set(chosen.x,part===0?.55:part===1?1.15:1.68,chosen.z);
@@ -144,7 +166,7 @@ export class Atmosphere {
 
  celebrate(){this.burst=0;this.confetti.visible=!this.reduced;for(const roof of this.roofs){const material=roof.material as T.MeshStandardMaterial;material.transparent=true;material.opacity=.28;material.depthWrite=false;material.needsUpdate=true;}}
  reset(){this.pendingTime=0;this.clock=0;for(const p of this.spectators)p.progress=p.finish&&!this.reduced?1:0;this.burst=-1;this.confetti.visible=false;for(const roof of this.roofs){const material=roof.material as T.MeshStandardMaterial;material.transparent=false;material.opacity=1;material.depthWrite=true;material.needsUpdate=true;}}
- update(dt:number,_elapsed:number,car?:T.Vector3,speed=0,racing=false) {
+ update(dt:number,_elapsed:number,car?:T.Vector3,speed=0,racing=false,flying=false) {
   // Animate the crowd at most 30 times per second on phones.
   if(this.mobile){
    this.pendingTime+=dt;
@@ -156,7 +178,7 @@ export class Atmosphere {
    const p=this.spectators[i];
    const travel=Math.hypot(p.road.x-p.x,p.road.z-p.z);
    const distance=car?Math.min(car.distanceTo(p.road),Math.hypot(car.x-p.x,car.z-p.z)):0;
-   if(distance>65&&p.progress===0&&this.clock>1)continue;
+   if(distance>65&&p.progress===0&&this.clock>1&&!p.press)continue;
    p.progress=this.reduced?0:fanProgress(p.progress,travel,distance,Math.abs(speed),dt,Boolean(p.excursion)&&racing&&!this.reduced&&(p.finish||(elapsed+i*1.7)%16<6));
    const x=T.MathUtils.lerp(p.x,p.road.x,p.progress),z=T.MathUtils.lerp(p.z,p.road.z,p.progress);
    const jump=!this.reduced&&distance<26?Math.max(0,Math.sin(elapsed*7+i))*.3:0;
@@ -175,7 +197,22 @@ export class Atmosphere {
     this.dummy.rotation.set(0,p.angle,p.photo?-.8:(side===0?-1:1)*(1.7+(this.reduced?0:Math.sin(elapsed*3+i)*.25)));this.dummy.scale.setScalar(1);this.dummy.updateMatrix();this.arms.setMatrixAt(i*2+side,this.dummy.matrix);
    }
    }
-   if(p.photo){this.dummy.position.set(x+Math.sin(p.angle)*.4,1.55+bounce,z+Math.cos(p.angle)*.4);this.dummy.rotation.set(0,p.angle,0);this.dummy.scale.setScalar(1);this.dummy.updateMatrix();this.cameras.setMatrixAt(p.camera,this.dummy.matrix);this.dummy.position.add(new T.Vector3(Math.sin(p.angle)*.2,0,Math.cos(p.angle)*.2));this.dummy.scale.setScalar(!this.reduced&&distance<35&&(elapsed+i*.71)%3.8<.07?1:0);this.dummy.updateMatrix();this.flashes.setMatrixAt(p.camera,this.dummy.matrix);}
+   if(p.photo){
+    const sx=Math.sin(p.angle),sz=Math.cos(p.angle);
+    this.dummy.position.set(x+sx*.4,1.55+bounce,z+sz*.4);
+    this.dummy.rotation.set(0,p.angle,0);this.dummy.scale.setScalar(1);
+    this.dummy.updateMatrix();this.cameras.setMatrixAt(p.camera,this.dummy.matrix);
+    let flash=!this.reduced&&distance<35&&(elapsed+i*.71)%3.8<.07?1:0;
+    if(p.press){
+     const {origin,dir,trigger}=p.press;
+     const offset=car?(car.x-origin.x)*dir.x+(car.z-origin.z)*dir.z-trigger:100;
+     flash=!this.reduced&&flying&&distance<23?Math.max(0,1-Math.abs(offset)/1.55)*1.55:0;
+    }
+    this.dummy.position.set(x+sx*.6,(this.supporters?1.64:1.55)+bounce,z+sz*.6);
+    if(this.supporters)this.dummy.quaternion.setFromUnitVectors(lensAxis,viewAxis);
+    this.dummy.scale.setScalar(flash);this.dummy.updateMatrix();
+    this.flashes.setMatrixAt(p.camera,this.dummy.matrix);
+   }
   }
   if(this.people&&this.arms){this.people.instanceMatrix.needsUpdate=true;this.arms.instanceMatrix.needsUpdate=true;}
   this.flashes.instanceMatrix.needsUpdate=true;this.cameras.instanceMatrix.needsUpdate=true;
