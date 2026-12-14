@@ -250,12 +250,6 @@
 .split b {
   color: var(--accent);
 }
-.split .gain {
-  color: #9dffcf;
-}
-.split .loss {
-  color: #ffba9d;
-}
 .dial {
   width: 156px;
   aspect-ratio: 150/130;
@@ -1338,4 +1332,437 @@
 .dial[data-replay-dial] {
   bottom: var(--safe-bottom);
   z-index: 40;
+}
+
+/* The landscape camera cutout sits midway down the screen. Keep the
+   corner controls balanced while menus retain the full safe area. */
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview [data-mode] {
+    --hud-edge: clamp(
+      12px,
+      max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)),
+      16px
+    );
+  }
+  .preview :is([data-mode="race"], [data-mode="countdown"]) {
+    --safe-left: var(--hud-edge);
+    --safe-right: var(--hud-edge);
+  }
+  .preview [data-replay-view] {
+    left: var(--hud-edge);
+  }
+  .preview .dial[data-replay-dial] {
+    right: var(--hud-edge);
+  }
+}
+
+/* Timing strip stays still while the latest gate slips in beneath it. */
+.splitPopup,
+.victory {
+  position: absolute;
+  z-index: 17;
+  pointer-events: none;
+  color: var(--readout);
+  background: var(--smoke);
+  border: var(--rim);
+  box-shadow: var(--glint);
+  border-radius: var(--rally-control);
+  font-variant-numeric: tabular-nums;
+}
+.splitPopup {
+  top: calc(var(--safe-top) + 112px);
+  left: var(--safe-left);
+  display: grid;
+  gap: 3px 10px;
+  justify-items: start;
+  align-items: center;
+  padding: 8px 12px;
+  animation:
+    splitIn 155ms ease-out,
+    splitOut 180ms 850ms ease-in forwards;
+}
+.splitPopup b,
+.sectors span {
+  font: var(--rally-label);
+  color: var(--rally-muted);
+}
+.splitPopup strong,
+.sectors strong {
+  font-size: 19px;
+  font-style: italic;
+  line-height: 1.1;
+  font-weight: 900;
+}
+.splitPopup[data-sector] b {
+  color: var(--accent);
+}
+.splitPopup[data-sector] {
+  animation: splitIn 155ms ease-out;
+  border-color: #ffe00078;
+}
+.splitPopup small,
+.sectors small {
+  font-size: 11px;
+  font-weight: 700;
+}
+.gain {
+  color: #9dffcf;
+}
+.loss {
+  color: #ffba9d;
+}
+@keyframes splitOut {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes splitIn {
+  from {
+    opacity: 0;
+    transform: translateX(-9px);
+  }
+}
+@media (any-pointer: coarse),
+  (max-width: 650px),
+  (orientation: landscape) and (max-height: 550px) {
+  .splitPopup {
+    top: calc(var(--safe-top) + 88px);
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .splitPopup {
+    grid-template-columns: auto auto;
+    padding: 6px 9px;
+    gap: 2px 8px;
+  }
+  .splitPopup strong {
+    font-size: 16px;
+  }
+  .splitPopup small {
+    grid-column: 1/-1;
+  }
+}
+
+.victory,
+.podium {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.victory {
+  top: var(--safe-top);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px 10px 12px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  border-radius: var(--rally-radius);
+  background:
+    radial-gradient(ellipse at 16% 100%, #52218080, transparent 65%),
+    var(--smoke);
+  animation: awardIn 0.36s ease-out;
+}
+@keyframes awardIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+}
+.cup {
+  display: block;
+  width: 104px;
+  flex: none;
+}
+.cup img {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 5px 5px #0006);
+}
+.victory .cup {
+  width: clamp(92px, 18vmin, 135px);
+}
+.victory b,
+.podium b {
+  font-size: 16px;
+  font-style: italic;
+  font-weight: 850;
+  color: var(--accent);
+}
+.victory [data-medal="1"],
+.podium[data-medal="1"] b {
+  color: #d4e2ff;
+}
+.victory [data-medal="2"],
+.podium[data-medal="2"] b {
+  color: #ffb276;
+}
+.victory strong {
+  display: block;
+  font-size: clamp(29px, 6vmin, 42px);
+  font-weight: 950;
+  letter-spacing: -0.045em;
+  font-style: italic;
+}
+.victory span,
+.podium span {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--readout);
+}
+.preview [data-mode] [data-podium] h2 {
+  font-size: clamp(32px, 9vw, 48px);
+  margin: 3px 0;
+  letter-spacing: -0.055em;
+}
+.preview [data-podium] .podium {
+  padding: 4px 0 12px;
+  gap: 10px;
+}
+.sectors {
+  display: grid;
+  list-style: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  margin: 0 0 10px;
+  gap: 6px;
+}
+.sectors li {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  background: var(--rally-tile);
+  border: var(--rally-edge);
+  border-radius: var(--rally-control);
+  padding: 10px 0;
+}
+.sectors strong {
+  font-size: clamp(14px, 4.4vw, 21px);
+  letter-spacing: -0.035em;
+}
+.runInfo {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  color: var(--rally-muted);
+  font-size: 12px;
+}
+.preview [aria-label="Race results"] [data-podium] summary {
+  position: static;
+  display: inline-flex;
+  gap: 6px;
+  min-height: 44px;
+  align-items: center;
+  font-weight: 650;
+}
+.preview [data-podium] summary:after {
+  content: "+";
+  color: var(--accent);
+}
+.preview [data-podium] details[open] summary:after {
+  content: "−";
+}
+.preview [data-podium] details {
+  text-align: right;
+  grid-area: status;
+  justify-self: end;
+}
+.preview [data-podium] details[open] {
+  width: 100%;
+}
+.preview [data-podium]:has(details[open]) [data-ranking] {
+  align-self: start;
+  z-index: 1;
+}
+.preview [data-podium] {
+  display: grid;
+  grid-template-areas: "award" "sectors" "info" "car" "status";
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+}
+.preview [data-podium] .podium {
+  grid-area: award;
+}
+.preview [data-podium] .sectors {
+  grid-area: sectors;
+}
+.preview [data-podium] .runInfo {
+  grid-area: info;
+}
+.preview [data-podium] > p:first-of-type {
+  grid-area: car;
+}
+.preview [data-podium] details p {
+  text-align: left;
+}
+.preview [data-podium] [data-ranking] {
+  grid-area: status;
+  margin-right: 78px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 370px) {
+  .podium .cup {
+    width: 76px;
+  }
+  .sectors {
+    gap: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview
+    [data-mode][data-quality]
+    [aria-label="Race results"]:has([data-podium]) {
+    width: min(720px, calc(100% - var(--safe-left) - var(--safe-right)));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(155px, 30%);
+    gap: 14px;
+    padding: 14px;
+  }
+  .preview [data-podium] .podium {
+    padding: 0 0 6px;
+  }
+  .podium .cup {
+    width: 72px;
+  }
+  .preview [data-mode] [data-podium] h2 {
+    font-size: 30px;
+  }
+  .preview [data-podium] + [data-replay-actions] {
+    grid-template-columns: 1fr;
+    align-content: center;
+    border: 0;
+    padding: 0;
+    gap: 5px;
+  }
+  .sectors {
+    margin-bottom: 6px;
+  }
+  .sectors li {
+    padding: 5px 0;
+    gap: 2px;
+  }
+  .sectors strong {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .victory,
+  .splitPopup {
+    animation: none;
+  }
+}
+
+.preview [data-replay-overlay] {
+  border: 0;
+  background: none;
+}
+.preview [data-replay-overlay] b,
+.preview [data-preparation],
+.preview [data-playing-track] {
+  background: var(--smoke);
+  color: var(--readout);
+  border: var(--rim);
+  box-shadow: var(--glint);
+  border-radius: var(--rally-control);
+  font: var(--rally-label);
+  letter-spacing: normal;
+  padding: 9px 12px;
+}
+.preview [data-replay-overlay] b {
+  padding: 12px 15px;
+}
+.preview [data-playing-track] {
+  max-width: calc(100% - var(--safe-left) - var(--safe-right) - 150px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview [data-preparation] {
+  padding-block: 0;
+}
+.preview [data-preparation] button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.preview [data-preparation] i {
+  background: linear-gradient(90deg, #a35cff, var(--accent));
+}
+.preview
+  [data-mode][data-quality]
+  [aria-label="Race results"]:has([data-podium]) {
+  max-height: calc(
+    var(--modal-height, 100%) - var(--safe-top) - var(--safe-bottom) - 58px
+  );
+}
+.goals {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.goals li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 6px;
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 4px;
+  background: var(--rally-tile);
+  border-radius: var(--rally-control);
+  border: var(--rally-edge);
+}
+.goals li b {
+  color: var(--accent);
+}
+.goals li:nth-child(2) b {
+  color: #d4e2ff;
+}
+.goals li:last-child b {
+  color: #ffb276;
+}
+@media (max-width: 370px) {
+  .preview
+    [data-mode][data-quality]
+    [aria-label="Race results"]:has([data-podium]) {
+    padding: 12px;
+    gap: 8px;
+  }
+  .preview [data-replay-actions] button {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .preview [data-replay-actions] button svg {
+    width: 16px;
+  }
+  .preview [data-podium] .podium {
+    padding-bottom: 5px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .preview
+    [data-mode][data-quality]
+    [aria-label="Race results"]:has([data-podium]) {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .preview [data-podium] [data-ranking] {
+    margin-block: 0;
+  }
+  .preview [data-podium] + [data-replay-actions] {
+    overflow-y: auto;
+    align-content: safe center;
+  }
+  .goals {
+    margin-top: 6px;
+  }
 }

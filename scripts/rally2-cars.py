@@ -261,7 +261,7 @@ def flush():
         mesh.from_pydata(verts, [], faces)
         mesh.materials.append(m)
         mesh.update()
-        if m == stripe:
+        if m == stripe or m.name == 'glazing':
             layer = mesh.uv_layers.new()
             for l in mesh.loops:
                 layer.data[l.index].uv = uv[l.vertex_index]
@@ -500,7 +500,16 @@ def build(index):
                 (0, s * (0.098 - 0.028 * t), 0.049 + 0.015 * t)
             ) * (1 - x * x)
 
-        patch(glass, pane, 12, 5)
+        if s < 0:
+            # Map the curved front glass to a unit square for swept blades.
+            # Other panes keep a constant UV outside the sweep.
+            for j in range(12):
+                for k in range(5):
+                    corners = [(j, k), (j+1, k), (j+1, k+1), (j, k+1)]
+                    face(glass, [pane(x/12, y/5) for x,y in corners],
+                         [(x/12, 1-y/5) for x,y in corners])
+        else:
+            patch(glass, pane, 12, 5)
         if s > 0:
             # Thin heater wires and high mounted stop strip.
             group = "garage_detail"
@@ -543,16 +552,6 @@ def build(index):
                             (j / 10, 655),
                         ]
                     ],
-                )
-            for x in (0.02, 0.51):
-                line(
-                    ink,
-                    lambda t: (
-                        pane(x + t * 0.385, 0.046 + t * 0.071)
-                        + Vector((0, -0.018, 0.014))
-                    ),
-                    0.011,
-                    3,
                 )
         patch(
             glass, lambda u, t: screen(s, 1 - u, t) if s < 0 else screen(s, u, t), 6, 5

@@ -55,7 +55,7 @@ export class MiniatureRenderer {
     this.resetTier();
     this.apply();
   }
-  private promoteInGarage=false;
+  private pendingTier?:number;
   private measured=false;
   private garage=true;
   get profile(){return ['Ultra','High','Balanced','Performance','Safe'][this.tier];}
@@ -79,15 +79,16 @@ export class MiniatureRenderer {
   setGarage(value:boolean){
     if(!this.prefix||this.garage===value)return;
     this.garage=value;
-    if(value && this.promoteInGarage && this.graphics==="auto" && this.tier===1){
-      this.tier=0;
+    if(value && this.pendingTier!==undefined && this.graphics==="auto"){
+      this.tier=this.pendingTier;
       this.apply();
     }
-    this.promoteInGarage=false;
+    this.pendingTier=undefined;
     if(this.budget instanceof MobileBudget)this.budget.newStage();
     this.resizeMobile();
   }
   private resetTier() {
+    this.pendingTier=undefined;
     if(this.prefix){
       this.measured=false;
       this.tier={ultra:0,high:1,auto:2,balanced:2,low:3}[this.graphics];
@@ -166,14 +167,16 @@ export class MiniatureRenderer {
     if (this.prefix) {
       if (active && this.graphics === 'auto') {
         const tier = this.budget.sample(dt, this.tier,gpuMs);
-        // High to Ultra doubles the pixel budget. Allocate that larger buffer
-        // in the garage, never halfway through a stage.
-        if (tier === 0 && this.tier===1 && !this.garage) {
-          this.promoteInGarage=true;
+        // A larger drawing buffer and denser foliage can hitch together.
+        // On mobile, use headroom for smooth driving until the next garage.
+        if (tier < this.tier && !this.garage && (tier===0 || (this.mobile && tier===1))) {
+          this.pendingTier=tier;
         } else if (tier !== this.tier) {
-          this.promoteInGarage=false;
+          this.pendingTier=undefined;
           this.tier = tier;
           this.apply();
+        } else if(this.lean) {
+          this.pendingTier=undefined;
         }
       }
     } else if (

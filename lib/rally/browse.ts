@@ -1,6 +1,6 @@
-import {regions,type Region} from "../../components/rally-v2/destinations";
+import {courseWeather,regions,type Region} from "../../components/rally-v2/destinations";
 import {competition} from './edition';
-import {stages,stageLayouts,isCircuit,compatibleCar,timesOfDay,stageTimes,boardKey,type StageSelection} from '../../components/rally/stages';
+import {weatherNames,type Weather,stages,stageLayouts,isCircuit,compatibleCar,timesOfDay,stageTimes,boardKey,type StageSelection} from '../../components/rally/stages';
 export function browseRequest(q:URLSearchParams){
  const space=competition(q.get('edition'));
  if(!space || (space==='rally2' && (q.has('laps')||Number(q.get('car'))>=8||stages.some(s=>s.id===q.get('stage')&&isCircuit({stage:s.id})))))return null;
@@ -12,12 +12,12 @@ export function browseRequest(q:URLSearchParams){
  const tour=q.has("tour");if(tour&&(space!=="rally2"||q.get("tour")!=="2"))return null;
  const region=q.get("region");
  if(region && (space!=="rally2" || (region!=="original"&&!Object.hasOwn(regions,region))))return null;
- for(const s of stages)if(space==='rally'||!isCircuit({stage:s.id}))for(const w of s.conditions)for(const r of [false,true])for(const d of stageTimes(s.id))for(const layout of stageLayouts(s.id) as (1|2|3)[])for(const count of (isCircuit({stage:s.id})?[1,3,5]:[1]) as (1|3|5)[]){
+ for(const s of stages)if(space==='rally'||!isCircuit({stage:s.id}))for(const w of tour?Object.keys(weatherNames) as Weather[]:s.conditions)for(const r of [false,true])for(const d of stageTimes(s.id))for(const layout of stageLayouts(s.id) as (1|2|3)[])for(const count of (isCircuit({stage:s.id})?[1,3,5]:[1]) as (1|3|5)[]){
   if((laps!==null&&(!isCircuit({stage:s.id})||count!==Number(laps)))||(track!==null&&layout!==Number(track))||(car!==null&&!compatibleCar({stage:s.id,weather:w,reverse:r},Number(car)))||(stage&&s.id!==stage)||(weather&&w!==weather)||(day&&d!==day)||(direction!==null&&String(r)!==direction))continue;
-  if(!region||region==="original")selections.push({stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout,...(isCircuit({stage:s.id})?{laps:count,circuitVersion:2 as const}:{})});
+  if((!region||region==="original")&&(!tour||courseWeather({stage:s.id}).includes(w)))selections.push({stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout,...(isCircuit({stage:s.id})?{laps:count,circuitVersion:2 as const}:{})});
   if(space==="rally2")for(const key of Object.keys(regions) as Region[]){
     const place=regions[key];
-    if((!region||region===key)&&place.stage===s.id&&place.conditions.includes(w))selections.push({region:key,stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout});
+    if((!region||region===key)&&place.stage===s.id&&place.conditions.includes(w)&&(tour||(s.conditions as readonly string[]).includes(w)))selections.push({region:key,stage:s.id,weather:w,reverse:r,timeOfDay:d,track:layout});
   }
  }
  if(tour)for(const course of selections)course.tour=2;

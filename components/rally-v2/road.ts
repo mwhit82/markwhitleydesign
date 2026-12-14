@@ -147,13 +147,14 @@ export function roadPixels(
   rain: boolean,
   size = 1024,
   extent = 1,
+  snowfall = false,
 ) {
   const line = racingLine(points),
     guide = wheelPath(points, line);
   const d2 = distanceField(points, size, 8.6, extent),
     wear = distanceField(guide, size, 3.6, extent);
   const [base, shoulder] = surfaces[stage],
-    snow = stage === "alpine",
+    snow = snowfall || stage === "alpine",
     tar = stage === "mountain";
   const noise = valueNoise(731);
   const pixels = new Uint8ClampedArray(size * size * 4);
@@ -194,9 +195,23 @@ export function roadPixels(
         ) *
           24
       : 0;
+    // Pack the racing line down into darker ice. Accumulate deeper drifts
+    // beyond the tyres, leaving patches of the original surface exposed.
+    const cover = snowfall
+      ? smooth(
+          0.93 +
+            0.17 * broad +
+            0.12 * bed +
+            0.12 * bank -
+            0.22 * clean -
+            0.21 * rut,
+        )
+      : 0;
     for (let c = 0; c < 3; c++) {
       const value = base[c] + (shoulder[c] - base[c]) * bank;
-      pixels[k * 4 + c] = value + dry - moisture * (1 - c * 0.17);
+      const ice = surfaces.alpine[1][c] - clean * 23 + 4 * chip;
+      pixels[k * 4 + c] =
+        value + (ice - value) * cover + dry - moisture * (1 - c * 0.17);
     }
     pixels[k * 4 + 3] = alpha * 255;
   }
@@ -217,7 +232,9 @@ export function seasonalRoad(
     selection.weather === "rain",
     size,
     extent,
+    selection.weather === "snow",
   );
+  if (selection.weather === "snow") stage = "alpine";
   const temp = document.createElement("canvas");
   temp.width = temp.height = size;
   const ctx = temp.getContext("2d")!;

@@ -637,6 +637,23 @@ async function checkScenery(mobile) {
         camera.position.copy(p).add(new T.Vector3(28, 36, 28));
         camera.lookAt(p);
         field.update(p, mobile, 0.016, camera);
+        if (mobile && i === 0) {
+          const batches = field.cells.filter(
+            (cell) => cell.scatter && cell.mesh.count,
+          );
+          assert.ok(batches.length);
+          for (const { mesh, scatter, detail } of batches) {
+            const versions = [
+              mesh.instanceMatrix.version,
+              mesh.instanceColor.version,
+            ];
+            scatter.select(field.projection, detail ? 5 : 1);
+            assert.deepEqual(
+              [mesh.instanceMatrix.version, mesh.instanceColor.version],
+              versions,
+            );
+          }
+        }
         fans.update(camera, i * 0.016);
         assert.ok(
           fans.people.length > 72 &&
@@ -673,7 +690,7 @@ async function checkScenery(mobile) {
         "offscreen",
       );
       assert.ok(total / 26 < (mobile ? 85000 : 200000), stage);
-      assert.ok(off / 26 < (mobile ? 30000 : 90000), stage);
+      assert.ok(off / 26 < (mobile ? 15000 : 90000), stage);
       releaseVisual(atmosphere.group);
       releaseVisual(field.group);
       releaseVisual(base);
@@ -1123,7 +1140,7 @@ test("The verge eases in and an Impreza can pull away and turn even at a dead st
 });
 
 test("Power slides keep low speed grip and recover on counteracting lateral slip", async () => {
-  const { cornerGrip } = await load("rally-v2/driving");
+  const { cornerGrip, frontBite } = await load("rally-v2/driving");
   const grip = (speed, lateral, steer, brake = 0) =>
     cornerGrip(1, speed, lateral, steer, 1, brake);
   assert.equal(grip(5, 0, 1), 1);
@@ -1134,6 +1151,13 @@ test("Power slides keep low speed grip and recover on counteracting lateral slip
   assert.equal(grip(20, 21, 1), 1);
   assert.equal(grip(20, -8, 1), 1);
   assert.equal(grip(20, 8, -1), 1);
+  for (const side of [-1, 1]) {
+    assert.ok(grip(12, 4 * side, side) < 0.1);
+    const bite = frontBite(20, 6 * side, side, 1);
+    assert.ok(bite < frontBite(20, 6 * side, -side, 1) * 0.6);
+    assert.ok(bite < frontBite(20, 20 * side, side, 1));
+    assert.equal(cornerGrip(1, 20, 6 * side, side, 0, 0), 1);
+  }
 });
 
 test("Slide recovery carries momentum without generating speed", async () => {
@@ -1484,22 +1508,40 @@ test("Playback uses recorded travel for wheel spray and clears it when parked",a
   releaseVisual(wake.mesh);
 });
 
-test("Auto catches sustained slow frames early and waits for the garage to promote to Ultra",async()=>{
-  const {MobileBudget}=await load("rally-v2/mobile");
-  const {MiniatureRenderer}=await load("rally/miniature");
-  const budget=new MobileBudget();
-  let tier=1;
-  for(let i=0;i<12;i++)tier=budget.sample(1/35,tier);
-  assert.equal(tier,2);
-  const renderer={render(){},setDrawingBufferSize(){}};
-  const camera=new T.Camera();
-  const mini=new MiniatureRenderer(renderer,new T.Scene(),camera,new T.DirectionalLight(),"rally2:",true);
-  mini.resize(1366,1024);
+test("Auto preserves capped frame rates and defers High and Ultra upgrades to the mobile garage", async () => {
+  const { MobileBudget } = await load("rally-v2/mobile");
+  const { MiniatureRenderer } = await load("rally/miniature");
+  const budget = new MobileBudget();
+  let tier = 1;
+  for (let i = 0; i < 12; i++) tier = budget.sample(1 / 35, tier);
+  assert.equal(tier, 2);
+  for (const gpu of [0, 12]) {
+    const capped = new MobileBudget();
+    let level = 2;
+    for (let i = 0; i < 750; i++) level = capped.sample(1 / 30, level, gpu);
+    assert.equal(level, 2);
+  }
+  const renderer = { render() {}, setDrawingBufferSize() {} };
+  const camera = new T.Camera();
+  const mini = new MiniatureRenderer(
+    renderer,
+    new T.Scene(),
+    camera,
+    new T.DirectionalLight(),
+    "rally2:",
+    true,
+  );
+  mini.resize(1366, 1024);
   mini.setGarage(false);
-  for(let i=0;i<750;i++)mini.render(camera,1/60,true);
-  assert.equal(mini.profile,"High");
+  for (let i = 0; i < 750; i++) mini.render(camera, 1 / 60, true);
+  assert.equal(mini.profile, "Balanced");
   mini.setGarage(true);
-  assert.equal(mini.profile,"Ultra");
+  assert.equal(mini.profile, "High");
+  mini.setGarage(false);
+  for (let i = 0; i < 750; i++) mini.render(camera, 1 / 60, true);
+  assert.equal(mini.profile, "High");
+  mini.setGarage(true);
+  assert.equal(mini.profile, "Ultra");
 });
 
 test("Replay engine and dial follow the recorded run through a lift and loop", async () => {
@@ -1515,4 +1557,68 @@ test("Replay engine and dial follow the recorded run through a lift and loop", a
   assert.equal(replayMotor(samples, 1.1).limited, true);
   assert.equal(replayMotor(samples, 1.6).throttle, 0);
   assert.equal(replayMotor(samples, 0).speed, 2);
+});
+
+test("night lighting covers the route in both directions and keeps towers off the racing line", async () => {
+  const { presets, sandbox } = await load("rally-v2/destinations");
+  const { courseScale } = await load("rally/stages");
+  const { planLights, bakeLights } = await load("rally-v2/floodlights");
+  const routes = [sandbox()];
+  for (const preset of Object.values(presets))
+    for (const track of [1, 2, 3])
+      for (const reverse of [false, true])
+        routes.push({ ...preset, track, reverse });
+  for (const route of routes) {
+    const points = stagePoints(route);
+    const span = 208 * courseScale(route);
+    const towers = planLights(points, [], () => 0);
+    for (const lamp of towers)
+      assert.ok(
+        points.every(
+          (p) => (p.x - lamp.x) ** 2 + (p.z - lamp.z) ** 2 >= 7.5 ** 2,
+        ),
+      );
+    const map = bakeLights(towers, span);
+    const { width, data } = map.image;
+    const pixel = (x) => Math.floor(width * (0.5 + x / span));
+    const lit = points.filter(
+      (p) => data[4 * (pixel(p.x) + width * pixel(p.z)) + 1] > 50,
+    );
+    assert.ok(lit.length > points.length * 0.7, JSON.stringify(route));
+    map.dispose();
+  }
+});
+
+test("night lamps share two draws, clear obstacles and align the light map to world space", async () => {
+  const { planLights, bakeLights, floodlightRig, illuminate } = await load(
+    "rally-v2/floodlights",
+  );
+  const points = stagePoints(selection);
+  const ground = (x, z) => z * 0.1;
+  const obstacle = { ...planLights(points, [], ground)[0], radius: 4 };
+  const towers = planLights(points, [obstacle], ground);
+  assert.ok(
+    towers.every((t) => Math.hypot(t.x - obstacle.x, t.z - obstacle.z) > 6),
+  );
+  const rig = floodlightRig(towers, true, new T.Vector3());
+  assert.equal(rig.length, 2);
+  assert.ok(
+    rig.every(
+      (m) => m.isInstancedMesh && m.count === towers.length && !m.castShadow,
+    ),
+  );
+  const map = bakeLights(towers, 208);
+  const road = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshStandardMaterial(),
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(27, 0, -25);
+  illuminate(road, map, 208, 4);
+  assert.equal(road.material.lightMap, map);
+  assert.equal(map.channel, 1);
+  const uv = road.geometry.attributes.uv1;
+  assert.equal(uv.getX(0), 0.625);
+  assert.equal(uv.getY(0), 0.375);
+  releaseVisual(new T.Group().add(...rig, road));
 });

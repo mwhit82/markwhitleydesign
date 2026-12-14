@@ -112,7 +112,7 @@ export const regions: Record<
   scotland: {
     stage: "forest",
     names: ["Lochside", "Cairn Cut", "The Glen"],
-    conditions: ["fog", "rain", "clear"],
+    conditions: ["fog", "rain", "clear", "snow"],
     times: ["sunrise", "midday", "sunset", "night"],
     ground: 0x626f45,
     points: [
@@ -191,6 +191,28 @@ export const regions: Record<
     ],
   },
 };
+export const weatherDetail: Record<Weather, string> = {
+  clear: "Open skies",
+  rain: "Standing water",
+  fog: "Short sightlines",
+  snow: "Packed snow",
+  wind: "Blowing grit",
+  haze: "Airborne dust",
+};
+// Playable conditions for each location's rally season. Sandbox is unrestricted.
+const weatherByStage: Partial<Record<StageSelection["stage"], Weather[]>> = {
+  forest: ["clear", "rain", "fog", "snow"],
+  mountain: ["clear", "rain", "wind"],
+  alpine: ["clear", "snow", "fog"],
+  desert: ["clear", "wind", "haze"],
+};
+export function courseWeather(
+  s: Pick<StageSelection, "stage" | "region">,
+): readonly Weather[] {
+  return s.region
+    ? regions[s.region].conditions
+    : (weatherByStage[s.stage] ?? []);
+}
 export function destination(s: StageSelection) {
   return locations.find(
     (l) =>

@@ -1,11 +1,13 @@
-import { locations, presets, regions } from "./destinations";
+import { pace } from "./driving";
+import { locations, presets, courseWeather } from "./destinations";
 import {
   boardKey,
-  routeLength,
-  stageDefinition,
+  stagePoints,
+  surfaceGrip,
   type StageSelection,
 } from "../rally/stages";
 
+export const medals = ["Gold", "Silver", "Bronze"];
 const london = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
   year: "numeric",
@@ -16,9 +18,7 @@ export function daily(now = new Date()) {
   const date = london.format(now).split("/").reverse().join("-");
   const day = Math.floor(Date.parse(date) / 86400000);
   const base = presets[locations[day % locations.length].name];
-  const conditions = base.region
-    ? regions[base.region].conditions
-    : stageDefinition(base).conditions;
+  const conditions = courseWeather(base);
   const selection: StageSelection = {
     ...base,
     track: (1 + (Math.floor(day / 7) % 3)) as 1 | 2 | 3,
@@ -40,8 +40,27 @@ export function tourStage(s: StageSelection) {
   );
 }
 export function targets(s: StageSelection) {
-  const length = routeLength(s);
-  return [18, 15, 12].map((speed) => Math.round((length / speed) * 100) / 100);
+  // Budget time for the launch and the cumulative change of heading.
+  // A flowing route should demand a higher average than tight, icy bends.
+  const points = stagePoints(s);
+  let length = 0,
+    turn = 0,
+    last = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i];
+    length += a.distanceTo(b);
+    const heading = Math.atan2(b.x - a.x, b.z - a.z);
+    if (i > 1) turn += Math.acos(Math.cos(heading - last));
+    last = heading;
+  }
+  // Benchmarked at race speed on Forest Run and Mount Haruna. Include
+  // the run-up but account for the seven-metre finish gate radius.
+  const gold =
+    0.52 +
+    (length - 7) / (25 * pace * 0.94) +
+    (0.04 * turn) / Math.sqrt(surfaceGrip(s));
+  return [1, 1.21, 1.65].map((factor) => Math.round(gold * factor * 100) / 100);
 }
 const key = "rally2:career:1";
 type Profile = {
@@ -124,7 +143,9 @@ export function recordFinish(
       ? prior
       : [];
   const goals = targets(s),
-    level = goals.findIndex((t) => time <= t);
+    level = goals.findIndex(
+      (t) => Math.round(time * 100) <= Math.round(t * 100),
+    );
   p.stages++;
   p.air += w.flightTime;
   for (let i = 1; i < trace.length; i++)

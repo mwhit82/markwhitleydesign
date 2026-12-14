@@ -244,3 +244,42 @@ test("Dawn and dusk have opposing low light, with distinct skies in all weather"
       );
     }
 });
+
+test("Wet-weather wipers sweep out and back while dry blades remain parked", async () => {
+  const { sweep } = await load("finish");
+  for (const weather of ["clear", "fog", "haze", "wind"])
+    assert.equal(sweep(weather, 0.4), 0);
+  for (const [weather, hz] of [
+    ["rain", 1.28],
+    ["snow", 0.81],
+  ]) {
+    assert.equal(sweep(weather, 0), 0);
+    assert.equal(sweep(weather, 0.5 / hz), 1);
+    assert.equal(sweep(weather, 1 / hz), 0);
+  }
+});
+
+test("Tyres and moving rims share the body film and preserve spoke animation", () => {
+  const finish = new StageFinish(
+    { stage: "forest", weather: "snow" },
+    "forest",
+    new T.Vector3(0, 1, 0),
+    new T.Color(),
+    new T.Color(),
+  );
+  for (const rim of [false, true]) {
+    const m = new T.MeshStandardMaterial();
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.spinBlur = { value: 0.5 };
+    };
+    finish.bindWheel(m, rim);
+    const shader = { ...T.ShaderLib.standard, uniforms: {} };
+    m.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.roadFilm.value, finish.film.state);
+    assert.equal(shader.uniforms.spinBlur.value, 0.5);
+    assert.ok(
+      shader.fragmentShader.includes(rim ? "wheelPoint.xy" : "wheelPoint.yz"),
+    );
+  }
+  finish.dispose();
+});

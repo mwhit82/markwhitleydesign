@@ -15,12 +15,12 @@ export function cornerGrip(
   brake: number,
 ) {
   const load =
-    Math.min(1, Math.max(0, (speed - 5) / 9)) * Math.abs(steer) * throttle;
+    Math.min(1, Math.max(0, (speed - 5) / 7)) * Math.abs(steer) * throttle;
   // With opposite lock the tyres should immediately bite again.
   if (lateral * steer < 0) return grip;
   const catchSlide = Math.min(
     1,
-    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.76) / 0.28),
+    Math.max(0, (Math.abs(lateral) / Math.max(1, speed) - 0.74) / 0.31),
   );
   return (
     grip *
@@ -29,8 +29,18 @@ export function cornerGrip(
         load *
         (3 - 2 * load) *
         (1 - catchSlide ** 3) *
-        (0.84 + 0.11 * brake))
+        (0.93 + 0.055 * brake))
   );
+}
+
+// Loosen the rear on corner entry without making small corrections twitchy.
+// Carry more front traction again as the car approaches 45 degrees of slip.
+export function frontBite(speed: number, lateral: number, steer: number, throttle: number) {
+  const slip = Math.abs(lateral) / Math.max(1, speed);
+  const turnIn = lateral * steer >= 0 ? throttle * steer * steer : 0;
+  const release = Math.min(1, Math.max(0, (0.98 - slip) / 0.34));
+  const normal = 0.31 - 0.16 * Math.min(1, Math.abs(lateral) / 16);
+  return normal * (1 - 0.55 * turnIn * release);
 }
 
 // Redirect part of the lost sideways velocity along the exit line.

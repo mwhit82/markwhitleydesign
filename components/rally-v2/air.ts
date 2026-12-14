@@ -72,7 +72,7 @@ export class Air {
     const p = w.vehicle.position,
       t = this.time,
       night = w.selection.timeOfDay === "night",
-      snow = w.selection.stage === "alpine";
+      snow = w.selection.stage === "alpine" || w.selection.weather === "snow";
     this.count = 0;
     if (!w.miniature.low) {
       for (const stack of field?.chimneys ?? []) {

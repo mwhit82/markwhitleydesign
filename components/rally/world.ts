@@ -5,7 +5,7 @@ import {RouteIndex} from './route-index';
 import {gradeHeight} from "./jumps";
 import {sitesFor,climbs,type Site} from "../rally-v2/landmarks";
 import {DriveInput} from "../rally-v2/drive-input";
-import {carrySlide, cornerGrip, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
+import {carrySlide, cornerGrip, frontBite, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
 import {mobileRendering,raceZoom} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
@@ -1015,7 +1015,7 @@ export class RallyWorld {
       return;
     }
     const target=event.target;
-    if(target instanceof HTMLElement && (target.matches("input,select,textarea,button") || target.isContentEditable)) return;
+    if(target instanceof HTMLElement && (target.matches("input,select,textarea,button,summary") || target.isContentEditable)) return;
     if (
       ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
         event.code,
@@ -1162,23 +1162,22 @@ export class RallyWorld {
       const tuning = handling(speed, steer, c.grip * surfaceGrip(this.selection), hand, road.distance > 5.6);
       const seasonal = !!this.presentation && c.shape !== "kart";
       const paceScale = seasonal ? pace : 1;
+      const lateral=this.velocity.x*forward.z-this.velocity.z*forward.x;
       if(seasonal){
         tuning.drag = vergeDrag(this.selection.yard?Math.min(7,road.distance):road.distance,hand);
-        if (!hand) tuning.grip = cornerGrip(tuning.grip, speed,
-          this.velocity.x*forward.z-this.velocity.z*forward.x, steer, throttle, brake);
+        if (!hand) tuning.grip = cornerGrip(tuning.grip, speed, lateral, steer, throttle, brake);
       }
       const motor = engine(speed / paceScale, throttle, this.rpm, this.limited, dt, c.shape === "kart");
       this.rpm = motor.rpm;
       this.limited = motor.limited;
       const yaw = -steer *
-        c.steer * (seasonal?Math.max(1,sensitivity)*turnGain*(steer*(this.velocity.x*forward.z-this.velocity.z*forward.x)<0?1.06:1):1) * (seasonal&&this.crest.airborne?.16:1) *
+        c.steer * (seasonal?Math.max(1,sensitivity)*turnGain*(steer*lateral<0?1.06:1):1) * (seasonal&&this.crest.airborne?.16:1) *
         (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
       this.angle += yaw;
       // Front axle bite redirects momentum immediately while leaving the rear free.
       if(seasonal && !hand && !this.crest.airborne && speed>3 && yaw){
-        const lateral=Math.abs(this.velocity.x*forward.z-this.velocity.z*forward.x);
-        const bite=yaw*(.31-.16*T.MathUtils.smoothstep(lateral,6,16))*Math.min(1,(speed-3)/10);
+        const bite=yaw*frontBite(speed,lateral,steer,throttle)*Math.min(1,(speed-3)/10);
         const {x,z}=this.velocity;
         this.velocity.x=x*Math.cos(bite)+z*Math.sin(bite);
         this.velocity.z=z*Math.cos(bite)-x*Math.sin(bite);
@@ -1256,7 +1255,17 @@ export class RallyWorld {
       if(passage.events.length){
         if(passage.events.some(e=>e.outcome==="missed"))this.markPractice("missed-checkpoint");
         this.checkpointEffects.emit(passage.events);
-        for(const event of passage.events){if(this.presentation&&event.outcome==='accepted'&&[6,12].includes(event.checkpoint))this.sectorGates.push(event.time);const reference=this.splitReference[(this.lap-1)*18+event.checkpoint-1];if(this.cleanRun&&event.outcome==='accepted'&&reference!==undefined)event.delta=event.time-reference;}
+        for(const event of passage.events){
+          if(event.outcome!=='accepted')continue;
+          if(this.presentation && (event.checkpoint===6 || event.checkpoint===12)){
+            if(this.sectorGates.length===event.checkpoint/6-1){
+              event.sectorTime=event.time-(this.sectorGates.at(-1)??0);
+              this.sectorGates.push(event.time);
+            }
+          }
+          const reference=this.splitReference[(this.lap-1)*18+event.checkpoint-1];
+          if(this.cleanRun&&reference!==undefined)event.delta=event.time-reference;
+        }
         this.notifications.push(passage.events);this.callbacks.checkpoints?.([...this.notifications.items]);
       }
       if(passage.finished){

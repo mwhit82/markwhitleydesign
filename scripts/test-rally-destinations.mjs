@@ -242,3 +242,121 @@ test("Long mountain grades mirror on reverse runs without changing the launch ra
       }
     }
 });
+
+test("V2 setup, daily challenges, validation and standings agree on destination weather", async () => {
+  const { courseWeather } = await load("components/rally-v2/destinations");
+  const { daily } = await load("components/rally-v2/competition");
+  const expected = {
+    Finland: ["clear", "rain", "fog", "snow"],
+    Scotland: ["fog", "rain", "clear", "snow"],
+    Sweden: ["clear", "snow", "fog"],
+    Japan: ["rain", "clear", "fog", "snow"],
+    Corsica: ["clear", "rain", "wind"],
+    Utah: ["clear", "wind", "haze"],
+    Namibia: ["clear", "wind", "haze"],
+  };
+  for (const [name, preset] of Object.entries(presets)) {
+    assert.deepEqual(courseWeather(preset), expected[name]);
+    for (const weather of ["clear", "rain", "snow", "fog", "wind", "haze"]) {
+      const course = { ...preset, weather },
+        allowed = expected[name].includes(weather);
+      assert.equal(validSelection(course), allowed);
+      const request = browseRequest(
+        new URLSearchParams({ edition: "v2", region: "original", ...course }),
+      );
+      assert.deepEqual(
+        request.keys,
+        allowed ? ["rally2:" + boardKey(course)] : [],
+      );
+    }
+  }
+  for (let day = 0; day < 365; day++)
+    assert.ok(validSelection(daily(new Date(2026, 0, day)).selection));
+  assert.equal(
+    validSelection({ stage: "forest", reverse: false, weather: "snow" }),
+    false,
+  );
+});
+
+test("Rain adds varied standing water only on level road and snow brightens the racing surface", async () => {
+  const { roadPixels } = await load("components/rally-v2/road");
+  const { SurfaceEffects } = await load("components/rally/surface-effects");
+  const { selectRamps, rampHeight } = await load("components/rally/jumps");
+  const { climbs } = await load("components/rally-v2/landmarks");
+  const { releaseVisual } = await load("components/rally/visual-resources");
+  const points = stagePoints(presets.Finland);
+  const ramps = selectRamps(points, presets.Finland, true);
+  ramps.push(...climbs(points, presets.Finland, ramps));
+  for (const weather of ["clear", "snow", "rain"]) {
+    const fx = new SurfaceEffects(
+      { ...presets.Finland, weather },
+      points,
+      true,
+      points,
+      ramps,
+      true,
+    );
+    if (weather === "rain") {
+      assert.ok(fx.puddles.length > 5 && fx.puddles.length <= 10);
+      assert.ok(new Set(fx.puddles.map((p) => p.rx)).size > 3);
+      for (const pool of fx.puddles) {
+        points.forEach((p, i) => {
+          if (Math.hypot(p.x - pool.x, p.z - pool.z) < pool.rz)
+            assert.ok(rampHeight(i, ramps) < 0.06);
+        });
+      }
+    } else assert.equal(fx.puddles.length, 0);
+    releaseVisual(fx.group);
+  }
+  const tones = (rain, snow) => {
+    const { pixels } = roadPixels(points, "forest", rain, 256, 1.42, snow);
+    return pixels.reduce((sum, v, i) => sum + (i % 4 === 2 ? v : 0), 0);
+  };
+  const dry = tones(false, false);
+  assert.ok(tones(false, true) > dry * 1.8);
+  assert.ok(tones(true, false) < dry);
+});
+
+test("Medals use hundredths, separate tiers, and the correct sector durations", async () => {
+  const { targets, recordFinish } = await load(
+    "components/rally-v2/competition",
+  );
+  const { CheckpointNotifications } = await load(
+    "components/rally/checkpoints",
+  );
+  const w = {
+    selection: presets.Finland,
+    selected: 0,
+    startBest: null,
+    sectorGates: [8, 15.8],
+    flightTime: 0,
+  };
+  const [gold, silver, bronze] = targets(w.selection);
+  assert.ok(gold >= 23.03 && gold < 23.46);
+  assert.ok(silver > gold * 1.15 && bronze > silver * 1.25);
+  for (const [time, level] of [
+    [gold + 0.004, 0],
+    [gold + 0.006, 1],
+    [23.46, 1],
+    [silver, 1],
+    [silver + 0.01, 2],
+    [bronze, 2],
+    [bronze + 0.01, -1],
+  ]) {
+    const report = recordFinish(w, time, [], false);
+    assert.equal(report.level, level);
+    assert.deepEqual(
+      report.sectors.map((t) => +t.toFixed(2)),
+      [8, 7.8, +(time - 15.8).toFixed(2)],
+    );
+  }
+  const notices = new CheckpointNotifications();
+  notices.push([
+    { checkpoint: 12, outcome: "accepted", time: 15.8, sectorTime: 7.8 },
+  ]);
+  assert.equal(notices.items[0].sectorTime, 7.8);
+  notices.tick(3, true);
+  assert.equal(notices.items.length, 1);
+  notices.tick(2.1);
+  assert.equal(notices.items.length, 0);
+});

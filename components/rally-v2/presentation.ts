@@ -4,7 +4,13 @@ import { daylight } from "./daylight";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
-import { mountainStage } from "../rally/stages";
+import { courseScale, mountainStage } from "../rally/stages";
+import {
+  planLights,
+  bakeLights,
+  illuminate,
+  floodlightRig,
+} from "./floodlights";
 import { Shallows } from "./water";
 import { TrialWater } from "../rally/clay-trial-water";
 import { insidePuddle } from "../rally/puddles";
@@ -22,7 +28,6 @@ import {
 } from "./landscape";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
-import { courseScale } from "../rally/stages";
 import { seasonalRoad, surfaces } from "./road";
 import { valueNoise } from "./noise";
 import { RunningGear } from "./running-gear";
@@ -282,12 +287,13 @@ export class SeasonalPresentation {
   private water?: TrialWater;
   private hidden: T.Object3D[] = [];
   private clock = 0;
+  private lampDriver = new T.Vector3();
   private lightTime = { value: 0 };
 
   private motes?: T.Points;
   private sky?: T.Mesh;
   private range?: ReturnType<typeof createRange>;
-  private sunlight=1;
+  private sunlight = 1;
   private sun?: T.DirectionalLight;
   private sunDirection = new T.Vector3();
   private contact?: ContactShadow;
@@ -328,6 +334,19 @@ export class SeasonalPresentation {
     )
       return false;
     this.gear = new RunningGear(model, pivots, hero);
+    const coated = new Set<T.MeshStandardMaterial>();
+    model.traverse((o) => {
+      if (
+        !(o instanceof T.Mesh) ||
+        !(o.material instanceof T.MeshStandardMaterial)
+      )
+        return;
+      const rim = o.name === "rolling-rim";
+      if ((rim || o.material.name === "tyre") && !coated.has(o.material)) {
+        this.finish?.bindWheel(o.material, rim);
+        coated.add(o.material);
+      }
+    });
     this.finish?.setAxle(Math.abs(this.gear.wheels[0].z));
     return true;
   }
@@ -430,7 +449,8 @@ export class SeasonalPresentation {
       road.geometry.setAttribute("color", shades);
       (road.material as T.MeshStandardMaterial).vertexColors = true;
     }
-    finishSurface(w.atmosphere.finishLane, stage, wet);
+    const snowy = stage === "alpine" || w.selection.weather === "snow";
+    finishSurface(w.atmosphere.finishLane, snowy ? "alpine" : stage, wet);
     if (w.selection.tour) {
       const park = servicePark(w.atmosphere);
       if (!w.atmosphere.reduced)
@@ -531,12 +551,41 @@ export class SeasonalPresentation {
       this.range = createRange(w.selection, light);
       w.root.add(this.range.mesh);
     }
+    const span = 208 * courseScale(w.selection);
+    const towers = night ? planLights(w.points, w.obstacles, footing) : [];
+    const lamps = towers.length ? bakeLights(towers, span) : undefined;
+    if (lamps) {
+      const intensity = snowy
+        ? 1.65
+        : stage === "mountain"
+          ? wet
+            ? 9
+            : 7
+          : 3.75;
+      illuminate(road, lamps, span, intensity);
+      illuminate(w.atmosphere.finishLane, lamps, span, intensity);
+      illuminate(base, lamps, span, Math.min(4, intensity * 0.74));
+      const bank = w.root.getObjectByName("jump-earth");
+      if (bank instanceof T.Mesh)
+        illuminate(bank, lamps, span, Math.min(4, intensity * 0.74));
+      w.root.add(
+        ...floodlightRig(
+          towers,
+          wet ||
+            w.selection.weather === "fog" ||
+            w.selection.weather === "snow",
+          this.lampDriver,
+        ),
+      );
+    }
     const finish = (this.finish = new StageFinish(
       w.selection,
       stage,
       this.sunDirection,
       sky.material.uniforms.horizon.value,
       sky.material.uniforms.zenith.value,
+      lamps,
+      span,
     ));
     if (fx.puddles.length && !w.miniature.mobile) {
       const water = (this.water = new TrialWater(
@@ -573,7 +622,7 @@ export class SeasonalPresentation {
       w.root.add(this.shallows.sheets);
       this.hidden.push(this.shallows.sheets);
     }
-    if (!w.atmosphere.reduced && !w.miniature.mobile && stage !== "alpine") {
+    if (!w.atmosphere.reduced && !w.miniature.mobile && !snowy) {
       const pos = new T.BufferAttribute(new Float32Array(180 * 3), 3);
       for (let i = 0; i < pos.count; i++)
         pos.setXYZ(
@@ -608,7 +657,7 @@ export class SeasonalPresentation {
           discardField(lib);
           return;
         }
-        this.field = new Field(w, stage, lib, footing, base, finish);
+        this.field = new Field(w, stage, lib, footing, base, finish, towers);
         finish.map.needsUpdate = true;
         for (const o of fallback) {
           if (w.miniature.mobile) {
@@ -715,10 +764,13 @@ export class SeasonalPresentation {
       w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),
     );
     this.clearSightline(p, camera);
+    if (w.selection.timeOfDay === "night") this.lampDriver.copy(p);
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
     if (this.sun) {
-      this.sun.intensity=this.sunlight*(reduced?1:.96+.04*Math.cos(this.clock*.38));
+      this.sun.intensity =
+        this.sunlight *
+        (reduced ? 1 : 0.96 + 0.04 * Math.cos(this.clock * 0.38));
       const target = this.sun.target;
       target.position.set(Math.round(p.x / 3) * 3, 0, Math.round(p.z / 3) * 3);
       this.sun.position.copy(target.position).add(this.sunDirection);
@@ -792,8 +844,22 @@ export class SeasonalPresentation {
       !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
     const airborne = w.inFlight;
     if (airborne) sound.wet = false;
-    this.finish?.setTime(this.lightTime.value);
-    if (racing)
+    const replaying = driving && !racing;
+    if (
+      replaying &&
+      (this.lastReplayTime < 0 || w.replayClock < this.lastReplayTime)
+    ) {
+      this.tracks?.reset();
+      this.recover();
+      this.finish?.film.reset();
+    }
+    const bladeTime = replaying
+      ? w.replayClock
+      : racing || w.mode === "paused"
+        ? w.time
+        : this.clock;
+    this.finish?.setTime(this.lightTime.value, reduced ? 0 : bladeTime);
+    if (driving)
       this.finish?.film.advance(
         dt,
         speed,
@@ -802,14 +868,6 @@ export class SeasonalPresentation {
         sound.wet,
         airborne,
       );
-    const replaying = driving && !racing;
-    if (
-      replaying &&
-      (this.lastReplayTime < 0 || w.replayClock < this.lastReplayTime)
-    ) {
-      this.tracks?.reset();
-      this.recover();
-    }
     this.lastReplayTime = replaying ? w.replayClock : -1;
     this.tracks?.advance(dt);
     if (!driving || airborne) this.tracks?.disconnect();

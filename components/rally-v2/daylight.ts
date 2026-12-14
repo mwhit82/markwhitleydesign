@@ -72,7 +72,7 @@ export function daylight(selection: StageSelection) {
   const night = time === "night";
   const cloud = new T.Color(night ? 0x455676 : 0xa6b7cd);
   const tint = (color: number) => new T.Color(color).lerp(cloud, cover);
-  const snow = selection.stage === "alpine" && !night;
+  const snow = (selection.stage === "alpine" || selection.weather === "snow") && !night;
   const direction = new T.Vector3(...h.direction);
   if (!night && !selection.yard)
     direction.y *= destination(selection)?.sunHeight ?? 1;

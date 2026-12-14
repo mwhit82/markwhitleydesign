@@ -13,16 +13,27 @@ export class CheckpointEffects {
  private dirty=true;
  private dummy=new T.Object3D();
  private panels=new Map<string,T.CanvasTexture>();
- private face(symbol:string,color:string){
+ private face(symbol:string){
   const cached=this.panels.get(symbol);
   if(cached)return cached;
   const canvas=document.createElement("canvas");canvas.width=128;canvas.height=96;
   const c=canvas.getContext("2d")!;
-  c.fillStyle="#242423";c.fillRect(0,0,128,96);
-  c.fillStyle="#fff6d9";c.fillRect(4,4,120,88);
-  c.fillStyle=color;c.fillRect(8,8,112,80);
-  c.fillStyle="#fffbe4";c.font="900 63px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(symbol,64,52);
-  for(const x of [12,116])for(const y of [12,84]){c.fillStyle="#4a4541";c.fillRect(x-2,y-2,4,4);}
+  const passed=symbol==="✓", missed=symbol==="!",finish=symbol==="⚑";
+  const ink="#09090f", accent=passed?"#82ffce":missed?"#ff795d":"#ffe000";
+  c.fillStyle=ink;c.fillRect(0,0,128,96);
+  c.fillStyle=accent;c.fillRect(3,3,122,90);
+  c.fillStyle=ink;c.fillRect(7,7,114,82);
+  if(finish){
+   for(let i=0;i<6;i++)for(let j=0;j<4;j++)if((i+j)%2===0){
+    c.fillStyle=j===3?accent:"#ffffff";c.fillRect(10+18*i,12+18*j,18,18);
+   }
+  }else{
+   c.fillStyle=accent;c.font="italic 900 69px system-ui, sans-serif";c.textAlign="center";c.textBaseline="middle";
+   c.fillText(symbol,62,51,105);
+   for(let i=0;i<3;i++){
+    c.fillStyle=["#ab66ff","#ff9984",accent][i];c.fillRect(34+i*21,82,18,7);
+   }
+  }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   this.panels.set(symbol,map);
   return map;
@@ -31,7 +42,7 @@ export class CheckpointEffects {
  private playhead=-1;
  constructor(private reduced:boolean,private seasonal=false){
   const material=(symbol:string,color:string)=>{
-   if(this.seasonal)return new T.MeshStandardMaterial({map:this.face(symbol,color),roughness:.6,emissive:color,emissiveIntensity:.18});
+   if(this.seasonal){const map=this.face(symbol);return new T.MeshStandardMaterial({map,roughness:.6,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.48});}
    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d')!;
    c.fillStyle=color;c.fillRect(0,0,64,64);c.fillStyle='#fff0d4';c.font='bold 52px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(symbol,32,35);
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return new T.MeshStandardMaterial({map,roughness:1,emissive:color,emissiveIntensity:.35});
@@ -39,7 +50,7 @@ export class CheckpointEffects {
   this.materials={accepted:material('✓','#247250'),missed:material('!','#a76816')};
   this.particles=new T.InstancedMesh(new T.PlaneGeometry(.16,.28),new T.MeshBasicMaterial({side:T.DoubleSide}),96);
   this.particles.frustumCulled=false;this.particles.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const colors=['#f9c447','#e95c40','#73c5ac','#f8eed6'];
+  const colors=this.seasonal?['#ffe000','#aa72ff','#fff','#ffbd62']:['#f9c447','#e95c40','#73c5ac','#f8eed6'];
   for(let i=0;i<96;i++)this.particles.setColorAt(i,new T.Color(colors[i%4]));
   this.group.add(this.particles);this.update(0);
  }
@@ -64,7 +75,7 @@ export class CheckpointEffects {
  register(index:number,mesh:T.Mesh){
   if(this.seasonal && mesh.material instanceof T.MeshStandardMaterial){
    const mat=mesh.material;
-   mat.map=this.face(index===17?"⚑":String(index+1).padStart(2,"0"),index===17?"#bb8516":"#c43b19");
+   mat.map=this.face(index===17?"⚑":String(index+1).padStart(2,"0"));
    mat.color.set(0xffffff);mat.roughness=.56;mat.emissiveMap=mat.map;
   }
   this.flags[index].push({mesh,original:mesh.material});}

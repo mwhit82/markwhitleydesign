@@ -79,18 +79,6 @@ export function Instruments({
               <span aria-label={notice}>
                 {recovery ? notice.split(" · ")[1] : notice}
               </span>
-            ) : checkpoint ? (
-              <>
-                <span>Gate {gate} / 18</span>
-                {delta !== undefined ? (
-                  <b className={delta <= 0 ? styles.gain : styles.loss}>
-                    {delta <= 0 ? "−" : "+"}
-                    {Math.abs(delta).toFixed(2)} s
-                  </b>
-                ) : (
-                  <strong>{formatTime(checkpoint.time)}</strong>
-                )}
-              </>
             ) : (
               <>
                 <span>{stats.delta == null ? "Best" : "vs best"}</span>
@@ -113,6 +101,29 @@ export function Instruments({
             )}
           </div>
         </div>
+      )}
+      {!freePlay && checkpoint && !missed && !notice && (
+        <aside
+          className={styles.splitPopup}
+          key={checkpoint.id}
+          role="status"
+          data-sector={checkpoint.sectorTime !== undefined || undefined}
+        >
+          <b>
+            {checkpoint.sectorTime !== undefined
+              ? "Sector " + checkpoint.checkpoints[0] / 6
+              : "Gate " + gate + " / 18"}
+          </b>
+          <strong>
+            {formatTime(checkpoint.sectorTime ?? checkpoint.time)}
+          </strong>
+          {delta !== undefined && (
+            <small className={delta <= 0 ? styles.gain : styles.loss}>
+              {delta > 0 ? "+" : ""}
+              {delta.toFixed(2)}s overall
+            </small>
+          )}
+        </aside>
       )}
       <Speedometer stats={stats} />
     </>

@@ -251,6 +251,21 @@ export function terrain(world: RallyWorld, base: T.Mesh, stage: Biome) {
       );
     }
   }
+  // Bake the weather into the existing vertex colours before the raised
+  // jump banks take their samples. Steep rock faces shed most of the snow.
+  if (world.selection?.weather === "snow" || world.selection?.weather === "rain") {
+    const icy = world.selection.weather === "snow";
+    const powder = new T.Color(0xe4efff);
+    for (let i=0;i<pos.count;i++) {
+      const patch = variation(pos.getX(i)*.11, pos.getZ(i)*.11);
+      c.fromArray(colors, 3*i);
+      if (icy) {
+        const settle = T.MathUtils.smoothstep(geo.attributes.normal.getY(i),.42,.97);
+        c.lerp(powder, T.MathUtils.clamp((.85 + .18*patch)*settle,0,.98));
+      } else c.multiplyScalar(.78+.12*patch);
+      c.toArray(colors,3*i);
+    }
+  }
   const mat = base.material as T.MeshStandardMaterial;
   mat.vertexColors = true;
   mat.color.set(0xffffff);
@@ -386,7 +401,8 @@ type Cell = {
 class Scatter {
   private transforms: Float32Array;
   private colors: Float32Array;
-  private bounds?: Float32Array;
+  private bounds: Float32Array;
+  private order: Int32Array;
   constructor(
     private mesh: T.InstancedMesh,
     useBounds = false,
@@ -395,14 +411,18 @@ class Scatter {
     this.colors = new Float32Array(mesh.instanceColor!.array);
     // Large props vary widely in size. Bake individual bounds once so a
     // single tall cactus doesn't expand the whole batch's visibility margin.
-    if (useBounds) {
-      this.bounds = new Float32Array(mesh.count * 4);
-      const sphere = new T.Sphere(), matrix = new T.Matrix4();
-      for (let i = 0; i < mesh.count; i++) {
+    this.bounds = new Float32Array(mesh.count * 4);
+    this.order = new Int32Array(mesh.count).fill(-1);
+    const sphere = new T.Sphere(), matrix = new T.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      if (useBounds) {
         mesh.getMatrixAt(i, matrix);
         sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
         sphere.center.toArray(this.bounds, i * 4);
-        this.bounds[i * 4 + 3] = sphere.radius + 4.5;
+        this.bounds[i * 4 + 3] = sphere.radius + 3;
+      } else {
+        this.bounds.set(this.transforms.subarray(i * 16 + 12, i * 16 + 15), i * 4);
+        this.bounds[i * 4 + 3] = 6;
       }
     }
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -415,18 +435,25 @@ class Scatter {
     const rgb = this.mesh.instanceColor!,
       scaleX = Math.hypot(m[0], m[4], m[8]),
       scaleY = Math.hypot(m[1], m[5], m[9]);
-    let count = 0;
-    for (let i = 0; i < src.length; i += stride * 16) {
-      const k = i / 4,
-        x = this.bounds?.[k] ?? src[i + 12],
-        y = this.bounds?.[k + 1] ?? src[i + 13],
-        z = this.bounds?.[k + 2] ?? src[i + 14],
-        margin = this.bounds?.[k + 3] ?? 6;
+    let count = 0, first = Infinity, last = -1;
+    const bounds = this.bounds;
+    for (let k = 0; k < bounds.length; k += stride * 4) {
+      const x = bounds[k], y = bounds[k + 1], z = bounds[k + 2], margin = bounds[k + 3];
       if (
         Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]) > 1 + margin * scaleX ||
         Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]) > 1 + margin * scaleY
       )
         continue;
+      // Static placements keep the same matrix and tint until a different
+      // instance takes their slot. Avoid uploading untouched batches.
+      if (this.order[count] === k) {
+        count++;
+        continue;
+      }
+      this.order[count] = k;
+      first = Math.min(first, count);
+      last = count;
+      const i = k * 4;
       for (let j = 0; j < 16; j++) dst.array[16 * count + j] = src[i + j];
       const c = (i / 16) * 3;
       rgb.setXYZ(
@@ -437,10 +464,14 @@ class Scatter {
       );
     }
     this.mesh.count = count;
-    if (!count) return;
+    if (last < 0) return;
     for (const attr of [dst, rgb]) {
+      // A culled mesh can still have a pending upload from a previous frame.
+      const pending = attr.updateRanges[0];
+      const start = Math.min(first * attr.itemSize, pending?.start ?? Infinity);
+      const end = Math.max((last + 1) * attr.itemSize, pending ? pending.start + pending.count : 0);
       attr.clearUpdateRanges();
-      attr.addUpdateRange(0, count * attr.itemSize);
+      attr.addUpdateRange(start, end - start);
       attr.needsUpdate = true;
     }
   }
@@ -474,6 +505,7 @@ export class Field {
     height: (x: number, z: number) => number,
     base: T.Mesh,
     finish?: import("./finish").StageFinish,
+    towers: { x: number; z: number }[] = [],
   ) {
     this.mobile = !!world.miniature?.mobile;
     if (this.mobile && base.geometry instanceof T.PlaneGeometry)
@@ -481,34 +513,21 @@ export class Field {
     const index = new RouteIndex(world.points),
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
-    const occupied: { x: number; z: number; r: number }[] = [];
+    const occupied = towers.map(({ x, z }) => ({ x, z, r: 1.8 }));
     const yard = world.selection?.yard,
       extent = courseScale(world.selection);
     const region = world.selection?.region;
-    const tree = () =>
-      region === "scotland"
-        ? "fir"
-        : region === "japan"
-          ? random() < 0.7
-            ? "fir"
-            : "maple"
-          : region === "namibia"
-            ? "yucca"
-            : stage === "alpine"
-              ? "frost"
-              : stage === "desert"
-                ? "saguaro"
-                : random() < 0.36
-                  ? "fir"
-                  : stage === "mountain"
-                    ? "maple"
-                    : "beech";
-    const rock =
-      stage === "alpine"
-        ? "snowrock"
-        : stage === "desert"
-          ? "sandstone"
-          : "granite";
+    const snowy = stage === "alpine" || world.selection?.weather === "snow";
+    const tree = () => {
+      if (snowy) return "frost";
+      if (region === "scotland") return "fir";
+      if (region === "japan") return random() < 0.7 ? "fir" : "maple";
+      if (region === "namibia") return "yucca";
+      if (stage === "desert") return "saguaro";
+      if (random() < 0.36) return "fir";
+      return stage === "mountain" ? "maple" : "beech";
+    };
+    const rock = snowy ? "snowrock" : stage === "desert" ? "sandstone" : "granite";
     const add = (
       key: string,
       x: number,
@@ -739,16 +758,16 @@ export class Field {
     for (
       let i = 10;
       i < 638 && (!yard || yard.features > 0);
-      i += stage === "alpine" ? 4 : 9
+      i += snowy ? 4 : 9
     ) {
       const p = world.points[i],
         q = world.points[i + 1],
         yaw = Math.atan2(q.x - p.x, q.z - p.z);
       const side = random() < 0.5 ? -1 : 1;
-      const d = stage === "alpine" ? 7.1 + random() * 0.8 : 10 + random() * 3.6;
+      const d = snowy ? 7.1 + random() * 0.8 : 10 + random() * 3.6;
       const x = p.x + side * Math.cos(yaw) * d,
         z = p.z - side * Math.sin(yaw) * d;
-      if (stage === "alpine") {
+      if (snowy) {
         if (
           !world.atmosphere.reserved(x, z) &&
           index.nearest(x, z).distance > 7 &&
@@ -774,7 +793,7 @@ export class Field {
         bank.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < 2.8)
       )
         continue;
-      if (i % 6 === 0 || stage === "alpine") {
+      if (i % 6 === 0 || snowy) {
         if (i % 3 === 0) add("grit", x, z, 0.09 + random() ** 3 * 0.62);
       } else {
         const type =
@@ -805,7 +824,7 @@ export class Field {
       3,
     );
     const stoneTint = new T.Color(
-      stage === "alpine" ? 0xc0cfdb : stage === "desert" ? 0xb75c37 : 0x928578,
+      snowy ? 0xc0cfdb : stage === "desert" ? 0xb75c37 : 0x928578,
     );
     for (let i = 0; i < pebbleCount; i++) {
       const light = 0.73 + 0.29 * pebble.attributes.position.getY(i);
@@ -833,11 +852,12 @@ export class Field {
         );
     };
     earth.needsUpdate = true;
-    const leaf = new T.MeshStandardMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      roughness: 0.92,
-    });
+    // Matte roadside surfaces only need diffuse lighting on mobile.
+    // Keep the car, road, glass and water on their full materials.
+    const matte = (roughness: number) => this.mobile
+      ? new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide})
+      : new T.MeshStandardMaterial({vertexColors:true, side:T.DoubleSide, roughness});
+    const leaf = matte(0.92);
     leaf.onBeforeCompile = (shader) => {
       shader.uniforms.breeze = wind;
       shader.uniforms.velocity = this.speed;
@@ -857,11 +877,7 @@ export class Field {
       `,
         );
     };
-    const still = new T.MeshStandardMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      roughness: 0.81,
-    });
+    const still = matte(0.81);
     // Clear the sightline for buildings and cliffs too. Only the foreground
     // fragments over the car dissolve, leaving collision geometry untouched.
     still.onBeforeCompile = (shader) => {
@@ -884,11 +900,7 @@ export class Field {
         }`,
         );
     };
-    const moving = new T.MeshStandardMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      roughness: 0.79,
-    });
+    const moving = matte(0.79);
     moving.onBeforeCompile = (shader) => {
       shader.uniforms.driver = driver;
       shader.uniforms.clock = wind;
@@ -1052,7 +1064,7 @@ export class Field {
         mesh.setMatrixAt(i, temp.matrix);
         mesh.setColorAt(
           i,
-          stage === "alpine"
+          snowy
             ? tone.setRGB(tint * 0.87, tint * 0.94, tint)
             : tone.setRGB(
                 tint * (0.86 + 0.15 * Math.sin(x)),
@@ -1147,8 +1159,8 @@ export class Field {
       const a = this.currentProjection.elements,
         b = this.projection.elements;
       if (
-        Math.abs(a[12] - b[12]) > 0.06 ||
-        Math.abs(a[13] - b[13]) > 0.08 ||
+        Math.abs(a[12] - b[12]) > Math.min(.12, 2.6 * Math.hypot(a[0],a[4],a[8])) ||
+        Math.abs(a[13] - b[13]) > Math.min(.1, 2.6 * Math.hypot(a[1],a[5],a[9])) ||
         Math.abs(a[0] - b[0]) > 0.0005 ||
         Math.abs(a[5] - b[5]) > 0.0005
       )

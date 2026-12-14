@@ -57,6 +57,7 @@ export class MobileBudget {
   private cooldown = 0;
   private ceiling = 0;
   private steady = 0;
+  private headroom = 0;
   private pressure = 0;
   private retry = 0;
   get lean() {
@@ -68,6 +69,7 @@ export class MobileBudget {
     this.cooldown = 0;
   }
   reset() {
+    this.headroom = 0;
     this.seconds =
       this.frames =
       this.late =
@@ -84,6 +86,9 @@ export class MobileBudget {
     if ((this.retry -= dt) <= 0) this.ceiling = 0;
     this.steady =
       Math.abs(dt - 1 / 30) < 0.0016 && gpu < 24 ? this.steady + 1 : 0;
+    // A stable 30 Hz cadence can hold its current settings, but it is
+    // not evidence that we can afford to double the pixel count.
+    if (dt <= 0.019 && gpu < 13) this.headroom++;
     if (this.steady >= 9) dt = 1 / 60;
     this.pressure = Math.max(
       0,
@@ -93,7 +98,7 @@ export class MobileBudget {
           (dt > 0.021 || gpu > (this.steady >= 9 ? 24 : 15) ? 1 : -0.25),
       ),
     );
-    if (gpu > 29) dt = Math.max(dt, 0.023);
+    if (gpu > 18 && this.steady < 9) dt = Math.max(dt, 0.023);
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.seconds += dt;
     this.frames++;
@@ -121,7 +126,8 @@ export class MobileBudget {
     if (this.seconds < 0.8) return tier;
     this.slow = this.late > this.frames * 0.18 ? this.slow + 1 : 0;
     this.good =
-      this.late <= this.frames * 0.03 && !this.cooldown ? this.good + 1 : 0;
+      this.headroom >= this.frames * 0.97 && !this.cooldown ? this.good + 1 : 0;
+    this.headroom = 0;
     this.seconds = this.frames = this.late = this.stalls = 0;
     if (this.slow >= 2) {
       this.reset();

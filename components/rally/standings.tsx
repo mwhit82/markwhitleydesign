@@ -1,5 +1,5 @@
 "use client";
-import {regions,destination} from "../rally-v2/destinations";
+import {courseWeather,destination} from "../rally-v2/destinations";
 import {TimingBoard} from "../rally-v2/timing-board";
 import {useEffect,useRef,useState} from 'react';
 import {cars,formatTime} from './data';
@@ -46,7 +46,7 @@ export function Standings({onClose,presets,stage,selection}:{selection?:StageSel
  };
  const change=(key:keyof typeof filters,value:string)=>{setFilters(f=>({...f,[key]:value,...(key==='stage'?{weather:'',timeOfDay:'',car:'',track:'',laps:''}:{})}));};
  const filterCount=Object.values(preset?[filters.search,filters.car]:filters).filter(Boolean).length;
- const conditions=place?.region?regions[place.region].conditions:filters.stage?stages.find(s=>s.id===biome)!.conditions:Object.keys(weatherNames) as Weather[];
+ const conditions=place?courseWeather(place):filters.stage?stages.find(s=>s.id===biome)!.conditions:Object.keys(weatherNames) as Weather[];
  const drawer=showFilters&&<div className={styles.standingsFilterScrim}><div ref={filterDialog} className={styles.standingsFilterDialog} role="dialog" aria-modal="true" aria-label="Leaderboard filters" data-rally-menu="true" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeFilters();}}}>
    <header><h2>Filter results</h2><button data-menu-back onClick={closeFilters} aria-label="Close filters">×</button></header>
    <div className={styles.standingsFilterBody}>

@@ -37,14 +37,22 @@ export class SurfaceEffects {
   this.splashes=new T.InstancedMesh(new T.IcosahedronGeometry(.13,0),new T.MeshBasicMaterial({color:'#d2e8ea',transparent:true,opacity:.65,depthWrite:false}),SPLASH_CAP);this.splashes.frustumCulled=false;this.splashes.instanceMatrix.setUsage(T.DynamicDrawUsage);this.group.add(this.splashes);
   if(selection.weather==='rain'||selection.stage==='mx'){
    const geo=new T.CircleGeometry(1,18),mat=new T.MeshStandardMaterial({color:'#7d9b9d',roughness:.12,metalness:.15,transparent:true,opacity:.65,depthWrite:false});
-   // Five small depressions inside the existing road, safely away from gates.
-   for(const index of [83,197,395,427,592]){
+   // Sample flat stretches on both sides of the racing line. Keep classic
+   // puddles unchanged and cap V2 water meshes even on long sandbox routes.
+   const sites=seasonal ? Array.from({length:34},(_,i)=>Math.round((i+1)*650/35)) : [83,197,395,427,592];
+   for(const index of sites){
+    if(seasonal && (this.puddles.length>=10 || Math.abs(index-Math.round(index*18/650)*650/18)<5))continue;
     if(rampHeight(index,this.ramps)>.05)continue;
     // The water is a flat sheet. Keep its full footprint off the incline.
     if(seasonal && this.ramps.some(r=>points[index].distanceTo(points[r.index])<16))continue;
     const p=points[index],next=points[index+1],a=Math.atan2(next.x-p.x,next.z-p.z),side=index%2?1:-1;
-    const x=p.x+Math.cos(a)*side,z=p.z-Math.sin(a)*side;
-    const mesh=new T.Mesh(geo,mat);mesh.rotation.set(-Math.PI/2,0,a);mesh.scale.set(4,5.2,1);mesh.position.set(x,.065,z);mesh.renderOrder=1;this.group.add(mesh);this.puddles.push({x,z,y:.065,radius:5.2,angle:a,rx:4,rz:5.2});
+    const offset=seasonal?1.1+2.2*Math.abs(Math.sin(index)):1;
+    const x=p.x+Math.cos(a)*side*offset,z=p.z-Math.sin(a)*side*offset;
+    if(seasonal && (rampHeight(index-6,this.ramps)>.03 || rampHeight(index+6,this.ramps)>.03 ||
+      this.puddles.some(pool=>(pool.x-x)**2+(pool.z-z)**2<28**2)))continue;
+    const rx=seasonal?1.45+1.8*Math.abs(Math.sin(index*.39)):4;
+    const rz=seasonal?2.45+2.7*Math.abs(Math.cos(index*.74)):5.2;
+    const mesh=new T.Mesh(geo,mat);mesh.rotation.set(-Math.PI/2,0,a);mesh.scale.set(rx,rz,1);mesh.position.set(x,.065,z);mesh.renderOrder=1;this.group.add(mesh);this.puddles.push({x,z,y:.065,radius:rz,angle:a,rx,rz});
    }
   }
   this.reset();

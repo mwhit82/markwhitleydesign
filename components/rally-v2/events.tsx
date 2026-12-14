@@ -7,13 +7,13 @@ import {
   timeOfDay,
   type StageSelection,
 } from "../rally/stages";
-import { daily, profile, total, targets } from "./competition";
+import { medals, daily, profile, total, targets } from "./competition";
 import { locations, presets, destination } from "./destinations";
 import styles from "../rally/rally.module.css";
 import s from "./events.module.css";
 
 type Row = { name: string; rank: number; time: number; mine: boolean };
-export const medals = ["Gold", "Silver", "Bronze"];
+
 function EventBoard({ event }: { event?: ReturnType<typeof daily> }) {
   const [board, setBoard] = useState<{
     entries: Row[];
