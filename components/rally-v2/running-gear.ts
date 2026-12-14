@@ -85,6 +85,8 @@ export class RunningGear {
   readonly body = new T.Group();
   readonly wheels: Wheel[];
   private readonly fittings: T.Object3D[] = [];
+  private readonly casters: T.Mesh[] = [];
+  private inGarage?: boolean;
   private readonly raceFaces: T.Mesh[] = [];
   private garageTime = 0;
   private ghost?: T.Group | null;
@@ -115,6 +117,7 @@ export class RunningGear {
     model.add(this.body);
 
     model.traverse((o) => {
+      if (o instanceof T.Mesh && o.castShadow) this.casters.push(o);
       if (o.name.startsWith("garage_detail")) this.fittings.push(o);
     });
     if (this.fittings.length) {
@@ -226,9 +229,15 @@ export class RunningGear {
   ) {
     if (dt <= 0 || this.model !== world.vehicle) return;
     this.updateGhost(world.ghostCar);
-    for (const detail of this.fittings)
-      detail.visible = world.mode === "garage";
-    for (const rim of this.raceFaces) rim.visible = world.mode !== "garage";
+    const garage = world.mode === "garage";
+    if (garage !== this.inGarage) {
+      this.inGarage = garage;
+      // The low morning sun can project a second, conflicting silhouette
+      // across the turntable. Only the axle contact shadow follows it here.
+      for (const mesh of this.casters) mesh.castShadow = !garage;
+      for (const detail of this.fittings) detail.visible = garage;
+      for (const rim of this.raceFaces) rim.visible = !garage;
+    }
     const playback =
       world.mode === "celebrating" ||
       (world.mode === "finished" &&

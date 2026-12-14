@@ -1,3 +1,5 @@
+import { StageFinish } from "./finish";
+import { ContactShadow } from "./contact";
 import * as T from "three";
 import { Shallows } from "./water";
 import { TrialWater } from "../rally/clay-trial-water";
@@ -60,7 +62,7 @@ export class Gantry {
   }
 }
 
-function finishMaterials(model: T.Object3D) {
+function finishMaterials(model: T.Object3D, finish?: StageFinish) {
   // Preserve the imported textures and material sharing across body panels.
   const paintwork = new Map<T.MeshStandardMaterial, T.MeshPhysicalMaterial>();
   const coat = (original: T.Material) => {
@@ -93,6 +95,7 @@ function finishMaterials(model: T.Object3D) {
           m.name,
         );
       if (paint || /glaz|glass|visor|window/i.test(m.name)) {
+        finish?.bind(m, !paint);
         m.roughness = paint ? 0.26 : 0.13;
         m.metalness = paint ? 0.37 : 0.52;
         m.envMapIntensity = paint ? 1.33 : 2.15;
@@ -204,6 +207,7 @@ export class SeasonalPresentation {
     this.gear?.reset();
   }
   clearTyres() {
+    this.finish?.film.reset();
     this.tracks?.reset();
     this.wake?.reset();
   }
@@ -216,7 +220,8 @@ export class SeasonalPresentation {
   private sky?: T.Mesh;
   private sun?: T.DirectionalLight;
   private sunDirection = new T.Vector3();
-  private contact?: T.Mesh;
+  private contact?: ContactShadow;
+  private finish?: StageFinish;
   private gates: Gantry[] = [];
   private shallows?: Shallows;
   private lastCamera = new T.Vector3();
@@ -240,7 +245,7 @@ export class SeasonalPresentation {
   }
 
   finishCar(model: T.Group) {
-    finishMaterials(model);
+    finishMaterials(model, this.finish);
     this.gear = undefined;
     const pivots: T.Object3D[] = [];
     model.traverse((o) => {
@@ -253,6 +258,7 @@ export class SeasonalPresentation {
     )
       return false;
     this.gear = new RunningGear(model, pivots, hero);
+    this.finish?.setAxle(Math.abs(this.gear.wheels[0].z));
     return true;
   }
 
@@ -300,35 +306,8 @@ export class SeasonalPresentation {
           );
       };
     }
-    const shadow = document.createElement("canvas");
-    shadow.width = shadow.height = 96;
-    const ctx = shadow.getContext("2d")!;
-    const falloff = ctx.createRadialGradient(48, 48, 10, 48, 48, 48);
-    falloff.addColorStop(0, "#100c07db");
-    falloff.addColorStop(0.58, "#100c07a8");
-    falloff.addColorStop(1, "#100c0700");
-    ctx.fillStyle = falloff;
-    ctx.fillRect(0, 0, 96, 96);
-    // Bake tyre contact and the occluded underside into the same shadow draw.
-    ctx.filter = "blur(4px)";
-    ctx.fillStyle = "rgba(12,10,12,0.82)";
-    ctx.fillRect(25, 16, 46, 64);
-    ctx.filter = "blur(1.4px)";
-    ctx.fillStyle = "rgba(7,6,5,0.96)";
-    for (const x of [24, 63])
-      for (const y of [23, 63]) ctx.fillRect(x, y, 9, 10);
-    ctx.filter = "none";
-    this.contact = new T.Mesh(
-      new T.PlaneGeometry(4.1, 6.35),
-      new T.MeshBasicMaterial({
-        transparent: true,
-        map: new T.CanvasTexture(shadow),
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    this.contact.renderOrder = 2;
-    w.root.add(this.contact);
+    this.contact = new ContactShadow();
+    w.root.add(this.contact.mesh);
     w.root.traverse((o) => {
       if (
         o.name === "start-gantry" ||
@@ -430,6 +409,13 @@ export class SeasonalPresentation {
     sky.renderOrder = -100;
     sky.frustumCulled = false;
     w.root.add(sky);
+    const finish = (this.finish = new StageFinish(
+      w.selection,
+      stage,
+      this.sunDirection,
+      sky.material.uniforms.horizon.value,
+      sky.material.uniforms.zenith.value,
+    ));
     if (fx.puddles.length && !w.miniature.mobile) {
       const water = (this.water = new TrialWater(
         fx.puddles.map((p) => ({ ...p, depth: 0.02, level: 0.078 })),
@@ -499,7 +485,8 @@ export class SeasonalPresentation {
           discardField(lib);
           return;
         }
-        this.field = new Field(w, stage, lib, height, base);
+        this.field = new Field(w, stage, lib, height, base, finish);
+        finish.map.needsUpdate = true;
         for (const o of fallback) {
           if (w.miniature.mobile) {
             o.removeFromParent();
@@ -600,30 +587,22 @@ export class SeasonalPresentation {
       this.sun.position.copy(target.position).add(this.sunDirection);
     }
     if (this.contact) {
-      this.contact.position.set(
-        p.x,
-        Math.max(0.085, p.y - 0.013 - (w.selected === 9 ? 0.85 : 0)),
-        p.z,
+      const wheel = this.gear?.wheels[0];
+      // The service pad is level. In the race project the patch onto the hill.
+      const level = w.mode === "garage";
+      const road = w.roadHeightAt(p.x, p.z);
+      this.contact.place(
+        w.vehicle,
+        Math.max(this.height?.(p.x, p.z) ?? road, road),
+        level
+          ? 0
+          : (w.roadHeightAt(p.x + 1, p.z) - w.roadHeightAt(p.x - 1, p.z)) * 0.5,
+        level
+          ? 0
+          : (w.roadHeightAt(p.x, p.z + 1) - w.roadHeightAt(p.x, p.z - 1)) * 0.5,
+        wheel ? Math.abs(wheel.x) : 0.85,
+        wheel ? Math.abs(wheel.z) : 1.33,
       );
-      this.contact.rotation.set(-Math.PI / 2, 0, w.vehicle.rotation.y);
-      if (this.height) {
-        const ground = Math.max(
-          this.height(p.x, p.z),
-          w.roadHeightAt(p.x, p.z),
-        );
-        this.contact.position.y = ground + 0.048;
-        (this.contact.material as T.MeshBasicMaterial).opacity =
-          0.86 - Math.min(0.68, Math.max(0, p.y - ground - 0.08) * 0.38);
-        this.contact.rotation.x += Math.atan(
-          (w.roadHeightAt(p.x, p.z - 1) - w.roadHeightAt(p.x, p.z + 1)) * 0.5,
-        );
-        this.contact.rotation.y = Math.atan(
-          (w.roadHeightAt(p.x + 1, p.z) - w.roadHeightAt(p.x - 1, p.z)) * 0.5,
-        );
-      }
-      const wheels = this.gear?.wheels;
-      this.contact.scale.x = wheels?.length ? Math.abs(wheels[0].x) / 0.845 : 1;
-      this.contact.scale.y = wheels?.length ? Math.abs(wheels[0].z) / 1.33 : 1;
     }
     this.field?.update(p, low, reduced ? 0 : dt, camera);
     if (this.motes) {
@@ -666,6 +645,16 @@ export class SeasonalPresentation {
       racing && !!this.fx?.puddles.some((pool) => insidePuddle(pool, p.x, p.z));
     const airborne = racing && !!w.crest?.airborne;
     if (airborne) sound.wet = false;
+    this.finish?.setTime(this.lightTime.value);
+    if (racing)
+      this.finish?.film.advance(
+        dt,
+        speed,
+        slip,
+        sound.shoulder,
+        sound.wet,
+        airborne,
+      );
     if (airborne) this.tracks?.disconnect();
     else if (racing && dt > 0) this.tracks?.update(p, w.angle, slip);
     this.wake?.update(
@@ -767,6 +756,8 @@ export class SeasonalPresentation {
     this.signs.length = 0;
     this.gates = [];
     this.contact = undefined;
+    this.finish?.dispose();
+    this.finish = undefined;
     this.sun = undefined;
     this.shallows?.dispose();
     this.shallows = undefined;

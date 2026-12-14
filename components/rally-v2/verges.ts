@@ -175,6 +175,7 @@ export function serviceRoad(group: T.Group, library: T.Group, stage: string) {
     new T.MeshStandardMaterial({ vertexColors: true }),
     3,
   );
+  cars.name = "service-traffic";
   cars.castShadow = true;
   cars.frustumCulled = false;
   group.add(cars);
@@ -185,7 +186,8 @@ export function serviceRoad(group: T.Group, library: T.Group, stage: string) {
     if (!cars.visible) return;
     for (let i = 0; i < 3; i++) {
       const side = i === 2 ? -1 : 1;
-      m.makeRotationY(side > 0 ? Math.PI : 0).setPosition(
+      // Blender -Y (windscreen and headlights) becomes +Z in the GLB.
+      m.makeRotationY(side < 0 ? Math.PI : 0).setPosition(
         -89 + side * 1.62,
         -0.2,
         side * (((t * 6.1 + i * 87 + 55) % 216) - 108),

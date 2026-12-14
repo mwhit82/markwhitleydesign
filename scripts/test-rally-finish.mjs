@@ -1,0 +1,186 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import * as T from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { moduleUrl } from "./rally-test-loader.mjs";
+const load = async (name) =>
+  import(await moduleUrl(resolve("components/rally-v2/" + name + ".ts")));
+const { serviceRoad } = await load("verges");
+const { ContactShadow } = await load("contact");
+const { RunningGear } = await load("running-gear");
+const { RoadFilm, StageFinish } = await load("finish");
+
+test("All three service vans travel headlamps first, in both lanes and after wrapping", async () => {
+  const data = await readFile("public/rally-v2/field.glb");
+  const { scene } = await new GLTFLoader().parseAsync(
+    data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+    "",
+  );
+  const road = new T.Group(),
+    tick = serviceRoad(road, scene, "forest");
+  const vans = road.getObjectByName("service-traffic");
+  const { position, color } = vans.geometry.attributes;
+  const front = new T.Vector3();
+  let lamps = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (color.getX(i) > 0.95 && color.getY(i) > 0.84) {
+      front.z += position.getZ(i);
+      lamps++;
+    }
+  }
+  assert.ok(lamps > 0);
+  front.normalize();
+  const prev = new T.Matrix4(),
+    next = new T.Matrix4();
+  let wraps = 0;
+  for (let step = 0; step < 80; step++) {
+    tick(step, -66);
+    const start = vans.instanceMatrix.array.slice();
+    tick(step + 1, -66);
+    for (let i = 0; i < vans.count; i++) {
+      prev.fromArray(start, i * 16);
+      vans.getMatrixAt(i, next);
+      const dz = next.elements[14] - prev.elements[14];
+      const delta = dz - 216 * Math.round(dz / 216);
+      if (Math.abs(dz) > 100) wraps++;
+      const heading = front.clone().transformDirection(next);
+      assert.ok(heading.z * delta > 6.09);
+      assert.equal(prev.elements[12], next.elements[12]);
+    }
+  }
+  assert.ok(wraps >= 6);
+  tick(82, 0);
+  assert.equal(vans.visible, false);
+});
+
+test("Garage contact patches match all four wheels through a full rotation and sun shadows return on track", () => {
+  const ctx = {
+    save() {},
+    restore() {},
+    translate() {},
+    scale() {},
+    fillRect() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const shadow = new ContactShadow();
+  const car = new T.Group(),
+    body = new T.Group();
+  body.name = "vehicle_0";
+  car.add(body);
+  const shell = new T.Mesh();
+  shell.name = "garage_detail";
+  shell.castShadow = true;
+  body.add(shell);
+  const pivots = [];
+  for (const side of [-1, 1])
+    for (const axle of [-1, 1]) {
+      const pivot = new T.Group();
+      pivot.position.set(side * 0.837, 0.368, axle * 1.33);
+      pivot.name = "wheel_" + axle + "_" + side;
+      pivot.add(new T.Mesh());
+      body.add(pivot);
+      pivots.push(pivot);
+    }
+  const gear = new RunningGear(car, pivots, true);
+  const w = {
+    vehicle: car,
+    mode: "garage",
+    atmosphere: { reduced: false },
+    selection: { stage: "forest" },
+    velocity: new T.Vector3(),
+    angle: 0,
+  };
+  car.position.set(-64, 0.08, 55);
+  for (let degree = 0; degree <= 360; degree += 3) {
+    car.rotation.y = (degree * Math.PI) / 180;
+    gear.update(w, 1 / 30, 0, false, false, false);
+    assert.equal(shell.castShadow, false);
+    shadow.place(car, 0.04, 0, 0, 0.837, 1.33);
+    for (const wheel of pivots) {
+      const centre = wheel.getWorldPosition(new T.Vector3());
+      const point = shadow.mesh.localToWorld(
+        new T.Vector3(Math.sign(wheel.position.x) * 0.85, 0, wheel.position.z),
+      );
+      assert.ok(Math.hypot(centre.x - point.x, centre.z - point.z) < 1e-6);
+    }
+  }
+  w.mode = "race";
+  gear.update(w, 1 / 60, 0, false, false, false);
+  assert.equal(shell.castShadow, true);
+  shadow.place(car, 0.04, 0.12, -0.32, 0.837, 1.33);
+  const normal = new T.Vector3(0, 1, 0).applyQuaternion(shadow.mesh.quaternion);
+  assert.ok(
+    normal.distanceTo(new T.Vector3(-0.12, 1, 0.32).normalize()) < 1e-6,
+  );
+  w.mode = "garage";
+  gear.update(w, 1 / 30, 0, false, false, false);
+  assert.equal(shell.castShadow, false);
+});
+test("Dirt, slush and water depend on the driven surface and stay attached until rinsed or reset", () => {
+  const run = (stage, weather, hz, verge = false, slip = 0) => {
+    const film = new RoadFilm({ stage, weather });
+    for (let i = 0; i < hz * 10; i++)
+      film.advance(1 / hz, 14, slip, verge, false, false);
+    return film;
+  };
+  const wet = run("forest", "rain", 30),
+    dry = run("forest", "clear", 60);
+  assert.ok(wet.state.x > dry.state.x);
+  assert.ok(dry.state.x > run("mountain", "clear", 60).state.x);
+  assert.ok(run("forest", "rain", 60, true).state.x > wet.state.x);
+  assert.ok(run("forest", "rain", 60, false, 5).state.x > wet.state.x);
+  assert.ok(wet.state.distanceTo(run("forest", "rain", 120).state) < 1e-8);
+  const alpine = run("alpine", "snow", 60);
+  assert.ok(alpine.state.y > alpine.state.x);
+  const before = wet.state.clone();
+  wet.advance(0, 15, 4, false, true, false);
+  wet.advance(1, 0, 0, false, false, false);
+  wet.advance(1, 24, 0, false, true, true);
+  assert.deepEqual(before, wet.state);
+  wet.advance(0.3, 22, 0, false, true, false);
+  assert.ok(wet.state.x < before.x && wet.state.z > 0.9);
+  wet.advance(5, 12, 0, true, false, false);
+  assert.ok(wet.state.z < 0.7);
+  wet.reset();
+  assert.deepEqual(wet.state.toArray(), [0, 0, 0.45]);
+});
+
+test("Nearby tree placements affect the reflection map and share a single texture across paint and glass", () => {
+  const finish = new StageFinish(
+    { stage: "forest", weather: "rain" },
+    "forest",
+    new T.Vector3(0, 1, 0),
+    new T.Color(),
+    new T.Color(),
+  );
+  const pixels = finish.map.image.data;
+  const centre = 4 * (128 * 256 + 128);
+  assert.equal(pixels[centre], 0);
+  finish.addProp("grass", 0, 0, 1);
+  assert.equal(pixels[centre], 0);
+  finish.addProp("beech", 0, 0, 1);
+  assert.equal(pixels[centre], 255);
+  const plate = new T.MeshPhysicalMaterial(),
+    window = new T.MeshStandardMaterial();
+  for (const m of [plate, window]) {
+    finish.bind(m, m === window);
+    const { vertexShader, fragmentShader } = T.ShaderLib.physical;
+    const shader = { vertexShader, fragmentShader, uniforms: {} };
+    m.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.fieldMask.value, finish.map);
+    assert.equal(shader.uniforms.roadFilm.value, finish.film.state);
+    assert.match(shader.fragmentShader, /vec3 ray=/);
+    assert.match(shader.fragmentShader, /float coverage=/);
+  }
+  assert.notEqual(
+    plate.customProgramCacheKey(),
+    window.customProgramCacheKey(),
+  );
+  let count = 0;
+  finish.map.addEventListener("dispose", () => count++);
+  finish.dispose();
+  assert.equal(count, 1);
+});

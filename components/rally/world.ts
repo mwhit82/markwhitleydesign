@@ -694,8 +694,8 @@ export class RallyWorld {
     } catch {
       this.best = null;
     }
-    this.mud=this.selected>=9?null:this.selected===8?createKartCoating(false):createMud(this.selection.stage==="alpine"?"#8b8b79":this.selection.stage==="desert"?"#a17c47":"#6b5035",[5,6,7].includes(this.selected)?3.65:this.selected===4?4.5:4.1);if(this.mud)this.vehicle.add(this.mud);
-    this.snow=this.selected>=9?null:this.selected===8?createKartCoating(true):createSnow([5,6,7].includes(this.selected)?3.65:this.selected===4?4.5:4.1);if(this.snow)this.vehicle.add(this.snow);
+    this.mud=this.presentation||this.selected>=9?null:this.selected===8?createKartCoating(false):createMud(this.selection.stage==="alpine"?"#8b8b79":this.selection.stage==="desert"?"#a17c47":"#6b5035",[5,6,7].includes(this.selected)?3.65:this.selected===4?4.5:4.1);if(this.mud)this.vehicle.add(this.mud);
+    this.snow=this.presentation||this.selected>=9?null:this.selected===8?createKartCoating(true):createSnow([5,6,7].includes(this.selected)?3.65:this.selected===4?4.5:4.1);if(this.snow)this.vehicle.add(this.snow);
     this.callbacks.best(this.best);
     const glowCanvas=document.createElement('canvas');glowCanvas.width=glowCanvas.height=32;const gp=glowCanvas.getContext('2d')!;const gradient=gp.createRadialGradient(16,16,1,16,16,16);gradient.addColorStop(0,'rgba(255,80,50,.8)');gradient.addColorStop(1,'rgba(255,30,10,0)');gp.fillStyle=gradient;gp.fillRect(0,0,32,32);const glowTexture=new T.CanvasTexture(glowCanvas);
     for(const rear of this.brakeLamps){const halo=new T.Sprite(new T.SpriteMaterial({map:glowTexture,color:'#ff4935',transparent:true,depthWrite:false,opacity:0}));halo.name='brake-halo';halo.position.copy(rear.position);halo.position.z-=.08;halo.scale.set(1.6,1.6,1);this.vehicle.add(halo);this.brakeHalos.push(halo);}
@@ -728,7 +728,8 @@ export class RallyWorld {
         this.axle=Math.abs(visual.wheels[0].position.z);
         this.wheelOffset=Math.abs(visual.wheels[0].position.x);
       }
-      visual.fitCoatings();model.position.copy(fallback.position);model.quaternion.copy(fallback.quaternion);this.root.remove(fallback);releaseVisual(fallback);this.vehicle=model;this.root.add(model);this.visual=visual;this.host.dataset.visualModel=String(index);this.brakeLamps=visual.rear;this.wheels=[];
+      if(!this.presentation)visual.fitCoatings();
+      model.position.copy(fallback.position);model.quaternion.copy(fallback.quaternion);this.root.remove(fallback);releaseVisual(fallback);this.vehicle=model;this.root.add(model);this.visual=visual;this.host.dataset.visualModel=String(index);this.brakeLamps=visual.rear;this.wheels=[];
       if(!this.presentation)textureClay(model,clayMaps());if(index===9)model.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial){m.normalScale.set(.025,.025);if(m.name.startsWith('glass'))m.roughness=.35;}});if(this.presentation?.finishCar(model))visual.wheels.length=0; // V2 owns the four suspension pivots.
       void this.prepareGhost();
     }catch{/* Keep the local car when the detailed model cannot be loaded. */}

@@ -275,6 +275,7 @@ export class Field {
     library: T.Group,
     height: (x: number, z: number) => number,
     base: T.Mesh,
+    finish?: import("./finish").StageFinish,
   ) {
     this.mobile = !!world.miniature?.mobile;
     const index = new RouteIndex(world.points),
@@ -304,6 +305,7 @@ export class Field {
       size: number,
       angle = random() * Math.PI * 2,
     ) => {
+      finish?.addProp(key, x, z, size);
       const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
       if (key === "footbridge")
         this.bridges.push(new T.Vector3(x, height(x, z), z));
