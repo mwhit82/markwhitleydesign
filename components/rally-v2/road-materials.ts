@@ -108,6 +108,12 @@ export function prepareRoad(
       shader.uniforms.elapsed = lightTime;
       shader.uniforms.rainDepth = environment.moisture;
       shader.uniforms.courseExtent = extent;
+      // Read the baked hollows before moving cloud shadows or tyre marks
+      // change the road colour. Rain can deepen the sheen but never move it.
+      const wetSurface = wet
+        ? `float wetPatch=1.-smoothstep(.012,.086,diffuseColor.g);
+           shade*=1.-rainDepth*(.075+.08*wetPatch);`
+        : "";
       // The base plane has only four vertices. Evaluate the same moving
       // cloud cover as the terrain using continuous world-space road UVs.
       shader.fragmentShader =
@@ -117,7 +123,7 @@ export function prepareRoad(
           `#include <color_fragment>
             vec2 ground=(vMapUv-.5)*vec2(170.,-160.)*courseExtent;
             float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
-            shade*=1.-rainDepth*(.12+.065*sin(ground.x*.44+ground.y*.36));
+            ${wetSurface}
             float pressed=texture2D(roadWear,vMapUv).r;
             shade*=1.-pressed*.35;
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.084,.039,.018),rainDepth*pressed*.42);
@@ -127,19 +133,16 @@ export function prepareRoad(
         shader.fragmentShader = shader.fragmentShader.replace(
           "diffuseColor.rgb*=shade;",
           `diffuseColor.rgb*=shade;
-           float rainFilm=(1.-smoothstep(.025,.114,diffuseColor.g))*(.52+.48*sin(ground.y*1.3+sin(ground.x*.8)+elapsed*.86));
-           diffuseColor.rgb+=vec3(.038,.062,.091)*rainFilm*rainFilm*(.45+rainDepth);`,
+           diffuseColor.rgb+=vec3(.016,.026,.038)*wetPatch*wetPatch*(.35+.65*rainDepth)*shade;`,
         );
       if (wet && !mobile)
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
             // Darker pockets in the baked gravel catch a broken sky reflection.
-            float film=1.-smoothstep(.031,.095,diffuseColor.g+.055*(texelRoughness.r-.49));
-            float ripple=.87+.13*sin(ground.y*2.3+sin(ground.x*1.4)+elapsed*1.12);
-            film*=ripple*(.55+.45*rainDepth);
+            float film=wetPatch*(1.-.24*texelRoughness.r)*(.55+.45*rainDepth);
             roughnessFactor=mix(.69,roughnessFactor*.56,film);
-            totalEmissiveRadiance+=vec3(.068,.093,.129)*film*film*shade;`,
+            totalEmissiveRadiance+=vec3(.043,.064,.086)*film*film*shade;`,
         );
     };
   }

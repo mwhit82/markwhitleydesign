@@ -297,3 +297,23 @@ test("outcrops reuse ground grain without modifying the terrain sampler or addin
   assert.ok(uv.array.every(Number.isFinite));
   assert.ok(Math.max(...uv.array) - Math.min(...uv.array) > 1 / 24);
 });
+
+test("wet roads anchor reflections to the surface on mobile and desktop", async () => {
+  const { prepareRoad } = await load("road-materials");
+  for (const mobile of [true, false]) {
+    const road = new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial());
+    const selection = { stage: "mountain", region: "japan", track: 1, weather: "rain" };
+    const moisture = { value: 1 };
+    prepareRoad({ selection, miniature: { mobile } }, road, { moisture }, { value: 10 });
+    const shader = {
+      uniforms: {},
+      fragmentShader: "#include <color_fragment>\n#include <roughnessmap_fragment>",
+    };
+    road.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.rainDepth, moisture);
+    const surface = shader.fragmentShader.split("float wetPatch=")[1];
+    assert.match(surface, /diffuseColor\.g.*;[\s\S]*diffuseColor\.rgb\*=shade/);
+    assert.doesNotMatch(surface, /elapsed|sin\(|cos\(/);
+    assert.match(surface, mobile ? /wetPatch\*wetPatch/ : /wetPatch.*texelRoughness/);
+  }
+});
