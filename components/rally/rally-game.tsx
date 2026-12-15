@@ -117,8 +117,10 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
   const [muted, setMuted] = useState(false);
   const [replayEnabled,setReplayEnabled]=useState(true);
   const [watchingReplay, setWatchingReplay] = useState(false);
+  const [cinematic,setCinematic]=useState(true);
   const wasWatching = useRef(false);
   const showReplay = (watch: boolean) => {
+    if(api.current)api.current.cinematic=cinematic;
     if (api.current?.setReplayView(watch)) setWatchingReplay(watch);
   };
   const [graphics,setGraphics]=useState<import('./miniature').Graphics>('high');
@@ -702,6 +704,10 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             <button type="button" data-menu-default onClick={() => showReplay(false)}>
               <HudIcon name="left"/> Back to results
             </button>
+            {edition && <button type="button" data-camera-switch aria-pressed={cinematic} aria-label="Cinematic replay" onClick={()=>{
+              if(api.current)api.current.cinematic=!cinematic;
+              setCinematic(!cinematic);
+            }}>{cinematic?"Trackside":"Overhead"} <span aria-hidden="true">↻</span></button>}
           </div>
         )}
         {mode === "finished"&&!watchingReplay&&replayEnabled&&<div className={styles.replayFrame} data-replay-overlay={edition?"":undefined} aria-hidden="true"><b>▶ {label("Replay")}</b></div>}

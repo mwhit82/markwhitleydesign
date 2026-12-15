@@ -179,3 +179,53 @@ export function recordFinish(
   }
   return { sectors, splits, level, goals, advanced, times: p.times, saved };
 }
+
+// Read existing local bests on demand so earlier runs count too. A new
+// personal best replaces a result, never duplicates a trophy.
+export function cabinet() {
+  const rows: {
+    name: string;
+    selection: StageSelection;
+    car: number;
+    time: number;
+    level: number;
+  }[] = [];
+  const prefix = "rally2:pocket-rally-best-";
+  const saved = new Map<string, { time: number; car: number }>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const time = Number(localStorage.getItem(key));
+      const car = Number(key.slice(-1));
+      if (!positive(time) || !/-[0-7]$/.test(key)) continue;
+      const course = key.slice(prefix.length, -2);
+      if ((saved.get(course)?.time ?? Infinity) > time)
+        saved.set(course, { time, car });
+    }
+  } catch {
+    return rows;
+  }
+  if (!saved.size) return rows;
+  for (const { name } of locations) {
+    const preset = presets[name];
+    for (const track of [1, 2, 3] as const)
+      for (const weather of courseWeather(preset))
+        for (const reverse of [false, true])
+          for (const timeOfDay of [
+            "midday",
+            "sunrise",
+            "sunset",
+            "night",
+          ] as const) {
+            const selection = { ...preset, track, weather, reverse, timeOfDay };
+            const best = saved.get(boardKey(selection));
+            if (!best) continue;
+            const level = targets(selection).findIndex(
+              (t) => Math.round(best.time * 100) <= Math.round(t * 100),
+            );
+            rows.push({ name, selection, ...best, level });
+          }
+  }
+  return rows;
+}

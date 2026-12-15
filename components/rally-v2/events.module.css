@@ -85,3 +85,40 @@
 .goals span:first-child b {
   color: #ffea36;
 }
+.cups {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:6px;
+}
+.cups div {
+  padding:10px 2px;
+  text-align:center;
+  background:linear-gradient(150deg,#ffffff19,#ffffff04);
+  border:1px solid #ffffff24;
+  border-radius:14px;
+}
+.cups img {
+  width:min(17vw,84px);
+  height:auto;
+  display:block;
+  margin:0 auto 6px;
+}
+.events .records li {
+  align-items:center;
+  padding:10px;
+}
+.records small {
+  display:block;
+  margin-top:4px;
+  color:var(--rally-muted,#dedde5);
+}
+.records b {
+  text-align:right;
+  font-size:16px;
+  font-style:italic;
+}
+.events progress {
+  width:100%;
+  height:8px;
+  accent-color:var(--accent,#ffe000);
+}

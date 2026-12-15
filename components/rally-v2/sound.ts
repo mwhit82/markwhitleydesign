@@ -45,6 +45,7 @@ export class SeasonalSound {
   selection: StageSelection;
   shoulder = false;
   wet = false;
+  shower = 1;
   pan = 0;
   stream = 0;
   traffic = 0;
@@ -362,9 +363,9 @@ export class SeasonalSound {
       2,
       4800,
       this.selection.weather === "rain"
-        ? 0.059
+        ? 0.074 * this.shower
         : this.selection.weather === "snow"
-          ? 0.009
+          ? 0.013 * this.shower
           : 0,
       1.15,
     );

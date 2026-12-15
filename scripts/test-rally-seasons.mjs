@@ -1622,3 +1622,130 @@ test("night lamps share two draws, clear obstacles and align the light map to wo
   assert.equal(uv.getY(0), 0.375);
   releaseVisual(new T.Group().add(...rig, road));
 });
+
+test("Verge plants keep the mobile triangle budget and darken toward the roots", async () => {
+  const { tuft } = await load("rally-v2/undergrowth");
+  for (const name of ["fern", "bracken", "grass", "sedge", "straw"]) {
+    const g = tuft(name);
+    const { position, color, normal } = g.attributes;
+    assert.equal(position.count / 3, /fern|bracken/.test(name) ? 88 : 28);
+    assert.ok(color.getY(2) > color.getY(0));
+    for (let i = 0; i < normal.count; i++)
+      assert.ok(new T.Vector3().fromBufferAttribute(normal, i).length() > 0.99);
+    g.dispose();
+  }
+});
+
+test("Terrain contact shadows follow the van without overwriting floodlight coordinates", async () => {
+  const { groundContacts } = await load("rally-v2/undergrowth");
+  const base = new T.Mesh(new T.PlaneGeometry(240, 240), new T.MeshStandardMaterial());
+  const lights = base.geometry.attributes.uv.clone();
+  base.geometry.setAttribute("uv1", lights);
+  const stamp = groundContacts(base, 1);
+  stamp("service", 0, 0, 0, 1);
+  stamp("rescue", 10, 0, Math.PI / 2, 1);
+  const map = base.material.aoMap;
+  const sample = (x, z) => map.image.data[(512 + z * 4) * 1024 + 512 + x * 4];
+  assert.equal(map.channel, 2);
+  assert.equal(base.geometry.attributes.uv1, lights);
+  assert.ok(sample(0, 2) < sample(2, 0));
+  assert.ok(sample(12, 0) < sample(10, 2));
+  assert.equal(sample(5, 0), 255);
+  let released = false;
+  map.addEventListener("dispose", () => { released = true; });
+  releaseVisual(base);
+  assert.ok(released);
+});
+
+test("Road wear leaves compacted wheel paths, loose banks and patchy rain film", async () => {
+  const { roadPixels } = await load("rally-v2/road");
+  const straight = Array.from({ length: 101 }, (_, i) => new T.Vector3(0, 0, i - 50));
+  const size = 1024;
+  const bake = (stage, wet = false) => roadPixels(straight, stage, wet, size).pixels;
+  const sample = (pixels, lateral, channel = 0) => {
+    let sum = 0, count = 0;
+    for (let z = 210; z < 814; z++) {
+      for (const sign of [-1, 1]) {
+        const x = Math.floor(size * (0.5 + sign * lateral / 170));
+        sum += pixels[(z * size + x) * 4 + channel];
+        count++;
+      }
+    }
+    return sum / count;
+  };
+  const dry = bake("forest"), rain = bake("forest", true);
+  for (const pixels of [dry, rain, bake("desert"), bake("alpine")]) {
+    assert.ok(sample(pixels, 0.96) + 8 < sample(pixels, 1.5));
+    assert.ok(sample(pixels, 0.96) + 6 < sample(pixels, 0));
+  }
+  const darkening = (channel) => sample(dry, 0.96, channel) - sample(rain, 0.96, channel);
+  assert.ok(darkening(0) > darkening(2) + 6);
+  assert.equal(sample(dry, 5.6, 3), sample(rain, 5.6, 3));
+  let damp = 0, soaked = 0;
+  for (let z = 210; z < 814; z++) {
+    const k = (z * size + 518) * 4;
+    if (dry[k] - rain[k] < 15) damp++;
+    if (dry[k] - rain[k] > 25) soaked++;
+  }
+  assert.ok(damp > 20 && soaked > 20);
+});
+
+test("Utah outcrops and plants stay within their original mesh budgets", async () => {
+  const { desertProp, sandstoneGrain } = await load("rally-v2/badlands");
+  const budgets = {
+    sandstone: 188, mesa0: 188, mesa1: 376, mesa2: 564,
+    agave: 32, pear: 342, yucca: 104, saguaro: 446,
+  };
+  for (const [key, limit] of Object.entries(budgets)) {
+    const g = desertProp(key);
+    assert.ok(g.index.count > 0 && g.index.count <= limit * 3, key);
+    for (const attribute of Object.values(g.attributes))
+      assert.ok(attribute.array.every(Number.isFinite), key);
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.min.y < 0.1 && g.boundingBox.max.y > 0.4, key);
+    g.dispose();
+  }
+  assert.equal(desertProp("rescue"), undefined);
+  const grain = sandstoneGrain();
+  assert.ok(grain.image.data.byteLength <= 256 * 256 * 4);
+  assert.ok(grain.generateMipmaps);
+  grain.dispose();
+});
+
+test("Utah arch openings stay clear between the piers and share the rock texture", async () => {
+  const { canyonLandmark, sandstoneGrain } = await load("rally-v2/badlands");
+  const grain = sandstoneGrain();
+  for (const variant of [0, 2, 3]) {
+    const mesh = canyonLandmark(variant, grain);
+    assert.equal(mesh.material.map, grain);
+    const ray = new T.Raycaster(new T.Vector3(0, 3, 12), new T.Vector3(0, 0, -1));
+    assert.equal(ray.intersectObject(mesh).length, 0);
+    ray.ray.direction.set(0, 1, 0);
+    ray.ray.origin.z = 0;
+    assert.ok(ray.intersectObject(mesh).length);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  grain.dispose();
+});
+
+test("Utah arch shadows stay attached to both feet with an open gap at night", async () => {
+  const { canyonLandmark, sandstoneGrain, shadeCanyon } = await load("rally-v2/badlands");
+  const { groundContacts } = await load("rally-v2/undergrowth");
+  const arch = canyonLandmark(0, sandstoneGrain());
+  arch.position.set(12, 0, 6);
+  arch.rotation.y = Math.PI / 2;
+  const base = new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial());
+  const stamp = groundContacts(base, 1);
+  const data = base.material.aoMap.image.data;
+  const shade = (x, z) => data[(512 + 4 * z) * 1024 + 512 + 4 * x];
+  shadeCanyon(0, arch, null, stamp);
+  assert.ok(shade(12, 1) < 100 && shade(12, 11) < 100);
+  assert.ok(shade(12, 6) > 220);
+  assert.equal(shade(17, 6), 255);
+  shadeCanyon(0, arch, new T.Vector3(-0.5, 1, 0).normalize(), stamp);
+  assert.ok(shade(17, 6) < 170);
+  assert.equal(shade(7, 6), 255);
+  releaseVisual(arch);
+  releaseVisual(base);
+});

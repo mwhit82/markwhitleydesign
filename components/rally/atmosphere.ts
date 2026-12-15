@@ -58,6 +58,7 @@ export class Atmosphere {
  private cameras:T.InstancedMesh;
  private confetti:T.InstancedMesh;
  private floor:T.InstancedMesh;
+ readonly railSites: {x:number;z:number;angle:number}[]=[];
  private spectators:{x:number;z:number;angle:number;photo:boolean;road:T.Vector3;excursion:number;progress:number;finish:boolean;camera:number;press?:{origin:T.Vector3;dir:T.Vector3;trigger:number}}[]=[];
  private clock=0;
  private reservedPath:T.Vector3[];
@@ -139,7 +140,8 @@ export class Atmosphere {
      this.people.setColorAt(count*3+part,new T.Color(part===0?'#344a54':part===1?colors[count%6]:['#ecc49e','#bc8868','#805d48'][count%3]));
     }
     if(photo){this.dummy.position.set(chosen.x+Math.sin(a)*.4,1.55,chosen.z+Math.cos(a)*.4);this.dummy.rotation.set(0,a,0);this.dummy.scale.setScalar(1);this.dummy.updateMatrix();camera.setMatrixAt(photoCount-1,this.dummy.matrix);}
-    if(!excursion){const barrier=box(1.2,.12,.12,'#f5d8a3',chosen.x+Math.sin(a)*.7,.8,chosen.z+Math.cos(a)*.7);barrier.rotation.y=a;}
+    if(!excursion && supporters)this.railSites.push({x:chosen.x+Math.sin(a)*.7,z:chosen.z+Math.cos(a)*.7,angle:a});
+    else if(!excursion){const barrier=box(1.2,.12,.12,'#f5d8a3',chosen.x+Math.sin(a)*.7,.8,chosen.z+Math.cos(a)*.7);barrier.rotation.y=a;}
     count++;
    }
   }
@@ -159,7 +161,7 @@ export class Atmosphere {
   for(let i=0;i<100;i++)this.confetti.setColorAt(i,new T.Color(colors[i%6]));
   this.confetti.visible=false;this.group.add(this.floor,this.confetti);
  }
- crowdDistance(car:T.Vector3){let distance=Infinity;for(const p of this.spectators)distance=Math.min(distance,Math.hypot(car.x-p.x,car.z-p.z));return distance;}
+ crowdDistance(car:T.Vector3){let distance=Infinity;for(const p of this.spectators)distance=Math.min(distance,(car.x-p.x)**2+(car.z-p.z)**2);return Math.sqrt(distance);}
  reserved(x:number,z:number) {
   const p=new T.Vector3(x,0,z);
   return p.distanceTo(this.layout.center)<15 || this.reservedPath.some(q=>p.distanceTo(q)<10);

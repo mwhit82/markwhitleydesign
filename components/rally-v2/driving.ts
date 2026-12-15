@@ -35,9 +35,16 @@ export function cornerGrip(
 
 // Loosen the rear on corner entry without making small corrections twitchy.
 // Carry more front traction again as the car approaches 45 degrees of slip.
-export function frontBite(speed: number, lateral: number, steer: number, throttle: number) {
+export function frontBite(
+  speed: number,
+  lateral: number,
+  steer: number,
+  throttle: number,
+) {
   const slip = Math.abs(lateral) / Math.max(1, speed);
-  const turnIn = lateral * steer >= 0 ? throttle * steer * steer : 0;
+  // Build rotation progressively at partial lock. Keep the same limits
+  // at full lock and restore bite immediately on opposite lock.
+  const turnIn = lateral * steer >= 0 ? throttle * Math.abs(steer) ** 1.65 : 0;
   const release = Math.min(1, Math.max(0, (0.98 - slip) / 0.34));
   const normal = 0.31 - 0.16 * Math.min(1, Math.abs(lateral) / 16);
   return normal * (1 - 0.55 * turnIn * release);

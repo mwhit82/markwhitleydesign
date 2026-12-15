@@ -126,6 +126,14 @@ for (let i = 0; i < vertices.count; i++) {
 }
 stone.computeVertexNormals();
 const turret = new T.CylinderGeometry(0.47, 0.5, 1, 12);
+// Close the open ends of pitched roofs without a second building draw.
+const gable = new T.BufferGeometry();
+gable.setAttribute(
+  "position",
+  new T.Float32BufferAttribute([0, 0, -0.5, 0, 1, 0, 0, 0, 0.5], 3),
+);
+gable.computeVertexNormals();
+
 function cottage(
   m: Model,
   x: number,
@@ -138,9 +146,112 @@ function cottage(
   trim: number,
 ) {
   const slate = 0x38343a;
+  const stonework = roof === 0xb85636;
+  const eaves = w * 0.47;
+  const ridge = y + h + w * 0.255;
+  const ledge = y + h - 0.03;
+  m.part(slate, x, ledge, z, w * 1.08, 0.11, w * 0.927);
+  m.part(roof, x, ridge + 0.076, z, w * 1.14, 0.15, 0.23);
+  // Side gables, bargeboards and standing seams on the two roof slopes.
+  for (const end of [-1, 1]) {
+    const sideX = x + end * w * 0.501;
+    m.part(
+      color,
+      sideX,
+      y + h - 0.01,
+      z,
+      1,
+      0.257 * w,
+      0.86 * w,
+      0,
+      0,
+      0,
+      gable,
+    );
+    for (const sign of [-1, 1]) {
+      m.part(
+        trim,
+        x + end * w * 0.557,
+        y + h + w * 0.12,
+        z + sign * w * 0.228,
+        0.083,
+        0.245,
+        w * 0.562,
+        sign * 0.51,
+      );
+      m.part(
+        slate,
+        x + end * w * 0.47,
+        y + h * 0.48,
+        z + sign * w * 0.424,
+        0.075,
+        h,
+        0.087,
+      );
+    }
+    m.part(
+      trim,
+      sideX + end * 0.04,
+      y + h + w * 0.091,
+      z,
+      0.08,
+      w * 0.112,
+      w * 0.122,
+    );
+    m.part(
+      0x263239,
+      sideX + end * 0.09,
+      y + h + w * 0.091,
+      z,
+      0.045,
+      w * 0.085,
+      w * 0.088,
+    );
+    if (!stonework) {
+      for (let k = 0; k < 10; k++) {
+        m.part(
+          k % 2 ? 0x6e3929 : 0x70332b,
+          sideX + end * 0.008,
+          y + ((k + 0.6) * h) / 10,
+          z,
+          0.025,
+          0.025,
+          w * 0.816,
+        );
+      }
+    }
+  }
   m.part(color, x, y + h / 2 - 0.3, z, w, h + 0.6, w * 0.82);
   m.part(0x837767, x, y + 0.13, z, w + 0.14, 0.32, w * 0.82 + 0.13);
   for (const sign of [-1, 1]) {
+    m.part(slate, x, ledge, z + sign * eaves, w * 1.14, 0.108, 0.105);
+    const seam = stonework ? 0x913f2c : roof === 0xeaf3ff ? 0xd4e1eb : 0x5a5452;
+    if (roof !== 0xeaf3ff) {
+      for (let i = -5; i <= 5; i++)
+        m.part(
+          seam,
+          x + i * w * 0.098,
+          y + h + w * 0.12 + 0.126,
+          z + sign * (w * 0.228 + 0.062),
+          0.044,
+          0.04,
+          w * 0.56,
+          sign * 0.51,
+        );
+    }
+    for (const side of [-1, 1]) {
+      const cx = x + side * w * 0.27;
+      for (let floor = 1; floor < h - 0.18; floor += 1.72) {
+        const cz = z + sign * (w * 0.46 + 0.04);
+        m.part(trim, cx, y + floor - 0.5, cz, 1.09, 0.09, 0.19);
+        if (sign < 0) {
+          m.part(trim, cx, y + floor, cz, 0.91, 1, 0.095);
+          m.part(0x3b5263, cx, y + floor, cz - 0.065, 0.74, 0.85, 0.051);
+        }
+        m.part(slate, cx, y + floor, cz + sign * 0.1, 0.045, 0.91, 0.059);
+        m.part(slate, cx, y + floor, cz + sign * 0.1, 0.79, 0.046, 0.059);
+      }
+    }
     m.part(
       roof,
       x,
@@ -192,6 +303,8 @@ function cottage(
     }
   }
   m.part(slate, x, y + 0.83, z + w * 0.42, 0.87, 1.67, 0.19);
+  m.part(0xbca288, x, y + 0.12, z + w * 0.43 + 0.32, 1.38, 0.24, 0.74);
+  m.part(trim, x, y + 1.78, z + w * 0.43 + 0.2, 1.45, 0.1, 0.66, 0.17);
   m.part(0xa59988, x + w * 0.27, y + h + 0.91, z - 0.4, 0.58, 1.7, 0.6);
   m.part(slate, x + w * 0.27, y + h + 1.8, z - 0.4, 0.71, 0.18, 0.69);
 }
@@ -516,6 +629,21 @@ export function landmark(s: StageSelection, variant: number) {
     cottage(m, -2, 0.78, 0, 7, 4.6, 0x932b24, snow, snow);
     cottage(m, 4, 0.8, -1, 3.5, 7.2, 0xa63a30, snow, snow);
     m.part(0x34414c, 4, 10, -1, 4.5, 4.5, 4.5, 0, 0, 0, cone);
+    m.part(0xdcdfe5, 4, 7.88, -1, 4.13, 0.25, 4.13);
+    m.part(0x303539, 4, 12.64, -1, 0.09, 1.3, 0.09);
+    for (const sign of [-1, 1]) {
+      m.part(0x632e23, 4 + sign * 1.55, 6, -1, 0.18, 3.75, 3.55);
+      for (let j = -1; j <= 1; j++)
+        m.part(
+          0x231f1d,
+          4 + sign * 1.69,
+          6.87,
+          -1 + j * 0.58,
+          0.19,
+          1.06,
+          0.34,
+        );
+    }
   } else {
     cottage(m, 2, 0.7, -1, 6, 3.35, 0x8e4a30, 0x453931, 0xe9dabe);
     for (const x of [-5, -2])

@@ -1,3 +1,4 @@
+import {ReplayDirector,shower} from "../rally-v2/director";
 import {specialVehicle,addHoverLights} from './special-vehicle';
 import {mountainStage,courseScale,stageVehicle} from './stages';
 import {pacedFrame} from './frame-pacing';
@@ -235,6 +236,9 @@ export class RallyWorld {
   lapTimes:number[]=[];
   resultReplay:Replay|null=null;
   replayClock=0;
+  cinematic=true;
+  private director=new ReplayDirector();
+  get directing(){return this.cinematic && this.watchingReplay && !!this.presentation && !this.atmosphere.reduced;}
   private watchingReplay = false;
   get replayEnabled() { return this.watchingReplay || this.backgroundReplay; }
   private backgroundReplay=!(typeof matchMedia!=="undefined"&&matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -603,7 +607,17 @@ export class RallyWorld {
       this.plume=new RallyPlume(weather==='rain'?'#adbdc4':weather==='snow'?'#e7eeee':stage.dust,weather==='rain',this.atmosphere.reduced);this.root.add(this.plume.group);
     }
   }
-  updateWeather(dt:number){if(this.precipitation){this.precipitation.object.geometry.setDrawRange(0,this.precipitation.count*(this.precipitation.object instanceof T.LineSegments?2:1)*(this.miniature.low?.5:1));this.precipitation.update(dt,this.vehicle.position);}}
+  updateWeather(dt:number){
+    if(!this.precipitation)return;
+    const wet=this.selection.weather==="rain"||this.selection.weather==="snow";
+    const replay=this.mode==="finished"&&this.replayEnabled;
+    const intensity=this.presentation && wet && !this.atmosphere.reduced
+      ? shower(replay?this.replayClock:this.mode==="race"?this.time:0) : 1;
+    if(this.presentation)this.presentation.sound.shower=intensity;
+    const count=Math.round(this.precipitation.count*(this.miniature.low?.5:1)*intensity);
+    this.precipitation.object.geometry.setDrawRange(0,count*(this.precipitation.object instanceof T.LineSegments?2:1));
+    this.precipitation.update(dt,this.vehicle.position,count);
+  }
   routeProgress(p:{x:number;z:number}){const i=this.nearest(p.x,p.z).index,a=this.points[Math.min(i,649)],b=this.points[Math.min(i+1,650)],dx=b.x-a.x,dz=b.z-a.z;return Math.min(i,649)+T.MathUtils.clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/Math.max(.0001,dx*dx+dz*dz),-.5,1);}
   nearest(x: number, z: number) {
     const key=x+","+z,cached=this.nearestCache.get(key);if(cached)return cached;
@@ -855,7 +869,7 @@ export class RallyWorld {
   setReplayView(watch: boolean) {
     if (watch && (this.mode !== "finished" || !this.resultReplay)) return false;
     this.watchingReplay = watch;
-    if(watch&&this.presentation)this.unlockAudio();
+    if(watch&&this.presentation){this.unlockAudio();if(this.resultReplay&&this.director)this.director.prepare(this.resultReplay,this.floor);}
     if(this.audio)this.audio.replayMotor=watch;
     if (watch) { this.replayClock = 0;this.report=-Infinity; this.checkpointEffects?.seek(0); }
     else if (!this.backgroundReplay) this.parkAfterReplay();
@@ -1074,7 +1088,7 @@ export class RallyWorld {
     if(nextFrame===null)return;this.renderedAt=nextFrame;
     this.nearestCache.clear();this.metrics.cpuStart();
     const frameDt=(now-(this.last||now))/1000;
-    const dt = Math.min(frameDt, 0.04);
+    const dt = Math.min(frameDt, 0.04)*(this.directing && this.resultReplay ? this.director.rate(this.replayClock,this.resultReplay.time) : 1);
     this.last = now;
     const pad = navigator.getGamepads?.()?.find((p) => p?.connected);
     let steer = 0,
@@ -1391,7 +1405,7 @@ export class RallyWorld {
           else target.y -= 8;
         }
         desired=target.clone().add(new T.Vector3(26+motion*4,29-motion*3,29-motion*4));
-        if(this.watchingReplay&&!this.atmosphere.reduced){
+        if(this.watchingReplay&&!this.directing&&!this.atmosphere.reduced){
           const t=this.replayClock,r=this.resultReplay;
           const a=replayPose(r,Math.max(0,t-.55)),b=replayPose(r,Math.min(r.time,t+.55));
           const bend=a&&b?Math.sin((b.angle-a.angle)*.5):0;
@@ -1404,6 +1418,14 @@ export class RallyWorld {
         // Cut to the start on entry and each loop instead of flying across the course.
         if (this.watchingReplay && this.replayClock <= dt) this.camera.position.copy(desired);
         this.camera.zoom=1.45+motion*.12;
+        if(this.directing){
+          target.copy(this.vehicle.position);
+          target.y+=.74;
+          const shot=this.director.frame(this.resultReplay,this.replayClock,target,this.viewport.width/Math.max(1,this.viewport.height));
+          desired=shot.position;
+          this.camera.position.copy(desired);
+          this.camera.zoom=shot.zoom;
+        }
       }else{
         target.add(new T.Vector3(8,0,-8));desired=target.clone().add(new T.Vector3(24,22,30));this.camera.zoom=1.1;
       }

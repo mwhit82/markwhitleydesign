@@ -32,14 +32,17 @@ export class WeatherParticles {
   }
   this.object.frustumCulled=false;this.update(0,new T.Vector3());
  }
- update(dt:number,center:T.Vector3){
-  for(let i=0;i<this.count;i++){
+ update(dt:number,center:T.Vector3,count=this.count){
+  for(let i=0;i<count;i++){
    const j=i*3;this.centers[j]=((this.centers[j]+dt*(this.snow?1.5:6)+35)%70)-35;
    this.centers[j+1]=(this.centers[j+1]-dt*(this.rain?25:this.snow?3:1)+30)%30;
-   const x=this.centers[j]+center.x,y=this.centers[j+1],z=this.centers[j+2]+center.z,k=i*(this.rain?6:3);
+   const x=this.centers[j]+center.x,y=this.centers[j+1]+center.y,z=this.centers[j+2]+center.z,k=i*(this.rain?6:3);
    this.positions[k]=x;this.positions[k+1]=y;this.positions[k+2]=z;
    if(this.rain){this.positions[k+3]=x-.3;this.positions[k+4]=y+1.5;this.positions[k+5]=z;}
   }
-  this.object.geometry.attributes.position.needsUpdate=true;
+  const attr=this.object.geometry.attributes.position as T.BufferAttribute;
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0,count*(this.rain?6:3));
+  attr.needsUpdate=true;
  }
 }

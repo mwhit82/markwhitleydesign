@@ -47,7 +47,10 @@ export function streams(
         const at = (t: number, offset = 0) => {
           const w =
             side *
-              (clearance + 1.8 + 0.54 * Math.sin(t * 0.36) + 0.65 * Math.sin(t * 0.16)) +
+              (clearance +
+                1.8 +
+                0.54 * Math.sin(t * 0.36) +
+                0.65 * Math.sin(t * 0.16)) +
             offset;
           return { x: p.x + d.x * t + d.z * w, z: p.z + d.z * t - d.x * w };
         };
@@ -212,7 +215,11 @@ export function serviceRoad(group: T.Group, library: T.Group, stage: string) {
   group.add(lines);
   const cars = new T.InstancedMesh(
     source.geometry,
-    new T.MeshStandardMaterial({ vertexColors: true }),
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.49,
+    }),
     3,
   );
   cars.name = "service-traffic";

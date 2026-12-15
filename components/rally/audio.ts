@@ -312,9 +312,13 @@ export class RallyAudio {
     this.layers[3].source.playbackRate.setTargetAtTime(mix.rate,time,.14);
     this.layers[3].gain.gain.setTargetAtTime(mix.lift,time,.12);
     const celebration=this.mode==='celebrating'||this.mode==='finished';
-    const crowd=this.mode==='race'?crowdLevel(this.crowdDistance):celebration?.04*Math.max(0,Math.min(1,(this.finishUntil-time)/3)):0;
+    const crowd=motorMode==='race'?crowdLevel(this.crowdDistance):celebration?.04*Math.max(0,Math.min(1,(this.finishUntil-time)/3)):0;
     this.crowdLoop?.gain.gain.setTargetAtTime(crowd,time,.3);
-    if(this.mode==='race'&&this.crowdDistance<25&&time>=this.nextCheer){this.nextCheer=time+7;this.cheer('crowd-cheer',crowdLevel(this.crowdDistance)*1.4);}
+    if(motorMode==='race'&&this.crowdDistance<25&&time>=this.nextCheer){
+      const excitement=this.sound&&this.drive.speed>10&&(this.drive.sliding||(this.drive.corner??0)>.7);
+      this.nextCheer=time+(excitement?4:7);
+      this.cheer('crowd-cheer',crowdLevel(this.crowdDistance)*(excitement?1.95:1.4));
+    }
     if(celebration)for(const layer of this.cheers)layer.gain.gain.setTargetAtTime(this.finishGain*Math.max(0,Math.min(1,(this.finishUntil-time)/2)),time,.3);
   }
   pause() {

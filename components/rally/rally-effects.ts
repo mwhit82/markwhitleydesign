@@ -51,12 +51,14 @@ export function internationalFlags(positions:T.Vector3[], breeze?:{value:number}
     .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv.x=flagOffset+.002+uv.x*.968;")
     .replace("#include <begin_vertex>",`#include <begin_vertex>
       float span=uv.x*8.;
-      float phase=span*10.-breeze*4.3+flagOffset*31.+uv.y*.58;
+      float gust=sin(breeze*1.63+instanceMatrix[3].x*.13+instanceMatrix[3].z*.07);
+      float phase=span*10.-breeze*4.3+flagOffset*31.+uv.y*.58+gust*.85;
       float ripple=sin(phase)+.27*sin(phase*2.1);
-      transformed.z+=span*.21*ripple;
-      transformed.y+=span*(.086*ripple-.18*span);
-      transformed.x-=span*.16;
-      fold=.84+.14*cos(phase)+.09*cos(phase*2.1);`);
+      transformed.z+=span*((.20+.065*gust)*ripple+.19*gust);
+      transformed.y+=span*(.086*ripple-(.21-.11*gust)*span);
+      transformed.x-=span*(.19-.08*gust);
+      float hem=1.-smoothstep(.0,.045,min(uv.y,1.-uv.y));
+      fold=(.85+.16*cos(phase)+.09*cos(phase*2.1))*(1.-.22*hem);`);
    s.fragmentShader="varying float fold;\n"+s.fragmentShader.replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.rgb*=fold;");
   };
  }

@@ -1,3 +1,7 @@
+import { windScale } from "./air";
+import { canyonLandmark, desertProp, sandstoneGrain, shadeCanyon } from "./badlands";
+import { spectatorRail } from "./park";
+import { groundContacts, shadeDirect, sunlightShadows, tuft } from "./undergrowth";
 import { TerrainWindow } from "./terrain-window";
 import { valueNoise } from "./noise";
 import { landmark, hillsideDetails } from "./landmarks";
@@ -506,6 +510,7 @@ export class Field {
     base: T.Mesh,
     finish?: import("./finish").StageFinish,
     towers: { x: number; z: number }[] = [],
+    powder = {value:0},
   ) {
     this.mobile = !!world.miniature?.mobile;
     if (this.mobile && base.geometry instanceof T.PlaneGeometry)
@@ -528,6 +533,15 @@ export class Field {
       return stage === "mountain" ? "maple" : "beech";
     };
     const rock = snowy ? "snowrock" : stage === "desert" ? "sandstone" : "granite";
+    // Leave the Namib dunes and their original plant library alone.
+    const utah = stage === "desert" && region !== "namibia";
+    const grain = utah ? sandstoneGrain() : undefined;
+    const grove = valueNoise(853);
+    const contact = groundContacts(base, extent);
+    const light = daylight(world.selection);
+    const desertSun = utah && light.shadow ? light.direction : null;
+    // Desktop already renders dynamic shadows from the directional light.
+    const cast = sunlightShadows(contact, light.direction, this.mobile ? light.shadow : 0);
     const add = (
       key: string,
       x: number,
@@ -536,6 +550,7 @@ export class Field {
       angle = random() * Math.PI * 2,
     ) => {
       if (key === "fan") {
+        contact(key,x,z,angle,size);
         // Preserve the seeded placement sequence used for the rest of the field.
         const turn = (random() - 0.5) * 0.45;
         world.atmosphere.supporters?.add(
@@ -548,6 +563,12 @@ export class Field {
         return;
       }
       finish?.addProp(key, x, z, size);
+      // A separate noise field keeps the rest of the seeded course unchanged.
+      if (groundCover.test(key) && key !== "grit")
+        size *= 0.81 + 0.29 * grove(x * 0.34, z * 0.34);
+      const mesa = key.startsWith("mesa");
+      contact(mesa ? "sandstone" : key, x, z, angle, size);
+      if (!groundCover.test(key)) cast(key, x, z, size, angle);
       const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
       if (key === "footbridge")
         this.bridges.push(new T.Vector3(x, height(x, z), z));
@@ -600,10 +621,15 @@ export class Field {
       hillsideDetails(this.group, world.selection, world.points, height, index);
     // The physics generator owns every obstacle position. Keep its exact order and radius.
     for (const [i, site] of (world.sites ?? []).entries()) {
-      const model = landmark(world.selection, i);
+      const model = grain
+        ? canyonLandmark(i, grain)
+        : landmark(world.selection, i);
       const { x, z } = site;
       model.position.set(x, height(x, z), z);
       model.rotation.y = 0.24 + 0.34 * Math.sin(i * 6.9);
+      if (grain) shadeCanyon(i, model, this.mobile ? desertSun : null, contact);
+      if (!grain || model.name === "landmark-outcrop")
+        cast("site", x, z, 1, model.rotation.y);
       model.userData.anchor = site.anchor;
       this.group.add(model);
       occupied.push({ x, z, r: 10 });
@@ -620,6 +646,13 @@ export class Field {
       if (verge !== this.group) this.group.add(verge);
       const drive = serviceRoad(verge, library, stage);
       if (drive) this.traffic = (t, x) => drive(t, x - verge.position.x);
+    }
+    // Keep the photo positions in one culled batch with the same slope
+    // sampling as the spectators. Never put a rail across a moving fan.
+    for (const {x,z,angle} of world.atmosphere.railSites ?? []) {
+      const cell = buckets.get("rail") ?? {key:"rail", items:[] as Placement[]};
+      cell.items.push({x,z,y:height(x,z),size:1,angle,tint:1});
+      buckets.set("rail",cell);
     }
     const firstBank = occupied.length;
     if (!yard || yard.features >= 2)
@@ -734,7 +767,6 @@ export class Field {
           add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
       }
     }
-    const grove=valueNoise(853);
     for (let i = 0; i < (yard ? yard.features * 200 : 1760); i++) {
       const x = (random() * 244 - 122) * (yard ? 1.6 : 1),
         z = (random() * 244 - 122) * (yard ? 1.6 : 1);
@@ -827,7 +859,12 @@ export class Field {
       snowy ? 0xc0cfdb : stage === "desert" ? 0xb75c37 : 0x928578,
     );
     for (let i = 0; i < pebbleCount; i++) {
-      const light = 0.73 + 0.29 * pebble.attributes.position.getY(i);
+      // Warp coincident corners identically to keep each stone watertight.
+      const pos = pebble.attributes.position;
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const fracture = grove(8*x + y, 7*z - 3*y);
+      pos.setXYZ(i, x * (1 + .19 * fracture), y * .82 + .09 * fracture, z + .23*x);
+      const light = 0.54 + 0.52 * y + 0.13 * fracture;
       pebbleColors.setXYZ(
         i,
         stoneTint.r * light,
@@ -835,11 +872,19 @@ export class Field {
         stoneTint.b * light,
       );
     }
+    pebble.computeVertexNormals();
     pebble.setAttribute("color", pebbleColors);
     const wind = this.wind,
       driver = this.driver;
     const earth = base.material as T.MeshStandardMaterial;
     earth.onBeforeCompile = (shader) => {
+      if(world.selection.weather==="snow"){
+        shader.uniforms.powder=powder;
+        shader.vertexShader="uniform float powder;\n"+shader.vertexShader.replace("#include <color_vertex>",`
+          #include <color_vertex>
+          vColor.rgb=mix(vColor.rgb,vec3(.79,.85,.92),.36*powder*smoothstep(.2,.72,vColor.b));`);
+      }
+      if (this.mobile) shader.fragmentShader = shadeDirect(shader.fragmentShader);
       shader.uniforms.drift = wind;
       shader.vertexShader =
         "uniform float drift;\n" +
@@ -851,19 +896,30 @@ export class Field {
       `,
         );
     };
+    earth.customProgramCacheKey = () => "field-" + this.mobile + "-" + world.selection.weather;
     earth.needsUpdate = true;
     // Matte roadside surfaces only need diffuse lighting on mobile.
     // Keep the car, road, glass and water on their full materials.
     const matte = (roughness: number) => this.mobile
       ? new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide})
       : new T.MeshStandardMaterial({vertexColors:true, side:T.DoubleSide, roughness});
+    const windPower = {
+      value: world.atmosphere.reduced ? 0 : windScale(world.selection.weather),
+    };
+    const gustShader = `uniform float windPower;
+      float gustAt(vec2 p, float time){
+        float phase=dot(p,vec2(.135,.042));
+        return windPower*(.53+.46*sin(time*1.35-phase)+.28*sin(time*2.17-phase*1.8));
+      }
+    `;
     const leaf = matte(0.92);
     leaf.onBeforeCompile = (shader) => {
+      shader.uniforms.windPower = windPower;
       shader.uniforms.breeze = wind;
       shader.uniforms.velocity = this.speed;
       shader.uniforms.driver = driver;
       shader.vertexShader =
-        "uniform vec3 driver; uniform float breeze; uniform float velocity;\n" +
+        gustShader + "uniform vec3 driver; uniform float breeze; uniform float velocity;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
@@ -873,7 +929,11 @@ export class Field {
         if(position.y>1.6&&delta.z>0.) transformed*=smoothstep(2.8,6.5,length(delta.xy));
         float wake=(1.-smoothstep(1.,5.,length(rel.xz)))*velocity*max(position.y,0.);
         transformed.xz+=rel.xz*wake*.19;
-        transformed.x+=sin(breeze*1.6+instanceMatrix[3].x+position.y*.5)*max(position.y,0.)*.023;
+        float gust=gustAt(instanceMatrix[3].xz,breeze);
+        float blade=max(position.y,0.);
+        vec2 bend=vec2(gust,.31*gust+.16*sin(breeze*2.6+instanceMatrix[3].z)*windPower);
+        transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))*blade*.12;
+        transformed.y-=min(blade,.8)*gust*gust*.055;
       `,
         );
     };
@@ -1000,7 +1060,7 @@ export class Field {
         );
         map.colorSpace = T.SRGBColorSpace;
         map.anisotropy = 2;
-        const color = daylight(world.selection).canopy;
+        const color = light.canopy;
         material = new T.MeshBasicMaterial({
           map,
           alphaTest: 0.33,
@@ -1011,23 +1071,34 @@ export class Field {
         const wind = this.wind,
           driver = this.driver;
         material.onBeforeCompile = (shader) => {
+          shader.uniforms.windPower = windPower;
           shader.uniforms.breeze = wind;
           shader.uniforms.driver = driver;
           shader.vertexShader =
-            "uniform float breeze;uniform vec3 driver;\n" +
+            gustShader + "uniform float breeze;uniform vec3 driver;\n" +
             tile(shader.vertexShader).replace(
               "#include <begin_vertex>",
               `#include <begin_vertex>
-              transformed.x+=sin(breeze*1.42+instanceMatrix[3].x)*uv.y*uv.y*.19;
               vec3 origin=instanceMatrix[3].xyz;
+              float gust=gustAt(origin.xz,breeze);
+              vec2 sway=(viewMatrix*vec4(1.,0.,.31,0.)).xy;
+              transformed.xy+=uv.y*uv.y*(sway*gust*.44+vec2(.084*sin(breeze*2.4+origin.z)*windPower,0.));
               vColor.rgb*=.92+.075*sin(origin.x*.087+origin.z*.17+breeze*.24)+.04*cos(origin.z*.207-breeze*.18);
               vec3 delta=mat3(viewMatrix)*(origin-driver-vec3(0.,.75,0.));
               float size=length(instanceMatrix[1].xyz);
               float cover=delta.z>0.?smoothstep(2.8,3.2+4.5*size,length(delta.xy)):1.;
               transformed*=cover;
-              // Keep the trunk planted as the crown clears the car.
-              transformed.y-=(1.-cover)*2.96;
+              // The Cycles plates were baked at 42 degrees elevation.
+              // Anchor the painted root to the terrain even on low replay passes.
+              float tilt=clamp(viewMatrix[1].y,.38,1.);
+              transformed.y=(transformed.y+2.96*cover)*(.75+.25*tilt/.74);
             `,
+            ).replace(
+              "#include <project_vertex>",
+              `vec4 mvPosition = modelViewMatrix * vec4(origin-vec3(0.,4.*size,0.),1.);
+               mvPosition.xy+=size*transformed.xy;
+               mvPosition.z+=size*4.*viewMatrix[1].z;
+               gl_Position=projectionMatrix*mvPosition;`,
             );
         };
         const shadow = new T.MeshDepthMaterial({
@@ -1077,31 +1148,58 @@ export class Field {
       this.group.add(mesh);
       return mesh;
     };
+    const rail = spectatorRail();
+    rail.material.dispose();
+    const desert = new Map<string, T.BufferGeometry>();
+    let sandstone: typeof still | undefined;
+    const herbs = new Map<string, T.BufferGeometry>();
     const temp = new T.Object3D(),
       tone = new T.Color();
     for (const { key, items } of buckets.values()) {
       const source = library.getObjectByName(key);
-      const geometry =
+      if (/^(grass|straw|sedge|fern|bracken)$/.test(key) && !herbs.has(key))
+        herbs.set(key, tuft(key));
+      if (utah && !desert.has(key)) {
+        const prototype = desertProp(key);
+        if (prototype) desert.set(key, prototype);
+      }
+      const eroded = desert.has(key) && /^(mesa|sandstone)/.test(key);
+      if (eroded && !sandstone) {
+        sandstone = matte(0.93);
+        sandstone.map = grain ?? null;
+        sandstone.onBeforeCompile = still.onBeforeCompile;
+      }
+      const geometry = key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
         key === "grit"
           ? pebble
           : source instanceof T.Mesh
             ? source.geometry
-            : undefined;
+            : undefined);
       if (!geometry) continue;
       const detail = groundCover.test(key);
       const mesh = new T.InstancedMesh(
         geometry,
-        /^(marshalFlag|windsock)/.test(key)
-          ? moving
-          : botanical.test(key)
-            ? leaf
-            : still,
+        eroded && sandstone
+          ? sandstone
+          : /^(marshalFlag|windsock)/.test(key)
+            ? moving
+            : botanical.test(key)
+              ? leaf
+              : still,
         items.length,
       );
       mesh.name = "season-" + key;
       items.forEach(({ x, y, z, angle, size, tint }, i) => {
         temp.position.set(x, y - 0.016, z);
         temp.scale.setScalar(size);
+        if (key === "fence") temp.scale.x *= 3.12;
+        if (key === "grit") temp.scale.set(size * (1.25 - .28*tint), size * (.35 + .65*tint), size * tint);
+        if (herbs.has(key)) temp.scale.y *= 0.63 + 0.35 * tint;
+        if (desert.has(key)) {
+          const variation = grove(x * .38, z * .38);
+          temp.scale.y *= .98 + .29 * variation;
+          temp.scale.z *= 1.02 - .19 * variation;
+        }
         temp.rotation.set(0, angle, 0);
         temp.updateMatrix();
         mesh.setMatrixAt(i, temp.matrix);
@@ -1143,7 +1241,6 @@ export class Field {
     low: boolean,
     dt: number,
     camera?: T.Camera,
-    serviceView = false,
   ) {
     this.wind.value += dt;
     this.speed.value =
@@ -1189,7 +1286,6 @@ export class Field {
       const visible = distance < (c.detail ? (low ? 43 : 69) : low ? 81 : 113);
       const shadow = c.shadow && distance < (low ? 42 : 65);
       const useAtlas =
-        !serviceView &&
         c.canopy &&
         Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
       if (c.canopy) {

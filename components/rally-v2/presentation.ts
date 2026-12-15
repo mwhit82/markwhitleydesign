@@ -1,6 +1,7 @@
 import { createRange } from "./range-sky";
 import { Supporters } from "./supporters";
-import { daylight } from "./daylight";
+import { daylight, followHaze } from "./daylight";
+import { shareGroundShade } from "./undergrowth";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
@@ -50,6 +51,11 @@ export class Gantry {
     for (const mesh of gate.children) {
       if (!(mesh instanceof T.Mesh) || mesh.position.y < 1) continue;
       const mat = mesh.material;
+      if (this.sponsor && mat.map && mesh.geometry instanceof T.PlaneGeometry) {
+        // Each side of the bridge has its own sign. Face each outwards.
+        mat.side = T.FrontSide;
+        mesh.rotation.y = mesh.position.z < 0 ? Math.PI : 0;
+      }
       mat.transparent = true;
       mat.depthWrite = false;
       mat.forceSinglePass = true;
@@ -287,12 +293,13 @@ export class SeasonalPresentation {
   private water?: TrialWater;
   private hidden: T.Object3D[] = [];
   private clock = 0;
+  private readonly powder = { value: 0 };
   private lampDriver = new T.Vector3();
   private lightTime = { value: 0 };
 
-  private motes?: T.Points;
   private sky?: T.Mesh;
   private range?: ReturnType<typeof createRange>;
+  private haze?: {fog: T.Fog; near:number; far:number};
   private sunlight = 1;
   private sun?: T.DirectionalLight;
   private sunDirection = new T.Vector3();
@@ -368,6 +375,7 @@ export class SeasonalPresentation {
     this.clock = 0;
 
     roadFinish(road, wet, w.miniature.mobile);
+    this.powder.value = 0;
     if (isScenic(stage) && !w.miniature.mobile) {
       const layer = road.material as T.MeshStandardMaterial;
       layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course");
@@ -392,6 +400,25 @@ export class SeasonalPresentation {
             float film=1.-smoothstep(.031,.095,diffuseColor.g+.055*(texelRoughness.r-.49));
             roughnessFactor=mix(.72,roughnessFactor*.7,film);
             totalEmissiveRadiance+=vec3(.068,.093,.129)*film*film*shade;`,
+          );
+      };
+    }
+    if (w.selection.weather === "snow") {
+      const layer = road.material as T.MeshStandardMaterial;
+      const previous = layer.onBeforeCompile;
+      const cacheKey = layer.customProgramCacheKey();
+      layer.customProgramCacheKey = () => cacheKey + "-snowfall";
+      layer.onBeforeCompile = (shader, renderer) => {
+        previous.call(layer, shader, renderer);
+        shader.uniforms.powder = this.powder;
+        shader.fragmentShader =
+          "uniform float powder;\n" +
+          shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `
+          #include <color_fragment>
+          float bank=smoothstep(.23,.73,diffuseColor.b);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.81,.87,.94),powder*(.12+.38*bank));`,
           );
       };
     }
@@ -524,6 +551,7 @@ export class SeasonalPresentation {
             : 10
           : 0);
       fog.color.copy(light.horizon);
+      this.haze = { fog, near: fog.near, far: fog.far };
     }
     const sky = (this.sky = new T.Mesh(
       new T.SphereGeometry(257, 32, 16),
@@ -622,30 +650,6 @@ export class SeasonalPresentation {
       w.root.add(this.shallows.sheets);
       this.hidden.push(this.shallows.sheets);
     }
-    if (!w.atmosphere.reduced && !w.miniature.mobile && !snowy) {
-      const pos = new T.BufferAttribute(new Float32Array(180 * 3), 3);
-      for (let i = 0; i < pos.count; i++)
-        pos.setXYZ(
-          i,
-          ((i * 17.37) % 58) - 29,
-          (i * 2.391) % 10,
-          ((i * 7.19) % 58) - 29,
-        );
-      const geo = new T.BufferGeometry();
-      geo.setAttribute("position", pos);
-      this.motes = new T.Points(
-        geo,
-        new T.PointsMaterial({
-          color: night ? 0xb5d6ff : stage === "mountain" ? 0xff9516 : 0xffecae,
-          size: stage === "mountain" ? 0.135 : 0.064,
-          transparent: true,
-          opacity: night ? 0.27 : 0.68,
-          depthWrite: false,
-        }),
-      );
-      this.motes.frustumCulled = false;
-      w.root.add(this.motes);
-    }
     const generation = this.generation;
     this.ready = fieldLibrary()
       .then((lib) => {
@@ -657,7 +661,23 @@ export class SeasonalPresentation {
           discardField(lib);
           return;
         }
-        this.field = new Field(w, stage, lib, footing, base, finish, towers);
+        this.field = new Field(
+          w,
+          stage,
+          lib,
+          footing,
+          base,
+          finish,
+          towers,
+          this.powder,
+        );
+        const shade = (base.material as T.MeshStandardMaterial).aoMap;
+        if (w.miniature.mobile && shade && light.shadow) {
+          const extent = courseScale(w.selection);
+          shareGroundShade(road, shade, extent);
+          const bank = w.root.getObjectByName("jump-earth");
+          if (bank instanceof T.Mesh) shareGroundShade(bank, shade, extent);
+        }
         finish.map.needsUpdate = true;
         for (const o of fallback) {
           if (w.miniature.mobile) {
@@ -701,6 +721,7 @@ export class SeasonalPresentation {
     const range = { ...tracks.drawRange };
     const scissor = r.getScissor(new T.Vector4()),
       test = r.getScissorTest();
+    const restoreRims = this.gear?.warmRims();
     const shadows = r.shadowMap.autoUpdate;
     try {
       r.setScissor(0, 0, 8, 8);
@@ -718,6 +739,7 @@ export class SeasonalPresentation {
         checkpoints.preview(() => r.render(w.scene, camera));
       }
     } finally {
+      restoreRims?.();
       r.shadowMap.autoUpdate = shadows;
       r.setScissor(scissor);
       r.setScissorTest(test);
@@ -758,6 +780,13 @@ export class SeasonalPresentation {
     const speed = w.velocity.length();
     this.clock += dt;
     this.lightTime.value = reduced ? 0 : this.clock;
+    if (this.haze) {
+      const { fog, near, far } = this.haze;
+      if (w.mode === "garage") {
+        fog.near = near;
+        fog.far = far;
+      } else followHaze(fog, camera, p, near, far);
+    }
     this.sky?.position.copy(camera.position);
     this.range?.update(
       camera,
@@ -793,42 +822,15 @@ export class SeasonalPresentation {
         wheel ? Math.abs(wheel.z) : 1.33,
       );
     }
-    this.field?.update(
-      p,
-      low,
-      reduced ? 0 : dt,
+    this.field?.update(p, low, reduced ? 0 : dt, camera);
+    w.atmosphere.supporters?.update(
       camera,
-      !!w.selection.tour && w.mode === "celebrating",
+      this.lightTime.value,
+      !reduced &&
+        (w.mode === "race" || w.mode === "celebrating" || w.mode === "finished")
+        ? p
+        : undefined,
     );
-    w.atmosphere.supporters?.update(camera, this.lightTime.value);
-    if (this.motes) this.motes.visible = !low;
-    if (this.motes && !low && dt > 0) {
-      const attr = this.motes.geometry.attributes.position;
-      const x = Math.floor(p.x / 58) * 58,
-        z = Math.floor(p.z / 58) * 58;
-      for (let i = 0; i < attr.count; i++) {
-        const dx =
-          attr.getX(i) + x - p.x + dt * (1.7 + 0.6 * Math.sin(this.clock + i));
-        const dz = attr.getZ(i) + z - p.z;
-        const dist = dx * dx + dz * dz;
-        const kick =
-          dist < 42 && attr.getY(i) < 2.8 ? speed * dt * (1 - dist / 42) : 0;
-        attr.setXYZ(
-          i,
-          p.x -
-            x +
-            T.MathUtils.euclideanModulo(dx + 29 + kick * dx * 0.42, 58) -
-            29,
-          (attr.getY(i) + 10 - dt * 0.88 + kick * 0.88) % 10,
-          p.z -
-            z +
-            T.MathUtils.euclideanModulo(dz + 29 + kick * dz * 0.42, 58) -
-            29,
-        );
-      }
-      attr.needsUpdate = true;
-      this.motes.position.set(x, 0, z);
-    }
     const racing = w.mode === "race",
       sound = this.sound;
     const slip = Math.abs(
@@ -853,6 +855,12 @@ export class SeasonalPresentation {
       this.recover();
       this.finish?.film.reset();
     }
+    const elapsed = replaying
+      ? w.replayClock
+      : w.mode === "garage"
+        ? 0
+        : w.time;
+    this.powder.value = reduced ? 0 : 1 - Math.exp(-elapsed / 22);
     const bladeTime = replaying
       ? w.replayClock
       : racing || w.mode === "paused"
@@ -890,7 +898,7 @@ export class SeasonalPresentation {
       airborne,
       roadDistance,
     );
-    this.air?.update(w, this.field, dt);
+    this.air?.update(w, this.field, dt, this.height);
     let waterDistance = Infinity;
     const across = this.lastCamera
       .set(1, 0, 0)
@@ -990,9 +998,9 @@ export class SeasonalPresentation {
     this.shallows?.dispose();
     this.shallows = undefined;
     this.field = undefined;
-    this.motes = undefined;
     this.range = undefined;
     this.sky = undefined;
+    this.haze = undefined;
     this.fx = undefined;
     this.hidden = [];
     this.gear = undefined;

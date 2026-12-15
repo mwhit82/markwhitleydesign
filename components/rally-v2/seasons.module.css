@@ -1766,3 +1766,18 @@
     margin-top: 6px;
   }
 }
+
+.preview [data-replay-view] {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  max-width:calc(100% - var(--safe-left) - var(--safe-right));
+}
+.preview [data-replay-view] [data-camera-switch] {
+  color:var(--accent);
+  justify-content:center;
+  min-width:112px;
+}
+@media (prefers-reduced-motion:reduce){
+  .preview [data-replay-view] [data-camera-switch]{display:none}
+}

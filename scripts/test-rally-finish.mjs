@@ -283,3 +283,180 @@ test("Tyres and moving rims share the body film and preserve spoke animation", (
   }
   finish.dispose();
 });
+
+test("Trackside cameras hold each shot, slow at jumps and normalise on flat ground", async () => {
+  const { ReplayDirector, shower } = await load("director");
+  const director = new ReplayDirector();
+  const replay = {
+    version: 2,
+    time: 8,
+    samples: Array.from({ length: 33 }, (_, i) => [
+      i / 4,
+      0,
+      i * 3,
+      0,
+      i === 8 ? 8 : 6,
+      0,
+      0,
+    ]),
+  };
+  director.prepare(replay, () => 6);
+  assert.ok(director.rate(2, 8) < 0.6);
+  assert.equal(director.rate(5, 8), 1);
+  assert.ok(director.rate(7.9, 8) < 0.6);
+  const view = (t) =>
+    director.frame(replay, t, new T.Vector3(0, 6, t * 12), 0.48);
+  assert.deepEqual(view(1).position, view(2).position);
+  assert.notDeepEqual(view(1).position, view(4).position);
+  for (let i = 0; i < 900; i++)
+    assert.ok(shower(i / 10) > 0.43 && shower(i / 10) <= 1);
+});
+
+test("The cabinet recognises existing personal bests once per course and keeps Classic separate", async (t) => {
+  const { presets } = await load("destinations");
+  const { cabinet } = await load("competition");
+  const { boardKey } = await import(
+    await moduleUrl(resolve("components/rally/stages.ts"))
+  );
+  const saved = globalThis.localStorage;
+  t.after(() => {
+    globalThis.localStorage = saved;
+  });
+  const prefix = "pocket-rally-best-" + boardKey(presets.Finland) + "-";
+  const storage = new Map([
+    [prefix + "0", "12"],
+    ["rally2:" + prefix + "0", "24"],
+    ["rally2:" + prefix + "3", "23"],
+  ]);
+  globalThis.localStorage = {
+    length: storage.size,
+    key: (i) => [...storage.keys()][i],
+    getItem: (k) => storage.get(k),
+  };
+  const records = cabinet();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].car, 3);
+  assert.equal(records[0].level, 0);
+});
+
+test("Haze stays at the same depth relative to the driver across replay cuts", async () => {
+  const { daylight, followHaze } = await load("daylight");
+  const { presets } = await load("destinations");
+  const camera = new T.OrthographicCamera();
+  const fog = new T.Fog(0xffffff);
+  const car = new T.Vector3(64, 15, -40);
+  for (const preset of Object.values(presets)) {
+    const light = daylight(preset);
+    for (const distance of [24, 53.55, 76]) {
+      camera.position.copy(car).addScaledVector(new T.Vector3(.6, .8, 0), distance);
+      camera.lookAt(car);
+      followHaze(fog, camera, car, light.near, light.far);
+      assert.ok(fog.near > 0 && fog.far > fog.near);
+      assert.ok(Math.abs(fog.near - distance - light.near + 53.55) < 1e-5);
+      assert.ok(T.MathUtils.smoothstep(distance, fog.near, fog.far) < .1);
+    }
+  }
+});
+
+test("Mobile shadows change sides at sunset, soften in rain and leave floodlights clear", async () => {
+  const { sunlightShadows, groundContacts, shareGroundShade } = await load("undergrowth");
+  const { daylight } = await load("daylight");
+  const terrain = new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial());
+  const stamp = groundContacts(terrain, 1);
+  const map = terrain.material.aoMap;
+  const sample = (timeOfDay, weather) => {
+    const light = daylight({stage:"forest", timeOfDay, weather});
+    map.image.data.fill(255);
+    const cast = sunlightShadows(stamp, light.direction, light.shadow);
+    cast("beech",0,0,1,0);
+    let left=0, right=0;
+    for (let y=384;y<640;y++) for(let x=384;x<640;x++) {
+      const value = 255 - map.image.data[y*1024+x];
+      if (x<512) left+=value;
+      else right+=value;
+    }
+    return [left,right];
+  };
+  const dawn=sample("sunrise","clear"), dusk=sample("sunset","clear");
+  assert.ok(dawn[1]>dawn[0] && dusk[0]>dusk[1]);
+  assert.ok(sample("sunset","rain")[0] < dusk[0]);
+  assert.deepEqual(sample("night","clear"),[0,0]);
+  const road=new T.Mesh(new T.PlaneGeometry(128,128), new T.MeshStandardMaterial());
+  road.rotation.x=-Math.PI/2;
+  const lights=road.geometry.attributes.uv.clone();
+  road.geometry.setAttribute("uv1",lights);
+  shareGroundShade(road,map,1);
+  assert.equal(road.material.aoMap,map);
+  assert.equal(road.geometry.attributes.uv1,lights);
+  assert.equal(road.geometry.attributes.uv2.getY(0),.25);
+  road.geometry.dispose();
+  road.material.dispose();
+  terrain.geometry.dispose();
+  terrain.material.dispose();
+  map.dispose();
+});
+
+const { Air, windScale } = await load("air");
+
+test("Wind follows the terrain and leaves stay still when playback stops", () => {
+  const air = new Air();
+  const w = {
+    vehicle: new T.Group(),
+    miniature: { mobile: true },
+    mode: "finished",
+    velocity: new T.Vector3(),
+    selection: { stage: "mountain", weather: "clear" },
+  };
+  const floor = (x, z) => 14 + x * 0.12 - z * 0.24;
+  air.update(w, undefined, 0.5, floor);
+  const { mesh } = air;
+  const { motion, density } = mesh.geometry.attributes;
+  const matrix = new T.Matrix4();
+  const kinds = new Set();
+  for (let i = 0; i < mesh.count; ++i) {
+    mesh.getMatrixAt(i, matrix);
+    const { x, y, z } = new T.Vector3().setFromMatrixPosition(matrix);
+    assert.ok(y > floor(x, z));
+    assert.ok(density.getX(i) > 0);
+    kinds.add(motion.getX(i));
+  }
+  assert.deepEqual(kinds, new Set([1, 2]));
+  const frame = mesh.instanceMatrix.array.slice();
+  air.update(w, undefined, 0, floor);
+  assert.deepEqual(mesh.instanceMatrix.array, frame);
+  air.update(w, undefined, 0.25, floor);
+  assert.notDeepEqual(mesh.instanceMatrix.array, frame);
+});
+
+test("Mobile wind effects stay within budget across quality and weather changes", () => {
+  assert.ok(windScale("wind") > windScale("clear"));
+  assert.ok(windScale("fog") < windScale("clear"));
+  const air = new Air();
+  const w = {
+    vehicle: new T.Group(),
+    miniature: { mobile: true, low: false },
+    mode: "race",
+    velocity: new T.Vector3(10, 0, 14),
+  };
+  for (const [stage, weather] of [
+    ["desert", "wind"],
+    ["forest", "snow"],
+    ["mountain", "rain"],
+    ["alpine", "clear"],
+  ]) {
+    w.selection = { stage, weather };
+    for (const low of [true, false]) {
+      w.miniature.low = low;
+      for (let i = 0; i < 24; i++) {
+        w.vehicle.position.set(-543 + i * 7, 0, -220 - i * 3);
+        air.update(w, undefined, 0.1);
+        const { instanceMatrix, count } = air.mesh;
+        assert.ok(count <= (low ? 11 : 33));
+        if (count) {
+          assert.equal(instanceMatrix.updateRanges[0].count, count * 16);
+          assert.ok(instanceMatrix.array.every(Number.isFinite));
+        }
+      }
+    }
+  }
+});

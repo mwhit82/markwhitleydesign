@@ -176,25 +176,46 @@ export function roadPixels(
     const lateral = Math.sqrt(wear[k]);
     // Rolling contact polishes the bed. Loose aggregate accumulates just
     // outside the two ruts. Individual passes vary with camber and moisture.
-    const tyre = Math.abs(Math.abs(lateral + 0.08 * bed + 0.045 * chip) - 0.96);
-    const rut =
-      (1 - smooth(tyre / 1.02)) *
-      (0.53 + 0.37 * broad + 0.26 * chip + 0.19 * bed);
-    const clean = 1 - smooth((Math.abs(lateral) - 1.38) / 1.45);
-    const loose = 1 - smooth(Math.abs(tyre - 0.72) / 0.32);
-    const texture = broad * 12 + bed * 10 + chip * 10 + grit * (6 + bank * 14);
+    const offset = lateral - 0.96 + 0.09 * bed + 0.046 * chip;
+    const tyre = Math.abs(offset);
+    const clean = 1 - smooth((lateral - 1.38) / 1.45);
+    const contact = smooth(0.68 + 0.33 * broad + 0.23 * bed + 0.16 * chip);
+    const rut = (1 - smooth(tyre / (0.81 + 0.16 * bed))) * contact;
+    const channel = (1 - smooth(tyre / 0.36)) * contact;
+    // Crumbled lips outside the contact patch, broader on the far side
+    // where the wheels throw displaced soil out of the line.
+    const lip =
+      (1 - smooth(Math.abs(tyre - 0.53 - 0.08 * chip) / 0.3)) *
+      contact *
+      (offset > 0 ? 1 : 0.56);
+    const loose = (1 - clean) * (0.58 + 0.42 * bed) + lip;
+    const texture =
+      broad * 12 +
+      bed * 10 +
+      chip * 11 +
+      grit * (10 + bank * 11 + 12 * loose - 6 * rut);
     const dry =
-      texture * (tar ? 0.7 : 1) +
-      loose * (tar ? 1.4 : 4) -
-      rut * (snow ? 23 : tar ? 8 : 15) +
+      texture * (tar ? 0.67 : 1) +
+      lip * (snow ? 13 : tar ? 1 : 11) -
+      rut * (snow ? 17 : tar ? 6 : 13) -
+      channel * (snow ? 12 : tar ? 4 : 10) +
       clean * (tar ? -4 : 4);
-    const moisture = rain
-      ? 13 +
-        smooth(
-          (broad * 0.58 + bed * 0.67 + chip * 0.35 + 0.26 * clean - 0.15) * 2.1,
-        ) *
-          24
+    // Water collects in compacted hollows first. Use the same broken
+    // shoreline for the darkened soil and the cool reflected sky.
+    const film = rain
+      ? smooth(
+          0.21 +
+            0.55 * broad +
+            0.59 * bed +
+            0.19 * chip +
+            0.34 * rut +
+            0.2 * channel -
+            0.29 * lip -
+            0.24 * bank,
+        )
       : 0;
+    const moisture = rain ? 9 + 24 * film + 4 * rut : 0;
+    const sheen = film * film * (9 + 4 * chip + 2 * grit);
     // Pack the racing line down into darker ice. Accumulate deeper drifts
     // beyond the tyres, leaving patches of the original surface exposed.
     const cover = snowfall
@@ -211,7 +232,11 @@ export function roadPixels(
       const value = base[c] + (shoulder[c] - base[c]) * bank;
       const ice = surfaces.alpine[1][c] - clean * 23 + 4 * chip;
       pixels[k * 4 + c] =
-        value + (ice - value) * cover + dry - moisture * (1 - c * 0.17);
+        value +
+        (ice - value) * cover +
+        dry -
+        moisture * (1 - c * 0.17) +
+        sheen * (0.29 + c * 0.65);
     }
     pixels[k * 4 + 3] = alpha * 255;
   }
@@ -333,26 +358,43 @@ export function seasonalRoad(
     const index = Math.floor(random() * end),
       side = random() < 0.5 ? -1 : 1;
     const margin =
-      side * (random() < 0.82 ? 4.1 + 2.62 * random() : 4 * random());
+      random() < 0.72
+        ? side * (3.8 + 2.92 * random())
+        : line[index] + side * (1.52 + 0.9 * random());
     const count = 3 + random() * 16;
     for (let j = 0; j < count; j++) {
       const i = Math.min(end, index + Math.floor(random() * 4)),
         a = path[i],
         d = margin + random() * 1.1 - 0.55;
       const h = Math.abs(d - line[i]);
-      if (h < 1.7 && random() < 0.86) continue;
+      if (h < 1.38 && random() < 0.94) continue;
       const x = a.x + a.nx * d - a.nz * random() * 0.6,
         z = a.z + a.nz * d + a.nx * random() * 0.6;
       const r = 0.036 + random() ** 3 * (stage === "mountain" ? 0.31 : 0.2);
       p.globalAlpha =
         (stage === "mountain" ? 0.88 : 0.68) * (0.36 + 0.64 * random());
       p.fillStyle = palette[Math.floor(random() * 3)];
-      p.fillRect(x, z, r, r * 0.74);
-      if (r > 0.15) {
-        p.fillStyle = "#362412";
-        p.globalAlpha = 0.32;
-        p.fillRect(x, z + r * 0.74, r, 0.066);
+      if (r < 0.127) {
+        p.fillRect(x, z, r, r * 0.74);
+        continue;
       }
+      // A lit facet and a contact edge read at replay zoom. Keep the
+      // tiny grit above as simple stamps to keep stage preparation cheap.
+      const skew = (random() - 0.5) * r;
+      const rise = r * (0.52 + random() * 0.46);
+      p.beginPath();
+      p.moveTo(x, z);
+      p.lineTo(x + 0.72 * r, z - 0.21 * rise);
+      p.lineTo(x + r + skew, z + rise * 0.61);
+      p.lineTo(x + 0.39 * r + skew, z + rise);
+      p.lineTo(x - 0.16 * r, z + rise * 0.57);
+      p.fill();
+      p.fillStyle = stage === "alpine" ? "#435a75" : "#2c1c14";
+      p.globalAlpha = 0.43;
+      p.fillRect(x + skew, z + rise * 0.82, r * 0.85, r * 0.4);
+      p.globalAlpha = 0.38;
+      p.fillStyle = stage === "alpine" ? "#ffffff" : "#ffe6bb";
+      p.fillRect(x, z, r * 0.62, r * 0.29);
     }
   }
   p.restore();

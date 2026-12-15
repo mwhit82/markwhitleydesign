@@ -1,13 +1,15 @@
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { cars, formatTime } from "../rally/data";
 import {
+  boardKey,
   trackName,
   timeNames,
   weatherNames,
   timeOfDay,
   type StageSelection,
 } from "../rally/stages";
-import { medals, daily, profile, total, targets } from "./competition";
+import { cabinet, medals, daily, profile, total, targets } from "./competition";
 import { locations, presets, destination } from "./destinations";
 import styles from "../rally/rally.module.css";
 import s from "./events.module.css";
@@ -67,6 +69,55 @@ function EventBoard({ event }: { event?: ReturnType<typeof daily> }) {
     </p>
   );
 }
+function Cabinet() {
+  const [records] = useState(cabinet);
+  return (
+    <>
+      <h3>Trophy cabinet</h3>
+      <div className={s.cups}>
+        {medals.map((metal, i) => (
+          <div key={metal}>
+            <Image
+              unoptimized
+              alt=""
+              width="84"
+              height="84"
+              src={"/rally-v2/trophies/" + metal.toLowerCase() + "-still.webp"}
+            />
+            <b>
+              {records.filter((r) => r.level === i).length}{" "}
+              {metal.toLowerCase()}
+            </b>
+          </div>
+        ))}
+      </div>
+      <p>
+        {records.length
+          ? "Fastest car for each route and set of conditions on this device."
+          : "Finish a clean stage to add your first record."}
+      </p>
+      <ol className={s.records}>
+        {records.map(({ name, selection, car, time, level }) => (
+          <li key={boardKey(selection)}>
+            <span>
+              {name} · {trackName(selection)}
+              <small>{cars[car].name}</small>
+              <small>
+                {weatherNames[selection.weather]} ·{" "}
+                {timeNames[timeOfDay(selection)]} ·{" "}
+                {selection.reverse ? "Reverse" : "Forward"}
+              </small>
+            </span>
+            <b>
+              {formatTime(time)}
+              <small>{medals[level] ?? "Unplaced"}</small>
+            </b>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 export function Events({
   car,
   close,
@@ -109,7 +160,7 @@ export function Events({
         </header>
         <div className={s.events}>
           <nav aria-label="Event type">
-            {["Daily", "Championship", "Stats"].map((t, i) => (
+            {["Daily", "Championship", "Records"].map((t, i) => (
               <button
                 key={t}
                 aria-pressed={tab === i}
@@ -165,6 +216,16 @@ export function Events({
           ) : tab === 1 ? (
             <>
               <h3>World tour</h3>
+              <b>
+                {p.times.length === 7
+                  ? "Tour complete"
+                  : p.times.length + " of 7 stages complete"}
+              </b>
+              <progress
+                max={7}
+                value={p.times.length}
+                aria-label="World tour progress"
+              />
               <p>
                 Seven clean stages in one car. Lowest total wins. Resume on this
                 device within 30 days of each stage for a ranked time.
@@ -206,6 +267,7 @@ export function Events({
             </>
           ) : (
             <>
+              <Cabinet />
               <h3>Driver record</h3>
               <p>Clean stages on this device since the competition update</p>
               <ol>

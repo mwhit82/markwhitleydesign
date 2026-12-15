@@ -85,13 +85,19 @@ function figure() {
   return g;
 }
 
-function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
+function articulate<M extends T.Material>(
+  mat: M,
+  clock: { value: number },
+  car: { value: T.Vector3 },
+) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.cheerTime = clock;
+    shader.uniforms.passingCar = car;
     shader.vertexShader =
       `attribute vec2 rig;
    attribute vec4 portrait;
    uniform float cheerTime;
+   uniform vec3 passingCar;
    ` +
       shader.vertexShader
         .replace(
@@ -104,6 +110,17 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
      bool photo=portrait.w<0.;
      bool wave=style>.78 || (style>.24 && side==(style>.52?1.:-1.));
      float lift=photo?.93:wave?1.94+.31*sin(cheerTime*(3.6+style)+phase+side):.05+style*.15;
+     float cheer=1.-smoothstep(8.,20.+style*8.,distance(instanceMatrix[3].xyz,passingCar));
+     // Each spectator reacts at a different distance. Some lean forward,
+     // others punch one fist into the air or wave with both hands.
+     float beat=sin(cheerTime*(4.6+style*2.7)+phase);
+     float reach=style>.72?1.:(side==(style>.41?1.:-1.)?1.:.16);
+     if(!photo)lift=mix(lift,2.26+.39*beat,cheer*reach);
+     vec3 approach=passingCar-instanceMatrix[3].xyz;
+     float look=clamp(dot(approach,instanceMatrix[0].xyz)*.095,-.84,.84)*cheer;
+     float turn=photo?0.:look*(position.y>1.5 && side==0.?.86:.38);
+     mat2 follow=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
+     float sway=photo?0.:.034*sin(cheerTime*1.85+phase)+cheer*.042*beat;
      float bend=photo?1.6:wave?.91:.23;
      float spread=photo?.28:wave?-.54+.16*sin(cheerTime*5.+phase):.13;
      float a=lift+(abs(rig.y)>1.5?bend:0.);
@@ -118,12 +135,18 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
      vec3 denim=mix(vec3(.032,.048,.081),vec3(.115,.132,.147),style);
      vec3 cap=style<.32?vec3(.052,.023,.014):style<.62?denim:fabric;
      vColor.xyz=rig.x<.5?vec3(.023):rig.x<1.5?denim:rig.x<2.5?fabric:rig.x<3.5?portrait.rgb:rig.x<4.5?vec3(.74):rig.x<6.5?cap:mix(denim,fabric,.28);
+     if(rig.x==2. && rig.y==0.) {
+       float panel=smoothstep(.10,.21,abs(position.x));
+       vColor.xyz*=mix(.66,1.04,smoothstep(.86,1.39,position.y))*(1.-.34*panel);
+     }
+     if(rig.x==4.)vColor.xyz=mix(vec3(.78),denim,step(.45,style));
           `,
         )
         .replace(
           "#include <beginnormal_vertex>",
           `#include <beginnormal_vertex>
-     if(side!=0.){objectNormal.yz=pitch*objectNormal.yz;objectNormal.xy=openArm*objectNormal.xy;}`,
+     if(side!=0.){objectNormal.yz=pitch*objectNormal.yz;objectNormal.xy=openArm*objectNormal.xy;}
+     if(position.y>.87 || side!=0.)objectNormal.xz=follow*objectNormal.xz;`,
         )
         .replace(
           "#include <begin_vertex>",
@@ -138,6 +161,11 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
        transformed.xy=openArm*transformed.xy;
        transformed+=anchor;
      }
+     float torso=smoothstep(.71,1.36,position.y);
+     if(side!=0.)torso=1.;
+     transformed.xz=mix(transformed.xz,follow*transformed.xz,torso);
+     transformed.x+=sway*torso;
+     if(!photo)transformed.z+=torso*cheer*(.07+.075*style);
      if(rig.x==6. && style<.32)transformed.z*=.4;
      if(rig.x==0. && position.y>1. && style<.44)transformed.xz*=.46;
     `,
@@ -151,6 +179,7 @@ function articulate<M extends T.Material>(mat: M, clock: { value: number }) {
 const capacity = 72 + 21 * 6 + 6 + 51;
 export class Supporters {
   ground?: (x: number, z: number) => number;
+  private readonly car = { value: new T.Vector3(0, -1000, 0) };
   readonly clock = { value: 0 };
   private portraits = new T.InstancedBufferAttribute(
     new Float32Array(capacity * 4),
@@ -158,7 +187,7 @@ export class Supporters {
   );
   readonly mesh = new T.InstancedMesh(
     figure(),
-    articulate(new T.MeshLambertMaterial(), this.clock),
+    articulate(new T.MeshLambertMaterial(), this.clock, this.car),
     capacity,
   );
   private people: {
@@ -180,6 +209,7 @@ export class Supporters {
     const depth = articulate(
       new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }),
       this.clock,
+      this.car,
     );
     this.mesh.customDepthMaterial = depth;
     this.mesh.addEventListener("dispose", () => depth.dispose());
@@ -209,7 +239,9 @@ export class Supporters {
   move(i: number, x: number, y: number, z: number) {
     this.people[i].matrix.setPosition(x, y, z);
   }
-  update(camera: T.Camera, time: number) {
+  update(camera: T.Camera, time: number, car?: T.Vector3) {
+    if (car) this.car.value.copy(car);
+    else this.car.value.set(0, -1000, 0);
     this.clock.value = time;
     const m = this.projection.multiplyMatrices(
       camera.projectionMatrix,

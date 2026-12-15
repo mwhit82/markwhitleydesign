@@ -165,6 +165,13 @@ export class RunningGear {
     }
   }
 
+  warmRims() {
+    const visible = this.raceFaces.map((face) => face.visible);
+    for (const face of this.raceFaces) face.visible = true;
+    return () =>
+      this.raceFaces.forEach((face, i) => (face.visible = visible[i]));
+  }
+
   reset() {
     this.touchdown = 1;
     this.valid = false;
@@ -299,11 +306,23 @@ export class RunningGear {
     this.vz = v.z;
     this.valid = true;
     const damp = T.MathUtils.damp;
-    this.roll = damp(this.roll, lateral, 10, dt);
-    this.pitch = damp(this.pitch, pitch, 11, dt);
+    // As the rear steps out, settle onto the outside springs, then
+    // release progressively as the driver catches the slide.
+    const drift = load
+      ? T.MathUtils.clamp((v.x * c - v.z * s) * 0.0028, -0.032, 0.032)
+      : 0;
+    this.roll = damp(this.roll, lateral - drift, 12, dt);
+    const noseDip =
+      this.touchdown > 0 && this.touchdown < 0.28
+        ? 0.046 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
+        : 0;
+    this.pitch = damp(this.pitch, pitch + (enabled ? noseDip : 0), 14, dt);
     const demand = playback
       ? Math.atan2(yaw * 2.6, Math.max(4, Math.abs(speed)))
-      : -steer * 0.46;
+      : -steer * 0.46 +
+        (enabled
+          ? T.MathUtils.clamp((v.x * c - v.z * s) * 0.012, -0.18, 0.18)
+          : 0);
     this.steer = damp(
       this.steer,
       T.MathUtils.clamp(demand, -0.46, 0.46),

@@ -73,6 +73,24 @@ const coal = 0x141824,
   steel = 0x84929a,
   lemon = 0xffcf04,
   ivory = 0xf4f4ea;
+// The same portable rail is used by photographers and crowd sections.
+export function spectatorRail() {
+  const m = new Model();
+  for (const side of [-1, 1]) {
+    const x = side * 0.57;
+    m.part(steel, x, 0.435, 0, 0.052, 1.1, 0.058);
+    m.part(coal, x, 0.043, 0, 0.092, 0.083, 0.54);
+    m.part(lemon, x, 0.83, 0, 0.062, 0.17, 0.068);
+  }
+  for (const y of [0.23, 0.96]) m.part(steel, 0, y, 0, 1.2, 0.054, 0.066);
+  for (let i = -2; i <= 2; i++)
+    m.part(0x65717b, i * 0.193, 0.58, 0, 0.033, 0.71, 0.035);
+  m.part(coal, 0, 0.75, 0, 1.08, 0.32, 0.08);
+  for (let i = -1; i <= 1; i++)
+    m.part(lemon, i * 0.23, 0.75, 0, 0.13, 0.25, 0.093, 0, 0, -0.41);
+  return m.mesh("spectator-rail");
+}
+
 function crew(m: Model, x: number, z: number, side: number, kneel: boolean) {
   const hip = kneel ? 0.52 : 0.88;
   for (const s of [-1, 1]) {
@@ -223,6 +241,35 @@ export function servicePark(a: Atmosphere) {
           -0.36,
         );
     }
+    // Stitched canopy ridges and tension straps along both outer corners.
+    for (const d of [-1, 1]) {
+      for (const e of [-1, 1]) {
+        m.part(
+          0x87909c,
+          x + e * 1.52,
+          4.47,
+          d * 2.5,
+          0.052,
+          2.58,
+          0.055,
+          0,
+          0,
+          -e * 1.03,
+        );
+        m.part(
+          steel,
+          x + e * 2.55,
+          1.89,
+          d * 5.58,
+          0.035,
+          3.74,
+          0.035,
+          -d * 0.41,
+        );
+        m.part(lemon, x + e * 2.55, 0.25, d * 6.29, 0.17, 0.34, 0.18);
+      }
+      m.part(0xffedbd, x, 3.25, d * 4.85, 3.94, 0.075, 0.09);
+    }
     // Roller chests, drawers, bench, monitors, compressed air and spare wheels.
     m.part(0x191c26, x + s * 2.23, 1.66, 0, 0.09, 3.08, 9.5);
     for (const z of [-3, 2.8]) {
@@ -275,6 +322,28 @@ export function servicePark(a: Atmosphere) {
         0,
         -s * Math.cos(i) * 0.44,
       );
+    // A wheeled equipment case with recessed latches at the front of each bay.
+    const bx = s * 6.85;
+    m.part(0x30394a, bx, 0.64, -5.69, 1.64, 0.95, 0.98);
+    for (const d of [-1, 1]) {
+      m.part(steel, bx, 0.65 + d * 0.44, -5.69, 1.7, 0.058, 1.03);
+      m.part(steel, bx + d * 0.76, 0.63, -6.19, 0.058, 0.93, 0.048);
+      m.part(steel, bx + d * 0.49, 0.81, -6.207, 0.13, 0.18, 0.04);
+      m.part(
+        coal,
+        bx + d * 0.64,
+        0.17,
+        -5.99,
+        0.21,
+        0.21,
+        0.16,
+        0,
+        0,
+        0,
+        sphere,
+      );
+    }
+    m.part(lemon, bx, 0.63, -6.21, 0.5, 0.11, 0.023);
     crew(m, s * 2.48, -0.72, s, true);
     crew(m, s * 3.4, 1.4, s, false);
     crew(m, s * 4.9, -5.35, s, false);
@@ -296,7 +365,12 @@ export function servicePark(a: Atmosphere) {
   for (let row = 0; row < 3; row++) {
     const z = 6 + row * 1.14,
       y = 0.4 + row * 0.64;
-    m.part(0x515561, 0, y / 2, z, 16.9, y, 1.17);
+    m.part(0x353944, 0, y / 2, z, 16.9, y, 1.17);
+    m.part(steel, 0, y, z - 0.54, 16.9, 0.052, 0.085);
+    for (const d of [-1, 1]) {
+      m.part(steel, d * 8.39, y + 0.45, z, 0.07, 0.96, 0.07);
+      m.part(steel, d * 8.39, y + 0.91, z, 0.07, 0.065, 1.34, -0.51);
+    }
     for (let i = 0; i < 17; i++) {
       const p = new T.Vector3((i - 8) * 0.96, y, z + 0.12 * Math.sin(i + row))
         .applyAxisAngle(new T.Vector3(0, 1, 0), angle)
