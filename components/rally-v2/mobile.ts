@@ -129,7 +129,8 @@ export class MobileBudget {
     if (this.stalls >= 3) {
       this.reset();
       this.cooldown = 8;
-      this.ceiling = Math.min(2, tier + 2);
+      // Severe stalls need the full cooldown even on Performance and Safe.
+      this.ceiling = Math.min(pixelCaps.length - 1, tier + 2);
       this.retry = 22;
       return Math.min(4, tier + 2);
     }

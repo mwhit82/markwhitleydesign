@@ -33,6 +33,7 @@ export class CameraRig {
   private readonly offset = new T.Vector3();
   private readonly lead = new T.Vector3();
   private orbitTime = 0;
+  private speedView = 0;
   private crestView = 0;
   private readonly chase = new T.Vector3();
   private followReady = false;
@@ -197,6 +198,7 @@ export class CameraRig {
       {
         // Move a fixed rig. Steering never changes the viewing angle.
         if (!this.followReady) {
+          this.speedView = 0;
           this.crestView = 0;
           this.chase.copy(target);
           this.lead.set(0, 0, 0);
@@ -205,6 +207,14 @@ export class CameraRig {
         const step = world.mode === "paused" ? 0 : dt;
         this.lead.lerp(world.velocity, 1 - Math.exp(-step * 5));
         this.chase.lerp(target, 1 - Math.exp(-step * 15));
+        this.speedView = world.atmosphere.reduced
+          ? 0
+          : T.MathUtils.damp(
+              this.speedView,
+              T.MathUtils.smoothstep(world.velocity.length(), 9, 29),
+              2.4,
+              step,
+            );
         const airborne = world.inFlight && !world.atmosphere.reduced;
         this.crestView = T.MathUtils.damp(
           this.crestView,
@@ -214,7 +224,10 @@ export class CameraRig {
         );
         target
           .copy(this.chase)
-          .addScaledVector(this.lead, 0.23 + 0.052 * this.crestView);
+          .addScaledVector(
+            this.lead,
+            0.23 + 0.042 * this.speedView + 0.052 * this.crestView,
+          );
       }
       const reveal =
         mountain && !world.atmosphere.reduced
@@ -222,7 +235,13 @@ export class CameraRig {
           : 0;
       desired = this.desired
         .copy(target)
-        .add(this.offset.set(28, 36 - 6 * reveal - 3.8 * this.crestView, 28));
+        .add(
+          this.offset.set(
+            28,
+            36 - 1.1 * this.speedView - 6 * reveal - 3.8 * this.crestView,
+            28,
+          ),
+        );
       world.camera.position.copy(desired);
       world.camera.zoom =
         raceZoom(world.miniature.mobile, reveal) * (1 - 0.037 * this.crestView);

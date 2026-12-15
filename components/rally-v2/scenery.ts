@@ -1,3 +1,4 @@
+import { Model } from "./park";
 import * as T from "three";
 import { type StageSelection } from "../rally-core/stages";
 import { rampHeight } from "../rally-core/jumps";
@@ -36,23 +37,6 @@ export class StageScenery {
     this.group.name = "stage-scenery";
     const mat = (color: string) =>
       new T.MeshStandardMaterial({ color, roughness: 0.9 });
-    const box = (
-      w: number,
-      h: number,
-      d: number,
-      color: string,
-      x: number,
-      y: number,
-      z: number,
-      parent = this.group,
-    ) => {
-      const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat(color));
-      m.position.set(x, y, z);
-      m.receiveShadow = true;
-      m.castShadow = true;
-      parent.add(m);
-      return m;
-    };
     for (const [j, index] of bridgeIndices(points, reserved).entries()) {
       const p = points[index],
         next = points[index + 1],
@@ -61,24 +45,72 @@ export class StageScenery {
       bridge.position.copy(p);
       bridge.rotation.y = Math.atan2(next.x - p.x, next.z - p.z);
       this.group.add(bridge);
-      box(
-        17,
-        0.7,
-        3.2,
-        selection.stage === "desert" ? "#bd9169" : "#84918a",
-        0,
-        5.3,
-        0,
-        bridge,
-      );
-      for (const x of [-7.8, 7.8])
-        box(0.8, 5.2, 2.8, "#7a8278", x, 2.5, 0, bridge);
-      for (const z of [-1.65, 1.65]) {
+      // One welded frame per crossing. Centre the geometry about banner
+      // height so the whole truss fades with the sponsor panels over the car.
+      const steel = new Model();
+      const silver = 0xc9d1d2,
+        dark = 0x414952;
+      for (const x of [-7.8, 7.8]) {
+        steel.part(dark, x, -5.4, 0, 1.55, 0.48, 1.82);
+        steel.part(0xf7cc35, x, -5.13, 0, 1.37, 0.09, 1.59);
+        for (const side of [-1, 1]) {
+          for (const z of [-0.62, 0.62])
+            steel.part(silver, x + side * 0.48, -2, z, 0.135, 6.5, 0.135);
+          for (let i = 0; i < 5; i++) {
+            const a = i % 2 ? 1 : -1;
+            steel.part(
+              silver,
+              x,
+              -4.53 + i * 1.26,
+              side * 0.62,
+              0.095,
+              1.61,
+              0.095,
+              0,
+              0,
+              a * 0.65,
+            );
+            steel.part(
+              dark,
+              x + side * 0.48,
+              -4.53 + i * 1.26,
+              0,
+              0.11,
+              1.79,
+              0.11,
+              a * 0.78,
+            );
+          }
+        }
+      }
+      for (const z of [-0.62, 0.62]) {
+        for (const y of [-0.82, 1.21])
+          steel.part(silver, 0, y, z, 16.73, 0.16, 0.16);
+        for (let i = 0; i < 10; i++)
+          steel.part(
+            dark,
+            -7.02 + 1.56 * i,
+            0.19,
+            z,
+            0.11,
+            2.58,
+            0.11,
+            0,
+            0,
+            i % 2 ? 0.66 : -0.66,
+          );
+      }
+      for (let i = -5; i <= 5; i++)
+        steel.part(silver, i * 1.56, 1.21, 0, 0.115, 0.12, 1.29);
+      const frame = steel.mesh("bridge-truss");
+      frame.position.y = 5.6;
+      bridge.add(frame);
+      for (const z of [-0.73, 0.73]) {
         const ad = panel(
           j ? "TURBO • MOTOR OIL" : "APEX • RALLY TYRES",
           j ? "#35789d" : "#c65437",
         );
-        ad.position.set(0, 6.1, z);
+        ad.position.set(0, 5.8, z);
         bridge.add(ad);
       }
     }

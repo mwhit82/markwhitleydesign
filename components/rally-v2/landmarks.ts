@@ -148,6 +148,28 @@ function cottage(
 ) {
   const slate = 0x38343a;
   const stonework = roof === 0xb85636;
+  // Corsican iron balconies and shutters, Nordic covered porches.
+  if (stonework && h > 3.4) {
+    const front = z + w * 0.46;
+    m.part(0xc5a38a, x, y + 2.12, front + 0.32, w * 0.85, 0.13, 0.85);
+    m.part(slate, x, y + 2.82, front + 0.7, w * 0.83, 0.064, 0.065);
+    for (let n = -4; n <= 4; n++)
+      m.part(slate, x + n * w * 0.1, y + 2.48, front + 0.7, 0.046, 0.68, 0.046);
+    for (const side of [-1, 1])
+      m.part(trim, x + side * w * 0.42, y + 2.76, front, 0.31, 1.12, 0.09);
+  } else if (roof === 0xeaf3ff) {
+    m.part(roof, x, y + 2.1, z + w * 0.5, 2.1, 0.21, 1.18, 0.22);
+    for (const side of [-1, 1])
+      m.part(
+        trim,
+        x + side * 0.86,
+        y + 0.98,
+        z + w * 0.5 + 0.4,
+        0.12,
+        1.96,
+        0.12,
+      );
+  }
   const eaves = w * 0.47;
   const ridge = y + h + w * 0.255;
   const ledge = y + h - 0.03;
@@ -342,6 +364,26 @@ export function landmark(
             : rock;
       const x = Math.sin(i * 1.6) * 4,
         z = Math.cos(i * 1.6) * 3;
+      if ((cliff || s.region === "scotland") && i % 2 === 0) {
+        // Broken scree skirts obscure the hard intersection with the slope.
+        for (let j = 0; j < 4; j++) {
+          const a = i * 1.6 + j * 0.31 - 0.5,
+            size = 1.1 + 0.35 * j;
+          m.part(
+            j % 2 ? rock : color,
+            x + Math.sin(a) * 2.25,
+            -0.22,
+            z + Math.cos(a) * 2.25,
+            size,
+            1.1 * size,
+            size * 0.9,
+            0.41,
+            a,
+            0.31 * j,
+            stone,
+          );
+        }
+      }
       m.part(color, x, h * 0.19, z, 5, h * 1.53, 4, 0.12, i, 0.17, stone);
       if (i % 2 === 0)
         m.part(
@@ -369,10 +411,11 @@ export function landmark(
     const uv = grain ? new T.BufferAttribute(new Float32Array(position.count * 2), 2) : null;
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-      const strata = Math.sin(y * 3.2 + x * 0.37 - z * 0.23);
+      const fracture = Math.sin(0.94*x + 0.53*z) + 0.45*Math.sin(z*2.3 - x);
+      const strata = Math.sin(y * 3.2 + x * 0.37 - z * 0.23 + fracture);
       const seam = Math.sin(x * 4.12 + y * 0.41 + z * 1.72);
       const shade = 0.54 + 0.34 * T.MathUtils.smoothstep(y, -0.7, 4.7) +
-        0.12 * normal.getY(i) + 0.083 * strata + 0.056 * seam;
+        0.16 * normal.getY(i) + 0.105 * strata + 0.056 * seam;
       color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * (shade + 0.035));
       uv?.setXY(i, (x - z * 0.71) / 150, (y + x * 0.18 + z * 0.24) / 76);
     }

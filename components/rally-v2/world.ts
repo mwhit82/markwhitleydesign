@@ -177,6 +177,7 @@ export class RallyWorld {
   }
   velocity = new T.Vector3();
   angle = 0;
+  gear = 1;
   rpm = 950;
   limited = false;
   best: number | null = null;

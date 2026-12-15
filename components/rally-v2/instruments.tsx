@@ -172,6 +172,7 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
     >
       {turn.after && (
         <div className={styles.afterTurn}>
+          <span>Then</span>
           <svg viewBox="0 0 100 100" aria-hidden="true">
             <path
               d={arrows[turn.after.grade]}
@@ -210,7 +211,7 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
           strokeLinejoin="round"
         >
           <path d={arrows[grade]} stroke="#090a14a6" strokeWidth="10" />
-          <path d={arrows[grade]} stroke="var(--accent)" strokeWidth="6" />
+          <path d={arrows[grade]} stroke={turn.urgent ? "#ff9b42" : "var(--accent)"} strokeWidth="6" />
         </g>
         <text
           x={side === "right" ? 65 : 35}
@@ -284,7 +285,7 @@ export function Speedometer({
       <strong>{stats.speed}</strong>
       <span>KM/H</span>
       <small>
-        {stats.limited ? "Limit" : rpmFormat.format(stats.rpm) + " RPM"}
+        {rpmFormat.format(stats.rpm)} RPM
       </small>
     </div>
   );

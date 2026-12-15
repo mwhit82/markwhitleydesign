@@ -9,6 +9,7 @@ type CarFrame = Pick<
   | "vehicle"
   | "velocity"
   | "angle"
+  | "gear"
   | "rpm"
   | "limited"
   | "time"
@@ -20,7 +21,7 @@ export class RunRecording {
   readonly trace: number[][] = [];
   private traceAt = 0;
   private replaySamples: number[][] = [];
-  private motorSamples: MotorSample[] = [];
+  private motorSamples: (MotorSample & { gear: number })[] = [];
   private replaySample(car: CarFrame, time: number) {
     const p = car.vehicle.position,
       s = [
@@ -54,6 +55,7 @@ export class RunRecording {
         hand,
         time: car.time,
         speed,
+        gear: car.gear,
         rpm: car.rpm,
         limited: car.limited,
         throttle,

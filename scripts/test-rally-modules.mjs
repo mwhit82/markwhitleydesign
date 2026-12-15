@@ -937,3 +937,96 @@ test("garage orbit keeps the parked car and its framing fixed", () => {
     assert.ok(frozen.equals(state.camera.position));
   }
 });
+
+test("Automatic gearbox follows the same five ratios at phone and desktop rates", async () => {
+  const { Transmission } = await load("rally-v2/transmission");
+  const { soundMix } = await load("rally-v2/audio");
+  for (const hz of [25, 30, 60, 120]) {
+    const box = new Transmission();
+    const shifts = [];
+    const tone = () =>
+      soundMix(
+        { speed: 16, rpm: box.rpm, throttle: 1, brake: 0, sliding: false },
+        "race",
+        0,
+      ).rate;
+    let cut = 0;
+    for (let frame = 0; frame <= hz * 3; frame++) {
+      const before = box.gear,
+        pitch = tone();
+      box.step(Math.min(1, frame / (2 * hz)), 1, false, 1 / hz);
+      cut += (1 - box.torque) / hz;
+      if (box.gear !== before) {
+        shifts.push(box.gear);
+        assert.ok(box.torque < 1 && box.torque > 0 && tone() < pitch);
+      }
+    }
+    assert.deepEqual(shifts, [2, 3, 4, 5]);
+    assert.ok(Math.abs(cut - (4 * 0.073 * 0.43) / 2) < 0.0001);
+    box.step(0.4, 0, true, 1 / hz);
+    assert.equal(box.gear, 5);
+    for (let i = 0; i < 20; i++)
+      box.step(i % 2 ? 0.85 : 0.87, 1, false, 1 / hz);
+    assert.equal(box.gear, 5);
+    box.step(0.6, 0, false, 1 / hz);
+    assert.equal(box.gear, 4);
+    box.step(-0.4, 0, false, 1 / hz);
+    assert.equal(box.gear, 1);
+    box.reset();
+    assert.equal(box.rpm, 950);
+  }
+});
+
+test("Replay preserves discrete shifts while interpolating engine revs", () => {
+  const state = driver(),
+    log = new RunRecording();
+  state.gear = 2;
+  state.rpm = 6500;
+  log.sample(state, 0, false, 1, 0);
+  state.time = 0.1;
+  state.gear = 3;
+  state.rpm = 4800;
+  log.sample(state, 0, false, 1, 0);
+  assert.equal(log.motorAt(0.01).gear, 2);
+  assert.equal(log.motorAt(0.09).gear, 3);
+  assert.equal(log.motorAt(0.05).rpm, 5650);
+});
+
+test("Mobile Auto holds a fallback tier through a quick restart after sustained load", async () => {
+  const { MobileBudget } = await load("rally-v2/mobile");
+  for (const initial of [2, 3]) {
+    const budget = new MobileBudget();
+    let tier = initial;
+    for (let i = 0; i < 3; i++) tier = budget.sample(0.06, tier);
+    assert.equal(tier, 4);
+    budget.newStage();
+    for (let i = 0; i < 1200; i++) tier = budget.sample(1 / 60, tier);
+    assert.equal(tier, 4);
+    for (let i = 0; i < 360; i++) tier = budget.sample(1 / 60, tier);
+    assert.equal(tier, 3);
+  }
+});
+
+test("The broadcast crew uses a single airframe with two moving rotor batches", async () => {
+  const { coverage } = await load("rally-v2/coverage");
+  const { body, update } = coverage();
+  const camera = new T.OrthographicCamera(-30, 30, 20, -20);
+  camera.position.set(30, 30, 30);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const p = new T.Vector3();
+  update(camera, p, 7, true);
+  assert.ok(body.visible);
+  assert.equal(body.children.length, 2);
+  const [main, tail] = body.children;
+  const phase = main.rotation.y,
+    spin = tail.rotation.x;
+  update(camera, p, 7.1, true);
+  assert.ok(main.rotation.y !== phase && tail.rotation.x !== spin);
+  update(camera, p, 7.2, false);
+  assert.equal(body.visible, false);
+  body.traverse((m) => {
+    m.geometry.dispose();
+    m.material.dispose();
+  });
+});

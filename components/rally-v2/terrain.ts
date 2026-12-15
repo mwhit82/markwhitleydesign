@@ -281,11 +281,15 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           0.25 -
         heights[i];
       c.fromArray(colors, 3 * i);
-      if (highland || cliffs || world.selection.region === "japan")
-        c.lerp(
-          stone,
-          0.66 * T.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.42),
-        );
+      if (highland || cliffs || world.selection.region === "japan") {
+        const slope = 1 - normals.getY(i);
+        if (slope > 0.055) {
+          const mineral = variation(pos.getX(i) * 0.27, pos.getZ(i) * 0.27);
+          const exposed = T.MathUtils.smoothstep(slope + 0.07 * mineral, 0.11, 0.48);
+          c.lerp(stone, 0.64 * exposed);
+          c.multiplyScalar(1 + exposed * (mineral * 0.23 - 0.09));
+        }
+      }
       // Rain darkens sheltered hollows more than well-drained slopes.
       if (world.selection.weather === "rain") {
         const basin = T.MathUtils.smoothstep(hollow, 0, 0.32);

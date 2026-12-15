@@ -5,7 +5,8 @@ import {
   surfaceGrip,
   type StageSelection,
 } from "../rally-core/stages";
-import { handling, engine } from "../rally-core/handling";
+import { Transmission } from "./transmission";
+import { handling } from "../rally-core/handling";
 import type { SurfaceEffects } from "../rally-core/surface-effects";
 import {
   AxleLoad,
@@ -29,6 +30,7 @@ type Motion = {
   vehicle: T.Group;
   velocity: T.Vector3;
   angle: number;
+  gear: number;
   rpm: number;
   limited: boolean;
   selected: number;
@@ -43,9 +45,11 @@ type Motion = {
 export class VehicleDynamics {
   private readonly forward = new T.Vector3();
   private readonly longitudinal = new T.Vector3();
+  private readonly transmission = new Transmission();
   private readonly load = new AxleLoad();
   reset() {
     this.load.reset();
+    this.transmission.reset();
   }
   step(
     state: Motion,
@@ -114,16 +118,12 @@ export class VehicleDynamics {
             steer,
           );
     }
-    const motor = engine(
-      speed / paceScale,
-      throttle,
-      state.rpm,
-      state.limited,
-      dt,
-      false,
-    );
+    const maxSpeed = 25 * paceScale;
+    const motor = this.transmission;
+    motor.step(speed / maxSpeed, throttle, state.crest.airborne, dt);
+    state.gear = motor.gear;
     state.rpm = motor.rpm;
-    state.limited = motor.limited;
+    state.limited = throttle > 0 && speed >= maxSpeed * 0.997;
     const yaw =
       -steer *
       c.steer *
@@ -157,7 +157,7 @@ export class VehicleDynamics {
     if (rolling) carrySlide(state.velocity, rolling, throttle);
     const stopping = brakeForce(speed, throttle);
     const acceleration =
-      (state.limited ? 0 : throttle * c.power * paceScale * powerGain) -
+      motor.torque * throttle * c.power * paceScale * powerGain -
       brake * stopping;
     if (!state.crest.airborne)
       state.velocity.addScaledVector(forward, acceleration * dt);
@@ -169,7 +169,6 @@ export class VehicleDynamics {
       ),
     );
     state.velocity.multiplyScalar(Math.exp(-tuning.drag * dt));
-    const maxSpeed = 25 * paceScale;
     if (state.velocity.length() > maxSpeed) state.velocity.setLength(maxSpeed);
     state.vehicle.position.addScaledVector(state.velocity, dt);
     for (const obstacle of state.obstacles) {

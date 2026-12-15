@@ -5,6 +5,7 @@ export type DriveSound = {
   brake: number;
   sliding: boolean;
   corner?: number;
+  gear?: number;
   rpm?: number;
   limited?: boolean;
 };
@@ -13,22 +14,19 @@ export function soundMix(drive: DriveSound, mode: Mode, car: number) {
   const throttle = mode === "race" ? drive.throttle : 0;
   const brake = mode === "race" ? drive.brake : 0;
   const personality = [0.9, 1.04, 0.97, 1.1][car] ?? 1;
-  const gearSpeed = Math.min(speed, 27);
-  const gear = Math.min(3, Math.floor(gearSpeed / 7));
-  const raceRevs = Math.max(0, Math.min(1, (gearSpeed - gear * 7) / 7));
   const revs = Math.max(
     0,
     Math.min(1, ((drive.rpm ?? 950 + speed * 180) - 950) / 6050),
   );
   return {
-    rate: personality * (0.78 + raceRevs * 0.85 + revs * 0.15 + throttle * 0.3),
+    rate: personality * (0.72 + revs * 1.05 + throttle * 0.22),
     idle:
       (mode === "celebrating" || mode === "finished" ? 0 : 0.07) *
       (1 - Math.min(speed / 9, 1)) *
       (1 - throttle * 0.85),
     load:
       mode === "race"
-        ? throttle * (drive.limited ? 0.06 : 0.48) +
+        ? throttle * (drive.limited ? 0.34 : 0.48) +
           Math.min(speed / 24, 1) * 0.018
         : 0,
     lift: mode === "race" ? Math.min(speed / 10, 1) * (1 - throttle) * 0.14 : 0,
@@ -551,7 +549,7 @@ export class RallyAudio {
       this.voiceLayers.length > 0,
     );
     this.layers[0].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
-    this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
+    this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.045);
     this.layers[0].gain.gain.setTargetAtTime(mix.idle, time, 0.08);
     this.layers[1].gain.gain.setTargetAtTime(mix.load, time, 0.07);
     this.layers[2].gain.gain.setTargetAtTime(mix.gravel, time, 0.1);

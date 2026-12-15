@@ -19,12 +19,24 @@ export function coverage() {
   m.part(blue, 0, 0.45, -4.21, 1.68, 0.065, 0.38);
   m.part(blue, 0, -0.64, 1.27, 0.49, 0.5, 0.5, 0, 0, 0, oval);
   for (const side of [-1, 1]) {
+    // Rear cabin glass, door frames, step, intake and skid tips.
+    m.part(blue, side * 0.737, 0.12, -0.66, 0.12, 0.62, 0.56, 0, 0, 0, oval);
+    m.part(hull, side * 0.83, 0.14, 0.28, 0.065, 0.93, 0.085, -0.19);
+    m.part(red, side * 0.81, -0.25, 0.49, 0.082, 0.105, 1.14, 0, side * 0.19);
+    m.part(blue, side * 0.49, 0.65, -0.81, 0.36, 0.33, 0.87, 0, 0, 0, oval);
+    m.part(hull, side * 0.78, -0.64, 0, 0.28, 0.06, 1.48);
+    m.part(blue, side * 0.72, -0.9, 1.63, 0.086, 0.086, 0.32, -0.6);
     m.part(blue, side * 0.72, -0.99, 0.04, 0.085, 0.085, 3.05);
     for (const z of [-0.72, 0.84])
       m.part(blue, side * 0.61, -0.72, z, 0.07, 0.66, 0.07, 0, 0, side * 0.4);
     m.part(blue, side * 0.786, 0.15, -0.17, 0.16, 0.67, 0.79, 0, 0, 0, oval);
     m.part(red, side * 0.74, -0.27, 0.06, 0.11, 0.15, 1.44);
   }
+  m.part(hull, 0, 0.3, 1.817, 0.064, 0.88, 0.074, -0.37);
+  m.part(0x4389ac, 0, -0.65, 1.48, 0.3, 0.3, 0.14, 0, 0, 0, oval);
+  m.part(blue, 0, 1.23, 0, 0.42, 0.2, 0.42, 0, 0, 0, oval);
+  for (let i = 0; i < 3; i++)
+    m.part(hull, 0, 0.26 + i * 0.027, -3.12 - i * 0.3, 0.31, 0.31, 0.13, 0.09);
   oval.dispose();
   const body = m.mesh("broadcast-helicopter");
   const rotor = new Model();
@@ -53,12 +65,52 @@ export function coverage() {
       a,
     );
   }
+  // Partial blade trails share the transparent rotor draw.
+  for (let i = 0; i < 3; i++) {
+    const arc = new T.RingGeometry(
+      1.3,
+      4.33,
+      7,
+      1,
+      (i * 2 * Math.PI) / 3 - 0.13,
+      0.13,
+    );
+    rotor.part(0x536373, 0, 0, 0, 1, 1, 1, -Math.PI / 2, -Math.PI / 2, 0, arc);
+    arc.dispose();
+  }
   const blades = rotor.mesh("rotor");
   blades.material.transparent = true;
   blades.material.opacity = 0.41;
   blades.material.depthWrite = false;
   blades.position.y = 1.27;
-  body.add(blades);
+  const tail = new Model();
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * Math.PI) / 3;
+    tail.part(
+      blue,
+      0,
+      Math.cos(a) * 0.33,
+      Math.sin(a) * 0.33,
+      0.05,
+      0.66,
+      0.092,
+      a,
+    );
+    tail.part(
+      0xffce42,
+      0,
+      Math.cos(a) * 0.68,
+      Math.sin(a) * 0.68,
+      0.055,
+      0.12,
+      0.102,
+      a,
+    );
+  }
+  const fan = tail.mesh("tail-rotor");
+  fan.position.set(0.13, 0.95, -4.79);
+  fan.castShadow = false;
+  body.add(blades, fan);
   body.castShadow = blades.castShadow = false;
   body.visible = false;
   const side = new T.Vector3(),
@@ -87,7 +139,8 @@ export function coverage() {
         -0.18 * Math.sin(phase * 6),
         "YXZ",
       );
-      blades.rotation.y = t * 16;
+      blades.rotation.y = t * 24;
+      fan.rotation.x = t * 43;
     },
   };
 }

@@ -124,6 +124,7 @@ export class InputSession {
       audio.drive.throttle = throttle;
       audio.drive.brake = brake;
       audio.drive.corner = Math.abs(steer);
+      audio.drive.gear = w.gear;
       audio.drive.rpm = w.rpm;
       audio.drive.limited = w.limited;
       audio.drive.sliding = hand || (Math.abs(steer) > 0.6 && speed > 8);

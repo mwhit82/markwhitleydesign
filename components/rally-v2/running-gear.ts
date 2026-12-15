@@ -337,10 +337,10 @@ export class RunningGear {
     const enabled = !world.atmosphere.reduced && !airborne;
     const load = this.valid && enabled;
     const lateral = load
-      ? T.MathUtils.clamp((dx * c - dz * s) * 0.0036, -0.094, 0.094)
+      ? T.MathUtils.clamp((dx * c - dz * s) * 0.0041, -0.102, 0.102)
       : 0;
     const pitch = load
-      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0046, -0.067, 0.093)
+      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0052, -0.067, 0.105)
       : 0;
     this.angle = angle;
     this.vx = v.x;
@@ -356,7 +356,7 @@ export class RunningGear {
     this.roll = damp(
       this.roll,
       (lateral * 1.17 - drift) / response,
-      12 * response,
+      10 * response,
       dt,
     );
     const noseDip =
@@ -447,7 +447,8 @@ export class RunningGear {
       w.travel = damp(w.travel, target, airborne ? 14 : 36, dt);
       lift += w.travel;
     }
-    this.heave = damp(this.heave, lift * 0.25, 14, dt);
+    const dive = enabled ? Math.max(0, this.pitch) * 0.32 : 0;
+    this.heave = damp(this.heave, lift * 0.25 - dive, 14, dt);
     for (const w of this.wheels) {
       // Cancel sprung-body movement using this frame's heave so the
       // tyres stay planted while the shell compresses and rebounds.

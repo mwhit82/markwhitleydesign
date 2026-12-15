@@ -117,8 +117,8 @@ export function nextTurn(
       if (speed > 0) {
         const target = 9 + n * 4;
         if (
-          speed > target &&
-          gap < speed * 0.82 + (speed * speed - target * target) / 36
+          speed > target + 0.7 &&
+          gap < speed * 0.94 + (speed * speed - target * target) / 36
         )
           turn.urgent = true;
         for (

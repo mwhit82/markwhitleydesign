@@ -325,8 +325,8 @@ export class SeasonalSound {
     const blend=(i:number)=>road[i]+(edge[i]-road[i])*this.edge;
     const hz=blend(0), roll=blend(1)+this.edge*.045, scrub=blend(2);
     const slip = Math.min(1, this.slip + (d.sliding ? 0.33 : 0));
-    const gear = Math.min(3, Math.floor(speed / 7));
-    const shift = race && gear > this.lastGear;
+    const gear = d.gear ?? 1;
+    const shift = race && this.lastGear > 0 && gear === this.lastGear + 1;
     const lift = this.lastThrottle > 0.55 && pedal < 0.12 && speed > 9;
     const wet = this.wet && !this.lastWet;
     this.lastWet = this.wet;
@@ -355,7 +355,7 @@ export class SeasonalSound {
     const canyon=this.selection.stage==="mountain"||this.selection.region==="scotland"||this.selection.stage==="desert"&&!this.selection.region;
     if(this.reflection)target(this.reflection.gain,race&&canyon?.094*speedFactor:0,.16);
     if(this.gearbox&&this.whine){
-      target(this.gearbox.frequency,390+speed*42+gear*58,.035);
+      target(this.gearbox.frequency,335+speed*34+r*3.5,.035);
       target(this.whine.gain,speedFactor*(.077+.066*(1-pedal)),.054);
     }
     m.rate*=(1+(harmonic-1)*.73)*this.doppler;

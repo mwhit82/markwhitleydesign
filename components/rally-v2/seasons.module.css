@@ -1749,7 +1749,7 @@
   right: 101%;
   bottom: 4%;
   border-radius: var(--rally-control);
-  background: linear-gradient(140deg, #ffffff12, #10132236 65%, #16192524);
+  background: linear-gradient(140deg, #ffffff12, #10132246 55%, #16192578);
   box-shadow: var(--glint);
   border: var(--rally-edge);
   font-variant-numeric: tabular-nums;
@@ -1774,9 +1774,54 @@
   .turnPanel { background: #090909; }
   .preview [data-mode][data-quality] { --panel: #090909; --ink: #141414; --rally-surface: #090909; }
 }
-.turnPanel[data-brake=true] { border-color:#ffad47; box-shadow:inset 0 0 15px #ff82004d; }
-.afterTurn {position:absolute;left:18%;width:64%;bottom:calc(100% + 4px);aspect-ratio:1;background:var(--smoke);border:var(--rally-edge);border-radius:10px;}
-@media (max-height:420px){.afterTurn{left:auto;right:calc(100% + 4px);bottom:0}}
+.turnPanel[data-brake=true] {
+  border-color: #ffad47;
+  box-shadow: inset 0 0 14px #ff820036;
+}
+.turnPanel[data-brake=true]::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 26%;
+  width: 48%;
+  height: 4px;
+  border-radius: 4px;
+  background: #ffad47;
+  box-shadow: 0 1px 3px #331600b0;
+}
+.afterTurn {
+  position: absolute;
+  width: 62%;
+  left: 19%;
+  bottom: calc(100% + 7px);
+  aspect-ratio: 1 / 1.27;
+  background: #121323a6;
+  border: var(--rally-edge);
+  border-radius: 10px;
+  display: grid;
+  grid-template-rows: 14px 1fr;
+  justify-items: center;
+}
+.turnPanel .afterTurn > span {
+  position: static;
+  transform: none;
+  color: white;
+  font-weight: 700;
+  font-size: 10px;
+  line-height: 16px;
+  font-family: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.turnPanel .afterTurn svg {
+  position: static;
+  width: 90%;
+  height: auto;
+}
+@media (max-height: 420px) {
+  .afterTurn { left: auto; right: calc(100% + 6px); bottom: 0; }
+}
+
 .preview [data-replay-view] .transport {
  position:fixed;bottom:var(--safe-bottom);left:var(--safe-left);display:flex;flex-wrap:wrap;gap:4px;
  width:min(410px,calc(100% - var(--safe-left) - var(--safe-right) - 156px));align-items:center;

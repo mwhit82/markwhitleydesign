@@ -45,6 +45,7 @@ export class CheckpointRecovery {
     this.world.angle = Math.atan2(next.x - p.x, next.z - p.z);
     this.world.vehicle.rotation.set(0, this.world.angle, 0, "XYZ");
     this.world.velocity.set(0, 0, 0);
+    this.world.gear = 1;
     this.world.rpm = 950;
     this.world.limited = false;
 
