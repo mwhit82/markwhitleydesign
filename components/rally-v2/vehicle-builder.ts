@@ -139,8 +139,25 @@ export function buildLocalCar(world: Builder) {
   return { vehicle, brakeLamps, brakeHalos };
 }
 
-export function bindDetailedCar(model: T.Group, fallback: T.Group) {
+export function bindDetailedCar(
+  model: T.Group,
+  fallback: T.Group,
+  finish?: (model: T.Group) => void,
+) {
   const visual = new VehicleVisual(model).bind();
+  const effects = transferCarEffects(model, fallback);
+  // The running gear mounts the lights on the sprung body. Roll back the
+  // transfer if a malformed model cannot be finished.
+  try {
+    finish?.(model);
+  } catch (error) {
+    for (const effect of effects) fallback.add(effect);
+    throw error;
+  }
+  return visual;
+}
+
+function transferCarEffects(model: T.Group, fallback: T.Group) {
   // Keep the existing effects and light positions in the unchanged gameplay coordinate system.
   const keep = fallback.children.filter(
     (o) =>
@@ -156,5 +173,5 @@ export function bindDetailedCar(model: T.Group, fallback: T.Group) {
   }
   model.position.copy(fallback.position);
   model.quaternion.copy(fallback.quaternion);
-  return visual;
+  return keep;
 }

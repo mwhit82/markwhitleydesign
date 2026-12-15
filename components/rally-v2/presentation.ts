@@ -150,6 +150,9 @@ export class SeasonalPresentation {
     this.spatial = new SpatialAudio(this.sound);
   }
 
+  detachCar() {
+    this.car.detach();
+  }
   finishCar(model: T.Group) {
     return this.car.finishCar(model);
   }

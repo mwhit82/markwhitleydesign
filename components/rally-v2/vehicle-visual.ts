@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { releaseVisual } from "../rally-core/visual-resources";
 // Cache compressed source bytes, not mutable GPU objects. Each owner has its own materials.
 const buffers = new Map<string, Promise<ArrayBuffer>>();
-async function loadScene(path: string) {
+async function loadScene(path: string, current: () => boolean) {
   let pending = buffers.get(path);
   if (!pending) {
     pending = fetch(path, { signal: AbortSignal.timeout(10000) }).then((r) => {
@@ -12,9 +12,12 @@ async function loadScene(path: string) {
     });
     buffers.set(path, pending);
     if (buffers.size > 3) buffers.delete(buffers.keys().next().value!);
-    pending.catch(() => buffers.delete(path));
+    pending.catch(() => {
+      if (buffers.get(path) === pending) buffers.delete(path);
+    });
   }
   const data = await pending;
+  if (!current()) return;
   return (
     await new GLTFLoader().parseAsync(
       data.slice(0),
@@ -22,8 +25,12 @@ async function loadScene(path: string) {
     )
   ).scene;
 }
-export async function loadVehicle(index: number) {
-  const scene = await loadScene(`/rally-v2/cars/${index}.glb`);
+export async function loadVehicle(
+  index: number,
+  current: () => boolean = () => true,
+) {
+  const scene = await loadScene(`/rally-v2/cars/${index}.glb`, current);
+  if (!scene) return;
   scene.traverse(
     (o) =>
       (o.name = o.name.replace(

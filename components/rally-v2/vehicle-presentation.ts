@@ -88,6 +88,9 @@ export class VehiclePresentation {
   get axle() {
     return Math.abs(this.gear?.wheels[0]?.z || 1.33);
   }
+  detach() {
+    this.gear = undefined;
+  }
   finishCar(model: T.Group) {
     finishMaterials(model, this.finish);
     this.gear = undefined;

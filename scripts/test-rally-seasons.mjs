@@ -385,6 +385,7 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
     },
   });
   const { RacePreparation } = await load("rally-v2/race-preparation");
+  world.vehicles = { pending: Promise.resolve() };
   world.preparation = new RacePreparation(world, world.presentation, world.ghosts, {});
   assert.equal(world.toggleCamera, undefined);
   assert.equal(world.rivals, undefined);
@@ -1083,6 +1084,7 @@ test("Each rear tyre samples its own soil, standing water and asphalt edge", () 
 test("Flat-road shortcut agrees with the rendered mesh including shoulders and crests", async () => {
   const { roadRelief } = await load("rally-core/road-relief");
   const { selectRamps } = await load("rally-core/jumps");
+  const { StageSession } = await load("rally-v2/stage-session");
   let probes = 0,
     skipped = 0;
   for (const stage of ["forest", "mountain", "alpine", "desert"]) {
@@ -1100,7 +1102,7 @@ test("Flat-road shortcut agrees with the rendered mesh including shoulders and c
       surface.rotation.x = -Math.PI / 2;
       surface.position.y = 0.04;
       surface.updateMatrixWorld(true);
-      const world = Object.create(RallyWorld.prototype);
+      const world = new StageSession({ selection: s });
       const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0));
       Object.assign(world, { roadSurface: surface, surfaceRay: ray });
       for (let j = 0; j < points.length; j += 3)

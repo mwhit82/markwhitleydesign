@@ -158,6 +158,7 @@ export class RenderPipeline {
     this.metrics.dispose();
     this.miniature.dispose();
     this.environmentMap.dispose();
+    this.sun.shadow.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
