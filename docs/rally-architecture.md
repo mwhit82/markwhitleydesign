@@ -33,6 +33,8 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 - `audio-session.ts` handles autoplay, gesture unlock, mute persistence and playback failures. `audio.ts` owns the engine mix and `sound.ts` supplies the seasonal sound bank.
 - `world-loop.ts` owns animation scheduling, resize observation and keyboard, focus and visibility listeners. It passes elapsed seconds to the world at 30 Hz in the garage or pause menu and up to 60 Hz elsewhere. The world still applies the simulation time cap and replay rate.
 - `render-pipeline.ts` creates the WebGL renderer, environment lighting, miniature renderer and frame metrics. The world releases stage objects before the pipeline disposes its GPU resources and removes the canvas.
+- `input-session.ts` handles keyboard, blur and visibility events, polls the first connected gamepad and sends haptics and engine data before replay overrides the sample.
+- `frame-stats.ts` publishes HUD snapshots after simulation and playback at roughly 14 Hz. Replay entry and seeks invalidate the throttle so the next frame shows the recorded speed and playhead even when paused.
 - `control-sampler.ts` combines gamepad, keyboard and touch input. It tracks controller button transitions across frames. Its return object is reused, so copy values before applying replay overrides or storing inputs.
 - `pause-menu.tsx` and `race-results.tsx` render the in-game dialogs. Keep focus markers on their default actions. The parent owns navigation, score requests and transitions to the next stage.
 - `garage-menu.tsx` renders the car picker, driver field, setup button, destinations and start action. The parent saves the driver alias and restores focus after setup closes.

@@ -1,9 +1,12 @@
 import { pacedFrame } from "../rally-core/frame-pacing";
 import type { RallyWorld } from "./world";
 
-type LoopHost = Pick<
-  RallyWorld,
-  "host" | "mode" | "resize" | "keydown" | "keyup" | "blur" | "visibility"
+import type { InputSession } from "./input-session";
+
+type LoopHost = Pick<RallyWorld, "host" | "mode" | "resize">;
+type Listeners = Pick<
+  InputSession,
+  "keydown" | "keyup" | "blur" | "visibility"
 >;
 
 export class WorldLoop {
@@ -14,12 +17,13 @@ export class WorldLoop {
   constructor(
     private world: LoopHost,
     private update: (now: number, frameDt: number) => void,
+    private input: Listeners,
   ) {}
   start() {
     if (this.observer) return;
-    const { host, keydown, keyup, blur, visibility } = this.world;
+    const { keydown, keyup, blur, visibility } = this.input;
     this.observer = new ResizeObserver(() => this.world.resize());
-    this.observer.observe(host);
+    this.observer.observe(this.world.host);
     this.world.resize();
     window.addEventListener("keydown", keydown);
     window.addEventListener("keyup", keyup);
@@ -49,10 +53,10 @@ export class WorldLoop {
     if (!this.observer) return;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
-    window.removeEventListener("keydown", this.world.keydown);
-    window.removeEventListener("keyup", this.world.keyup);
-    window.removeEventListener("blur", this.world.blur);
-    document.removeEventListener("visibilitychange", this.world.visibility);
+    window.removeEventListener("keydown", this.input.keydown);
+    window.removeEventListener("keyup", this.input.keyup);
+    window.removeEventListener("blur", this.input.blur);
+    document.removeEventListener("visibilitychange", this.input.visibility);
     this.observer = undefined;
     this.renderedAt = this.last = 0;
   }

@@ -1,0 +1,39 @@
+import type { RallyWorld } from "./world";
+import type { ReplayPlayback } from "./replay-playback";
+import type { RaceFlow } from "./race-flow";
+import type { CodriverSession } from "./codriver-session";
+
+export class FrameStats {
+  private lastReport = 0;
+  constructor(
+    private world: RallyWorld,
+    private playback: ReplayPlayback,
+    private codriver: CodriverSession,
+    private flow: RaceFlow,
+  ) {}
+
+  invalidate() {
+    this.lastReport = -Infinity;
+  }
+
+  publish(now: number, dt: number, recordedSpeed?: number) {
+    if (
+      now - this.lastReport > 70 ||
+      (this.playback.watching && this.world.replayClock <= dt)
+    ) {
+      this.lastReport = now;
+      const w = this.world;
+      w.callbacks.stats({
+        playhead: this.playback.watching ? w.replayClock : undefined,
+        turn: this.codriver.guidance(),
+        delta: this.flow.liveDelta(),
+        time: w.time,
+        speed: Math.round((recordedSpeed ?? w.velocity.length()) * 4),
+        rpm: Math.round(w.rpm / 50) * 50,
+        limited: w.limited,
+        progress: w.checkpoint / w.checkpoints.length,
+        count: Math.ceil(w.countdown),
+      });
+    }
+  }
+}

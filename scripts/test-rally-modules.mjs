@@ -195,6 +195,106 @@ const { WorldLoop } = await load("rally-v2/world-loop");
 const { ControlSampler } = await load("rally-v2/control-sampler");
 const { DriveInput } = await load("rally-v2/drive-input");
 
+const { InputSession } = await load("rally-v2/input-session");
+const { FrameStats } = await load("rally-v2/frame-stats");
+
+test("Keyboard focus, controller feedback and disconnect share the active input state", (t) => {
+  class Field {
+    matches() {
+      return true;
+    }
+  }
+  globalThis.HTMLElement = Field;
+  t.after(() => {
+    delete globalThis.HTMLElement;
+  });
+  const feedback = [];
+  const world = {
+    ...driver(),
+    mode: "race",
+    keys: new Set(),
+    controls: { sensitivity: 1, haptics: true },
+    driveInput: new DriveInput(),
+    touchSteer: 0,
+    crest: { impact: 0.2 },
+    audio: { drive: {} },
+    atmosphere: { crowdDistance: () => 5 },
+    callbacks: { pad() {} },
+    unlockAudio() {},
+    pause() {
+      this.mode = "paused";
+    },
+  };
+  world.velocity.set(10, 0, 0);
+  const input = new InputSession(
+    world,
+    {},
+    {},
+    { update: (...values) => feedback.push(values) },
+  );
+  world.blur = input.blur;
+  const key = { code: "ArrowUp", preventDefault() {} };
+  input.keydown({ ...key, target: new Field() });
+  assert.equal(world.keys.size, 0);
+  input.keydown(key);
+  const pad = { connected: true, axes: [-0.8], buttons: [] };
+  const sample = () =>
+    input.sample(100, 0.016, [null, { connected: false }, pad]);
+  assert.equal(sample().throttle, 1);
+  assert.equal(world.audio.drive.sliding, true);
+  assert.equal(world.audio.drive.speed, 10);
+  assert.equal(feedback[0][6], pad);
+  input.keyup(key);
+  assert.equal(sample().throttle, 0);
+  world.driveInput.press(3, "go");
+  input.sample(120, 0.016, []);
+  assert.equal(world.mode, "paused");
+  assert.equal(world.driveInput.go, false);
+});
+
+test("Frame stats throttle HUD updates but immediately report a seek and recorded zero speed", () => {
+  const reports = [];
+  const world = {
+    ...driver(),
+    callbacks: { stats: (s) => reports.push(s) },
+    rpm: 4126,
+    limited: false,
+    checkpoint: 2,
+    checkpoints: [1, 2, 3, 4],
+    countdown: 1.1,
+  };
+  world.velocity.set(3, 0, 4);
+  const playback = { watching: false };
+  const stats = new FrameStats(
+    world,
+    playback,
+    { guidance: () => undefined },
+    { liveDelta: () => -0.3 },
+  );
+  stats.publish(100, 0.016);
+  stats.publish(140, 0.016);
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0], {
+    playhead: undefined,
+    turn: undefined,
+    delta: -0.3,
+    time: 0,
+    speed: 20,
+    rpm: 4150,
+    limited: false,
+    progress: 0.5,
+    count: 2,
+  });
+  playback.watching = true;
+  world.replayClock = 9;
+  stats.invalidate();
+  stats.publish(141, 0, 0);
+  assert.equal(reports[1].playhead, 9);
+  assert.equal(reports[1].speed, 0);
+  stats.publish(145, 0, 15);
+  assert.equal(reports.length, 2);
+});
+
 test("Controller actions fire once per press, preserve touch priority and reset on disconnect", () => {
   const sampler = new ControlSampler(),
     menu = [],
@@ -259,6 +359,8 @@ test("World loop owns one frame and one listener set across restart, pacing and 
     host: {},
     mode: "garage",
     resize: () => resizes++,
+  };
+  const listeners = {
     keydown: onEvent,
     keyup: onEvent,
     blur: onEvent,
@@ -282,7 +384,11 @@ test("World loop owns one frame and one listener set across restart, pacing and 
   const originals = Object.getOwnPropertyDescriptors(globalThis);
   try {
     Object.assign(globalThis, mocks);
-    const loop = new WorldLoop(world, (now, dt) => updates.push([now, dt]));
+    const loop = new WorldLoop(
+      world,
+      (now, dt) => updates.push([now, dt]),
+      listeners,
+    );
     const tick = (now) => {
       assert.equal(frames.size, 1);
       const [[key, callback]] = frames;
@@ -629,6 +735,7 @@ test("Replay loops synchronise checkpoint time, recorded pose, motor and pause s
     () => 0,
     (_x, _z, y) => y,
     () => {},
+    () => {},
   );
   playback.watching = true;
   const controls = {};
@@ -676,6 +783,7 @@ test("Legacy ghost poses use terrain and never move the player's car", () => {
     {},
     () => 0,
     () => 1.25,
+    () => {},
     () => {},
   );
   playback.step(0.016, {}, null, []);

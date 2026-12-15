@@ -25,8 +25,8 @@ const { RaceFlow } = await load("rally-v2/race-flow");
 const { CodriverSession } = await load("rally-v2/codriver-session");
 const { AudioSession } = await load("rally-v2/audio-session");
 const { ReplayPlayback } = await load("rally-v2/replay-playback");
-function bindPlayback(world, resetDust = () => {}) {
-  world.playback = new ReplayPlayback(world, world.presentation, () => 0, (_x, _z, y) => y, resetDust);
+function bindPlayback(world, resetDust = () => {}, invalidateStats = () => {}) {
+  world.playback = new ReplayPlayback(world, world.presentation, () => 0, (_x, _z, y) => y, resetDust, invalidateStats);
   world.codriver = new CodriverSession(world);
   world.flow = new RaceFlow(world, world);
 }
@@ -1990,11 +1990,11 @@ test("Seeking a paused replay resets surface history and synchronises gates", ()
     presentation: { clearTyres: () => effects.push("tracks"), recover: () => effects.push("wake") },
     checkpointEffects: { seek: t => effects.push(t) },
   });
-  bindPlayback(w, () => effects.push("dust"));
+  bindPlayback(w, () => effects.push("dust"), () => effects.push("stats"));
   w.playback.watching = true;
   w.freezeReplay(true);
   w.seekReplay(9);
-  assert.deepEqual(effects, ["tracks", "wake", "dust", 9]);
+  assert.deepEqual(effects, ["tracks", "wake", "dust", 9, "stats"]);
   assert.equal(w.replayClock, 9);
   assert.equal(w.playback.frozen, true);
   w.seekReplay(-3);

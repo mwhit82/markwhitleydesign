@@ -18,6 +18,7 @@ export class ReplayPlayback {
     private floor: (x: number, z: number) => number,
     private playbackHeight: (x: number, z: number, y: number) => number,
     private resetDust: () => void,
+    private invalidateStats: () => void,
   ) {}
   private backgroundReplay = !(
     typeof matchMedia !== "undefined" &&
@@ -73,7 +74,7 @@ export class ReplayPlayback {
     this.presentation?.recover();
     this.resetDust();
     this.world.checkpointEffects?.seek(this.world.replayClock);
-    this.world.report = -Infinity;
+    this.invalidateStats();
   }
   setReplayView(watch: boolean) {
     if (watch && (this.world.mode !== "finished" || !this.world.resultReplay))
@@ -92,7 +93,7 @@ export class ReplayPlayback {
     if (this.world.audio) this.world.audio.replayMotor = watch;
     if (watch) {
       this.world.replayClock = 0;
-      this.world.report = -Infinity;
+      this.invalidateStats();
       this.world.checkpointEffects?.seek(0);
     } else if (!this.backgroundReplay) this.parkAfterReplay();
     return true;

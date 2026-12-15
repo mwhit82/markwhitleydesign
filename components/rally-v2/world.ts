@@ -1,7 +1,8 @@
 import { RaceFlow } from "./race-flow";
 import { CheckpointRecovery } from "./checkpoint-recovery";
 import { CodriverSession } from "./codriver-session";
-import { ControlSampler } from "./control-sampler";
+import { InputSession } from "./input-session";
+import { FrameStats } from "./frame-stats";
 
 import { WorldLoop } from "./world-loop";
 import { RenderPipeline } from "./render-pipeline";
@@ -41,7 +42,6 @@ import {
 } from "../rally-core/stages";
 import type { Atmosphere } from "./atmosphere";
 import { type Replay, type GhostSource } from "../rally-core/replay";
-type SampledControls = ReturnType<ControlSampler["sample"]>;
 type Callbacks = {
   preparation?: (text: string) => void;
   subtitle?: (text: string) => void;
@@ -167,12 +167,15 @@ export class RallyWorld {
   points: T.Vector3[] = [];
   checkpoints: number[];
   keys = new Set<string>();
-  private readonly sampler = new ControlSampler();
+  private readonly input: InputSession;
+  private readonly stats: FrameStats;
+  blur() {
+    this.input.blur();
+  }
   velocity = new T.Vector3();
   angle = 0;
   rpm = 950;
   limited = false;
-  report = 0;
   best: number | null = null;
   private readonly session: AudioSession;
   get audio() {
@@ -225,6 +228,7 @@ export class RallyWorld {
       this.floor,
       (x, z, y) => this.stage.playbackHeight(x, z, y),
       () => this.stage.effects.clearDust(),
+      () => this.stats.invalidate(),
     );
     this.selection = { ...presentation.initial };
     presentation.sound.onTrack = callbacks.track;
@@ -282,8 +286,15 @@ export class RallyWorld {
       vehicles: this.vehicles,
       codriver: this.codriver,
     });
+    this.input = new InputSession(
+      this,
+      this.playback,
+      this.session,
+      this.haptics,
+    );
+    this.stats = new FrameStats(this, this.playback, this.codriver, this.flow);
     this.stage.mount();
-    this.loop = new WorldLoop(this, this.updateFrame);
+    this.loop = new WorldLoop(this, this.updateFrame, this.input);
     this.session.start();
     this.loop.start();
   }
@@ -398,78 +409,6 @@ export class RallyWorld {
   ensureAudio() {
     return this.session.ensureAudio();
   }
-  keydown = (event: KeyboardEvent) => {
-    if (!event.repeat) this.unlockAudio();
-    if (event.code === "Escape") {
-      event.preventDefault();
-      if (
-        this.menuOpen ||
-        this.mode === "paused" ||
-        this.mode === "garage" ||
-        this.mode === "finished"
-      )
-        this.callbacks.menu?.("back");
-      else this.pause();
-      return;
-    }
-    const target = event.target;
-    if (
-      target instanceof HTMLElement &&
-      (target.matches("input,select,textarea,button,summary") ||
-        target.isContentEditable)
-    )
-      return;
-    if (
-      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(
-        event.code,
-      )
-    )
-      event.preventDefault();
-    this.keys.add(event.code);
-    if (event.repeat) return;
-    if (
-      this.mode === "celebrating" &&
-      (event.code === "Enter" || event.code === "Space")
-    ) {
-      this.skipCelebration();
-      return;
-    }
-    if (event.code === "KeyG") {
-      this.toggleGhost();
-      return;
-    }
-    if (this.mode === "garage") {
-      if (event.code === "ArrowLeft") this.choose(this.selected - 1);
-      if (event.code === "ArrowRight") this.choose(this.selected + 1);
-      if (event.code === "Enter") {
-        void this.requestStart();
-      }
-    } else if (event.code === "Escape") this.pause();
-    else if (event.code === "KeyR" && this.mode === "race")
-      this.resetPosition();
-    else if (
-      event.code === "Enter" &&
-      this.mode === "finished" &&
-      !this.playback.watching
-    )
-      this.start();
-  };
-  keyup = (event: KeyboardEvent) => {
-    this.keys.delete(event.code);
-  };
-  blur = () => {
-    this.keys.clear();
-    this.driveInput?.reset();
-    if (this.mode === "race" || this.mode === "countdown") this.pause();
-  };
-  visibility = () => {
-    this.performanceSession?.interrupt();
-    if (document.hidden) {
-      this.audio?.pause();
-      this.blur();
-    } else if (this.mode !== "paused")
-      void this.ensureAudio().catch(() => this.session.audioFailed());
-  };
   resize() {
     const w = this.host.clientWidth,
       h = this.host.clientHeight;
@@ -486,64 +425,11 @@ export class RallyWorld {
     this.camera.far = 350;
     this.camera.updateProjectionMatrix();
   }
-  private reportStats(now: number, dt: number, recordedSpeed?: number) {
-    if (
-      now - this.report > 70 ||
-      (this.playback.watching && this.replayClock <= dt)
-    ) {
-      this.report = now;
-      this.callbacks.stats({
-        playhead: this.playback.watching ? this.replayClock : undefined,
-        turn: this.codriver.guidance(),
-        delta: this.flow.liveDelta(),
-        time: this.time,
-        speed: Math.round((recordedSpeed ?? this.velocity.length()) * 4),
-        rpm: Math.round(this.rpm / 50) * 50,
-        limited: this.limited,
-        progress: this.checkpoint / this.checkpoints.length,
-        count: Math.ceil(this.countdown),
-      });
-    }
-  }
-  private updateInputFeedback(
-    now: number,
-    dt: number,
-    { steer, throttle, brake, hand }: SampledControls,
-    pad?: Gamepad | null,
-  ) {
-    this.haptics.update(
-      now,
-      dt,
-      this.controls.haptics,
-      this.mode === "race",
-      this.velocity.length(),
-      steer,
-      pad ?? undefined,
-      this.touchActive,
-      this.crest.impact,
-    );
-    if (this.audio) {
-      // Publish telemetry only; the audio mixer runs independently at 20 Hz.
-      this.audio.crowdDistance = this.atmosphere.crowdDistance(
-        this.vehicle.position,
-      );
-      this.audio.drive.speed = this.velocity.length();
-      this.audio.drive.throttle = throttle;
-      this.audio.drive.brake = brake;
-      this.audio.drive.corner = Math.abs(steer);
-      this.audio.drive.rpm = this.rpm;
-      this.audio.drive.limited = this.limited;
-      this.audio.drive.sliding =
-        hand || (Math.abs(steer) > 0.6 && this.velocity.length() > 8);
-    }
-  }
   private updateFrame = (now: number, frameDt: number) => {
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
     const dt = this.playback.elapsed(frameDt);
-    const pad = navigator.getGamepads?.()?.find((p) => p?.connected);
-    const controls = this.sampler.sample(this, dt, pad);
-    this.updateInputFeedback(now, dt, controls, pad);
+    const controls = this.input.sample(now, dt);
     this.simulation.step(
       this.stage.effects.surface,
       this.flow.recording,
@@ -578,7 +464,7 @@ export class RallyWorld {
       dt,
     );
     this.resizeCamera();
-    this.reportStats(now, dt, recordedSpeed);
+    this.stats.publish(now, dt, recordedSpeed);
     const activeCamera = this.camera;
     this.vehicles.update(dt, steer, braking);
     this.pipeline.begin(frameDt, this.mode, this.selection);
