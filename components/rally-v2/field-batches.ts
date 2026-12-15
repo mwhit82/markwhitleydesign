@@ -355,7 +355,12 @@ export function renderBatches({
     const centre = mesh.boundingSphere!.center;
     const canopy = crown(key, items);
     let scatter: Scatter | undefined;
-    if (detail) scatter = new Scatter(mesh);
+    if (detail)
+      scatter = new Scatter(
+        mesh,
+        false,
+        mobile && /^(grass|straw|sedge|fern|bracken|flowers)$/.test(key),
+      );
     else if (
       (mobile || key === "roadside" || key === "wildlife" || key === "bend") &&
       !canopy

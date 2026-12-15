@@ -1,5 +1,5 @@
 import type { RallyWorld } from "./world";
-import { rampHeight } from "./scenery";
+import { rampHeight } from "../rally-core/jumps";
 import type { StageSession } from "./stage-session";
 import type { StageProgress } from "./stage-progress";
 import type { CameraRig } from "./camera-rig";

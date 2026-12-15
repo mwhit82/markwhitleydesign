@@ -77,12 +77,14 @@ export class RallyWorld {
   private readonly viewport: CameraViewport;
   readonly meshes: MeshBuilder;
   prepareRace() {
+    if (!this.stage.mounted) return Promise.resolve(false);
     return this.preparation.prepare(this.vehicles.pending);
   }
   cancelPreparation() {
     this.preparation.cancel();
   }
   requestStart() {
+    if (!this.stage.mounted) return Promise.resolve();
     return this.preparation.requestStart(this.vehicles.pending);
   }
   private readonly codriver: CodriverSession;
@@ -296,13 +298,19 @@ export class RallyWorld {
       this.haptics,
     );
     this.stats = new FrameStats(this, this.playback, this.codriver, this.flow);
-    this.stage.mount();
     this.loop = new WorldLoop(this, this.updateFrame, this.input);
     this.session.start();
-    this.loop.start();
   }
-  configure(selection: StageSelection) {
-    this.stage.configure(selection);
+  async initialize() {
+    if (await this.stage.configure(this.selection)) this.loop.start();
+  }
+  configure(selection: StageSelection, car?: number) {
+    return this.stage.configure(selection, car).catch(() => {
+      this.callbacks.pad(
+        "Stage could not load. Choose a destination to retry.",
+      );
+      return false;
+    });
   }
   routeProgress(p: { x: number; z: number }) {
     return this.stage.routeProgress(p);
@@ -314,7 +322,7 @@ export class RallyWorld {
     releaseVisual(group);
   }
   choose(index: number) {
-    this.vehicles.choose(index);
+    this.stage.selectCar(index);
   }
   toggleGhost() {
     this.ghosts.toggle();
@@ -391,6 +399,7 @@ export class RallyWorld {
     this.viewport.resize(this.host, this.mode);
   }
   private updateFrame = (now: number, frameDt: number) => {
+    if (!this.stage.mounted) return;
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
     const dt = this.playback.elapsed(frameDt);

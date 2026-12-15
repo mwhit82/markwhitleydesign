@@ -387,6 +387,7 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
     },
   });
   const { RacePreparation } = await load("rally-v2/race-preparation");
+  world.stage = { mounted: true };
   world.vehicles = { pending: Promise.resolve() };
   world.preparation = new RacePreparation(world, world.presentation, world.ghosts, {});
   assert.equal(world.toggleCamera, undefined);
@@ -950,8 +951,11 @@ for (const edition of ["classic", "v2"])
       if (edition === "v2") {
         world.mode = "garage";
         gear.update(world, 1 / 30, 0, false, false, false);
+        const face = scene.getObjectByName("rolling-rim");
+        assert.ok(face.isInstancedMesh);
+        assert.equal(face.count, 4);
+        assert.equal(face.visible, false);
         for (const w of wheels) {
-          assert.equal(w.spin.getObjectByName("rolling-rim").visible, false);
           assert.ok(
             w.spin.children.some(
               (c) => c.name.startsWith("wheel_insert") && c.visible,
@@ -962,18 +966,27 @@ for (const edition of ["classic", "v2"])
         world.mode = "race";
         world.velocity.z = 5;
         gear.update(world, 1 / 60, 1, false, false, false);
-        for (const w of wheels) {
-          const face = w.spin.getObjectByName("rolling-rim");
-          assert.ok(face.visible);
+        assert.ok(face.visible);
+        for (const [index, w] of wheels.entries()) {
           assert.ok(
             !w.spin.children.some(
               (c) => c.name.startsWith("wheel_insert") && c.visible,
             ),
           );
-          const sample = () =>
-            face
-              .localToWorld(new T.Vector3(0, 0.3, 0))
+          const sample = () => {
+            scene.updateMatrixWorld(true);
+            const matrix = new T.Matrix4();
+            face.getMatrixAt(index, matrix);
+            const side = Math.sign(w.pivot.position.x);
+            const expected = w.spin.matrixWorld.clone()
+              .multiply(new T.Matrix4().makeTranslation(side * 0.126, 0, 0))
+              .multiply(new T.Matrix4().makeRotationY(side * Math.PI / 2));
+            matrix.premultiply(face.matrixWorld);
+            assert.ok(matrix.elements.every((n, i) => Math.abs(n - expected.elements[i]) < 1e-5));
+            assert.ok(Math.abs(face.geometry.attributes.rimBlur.getX(index) - w.blur.value) < 1e-5);
+            return new T.Vector3(0, 0.3, 0).applyMatrix4(matrix)
               .applyMatrix4(w.pivot.matrixWorld.clone().invert());
+          };
           const old = sample();
           gear.update(world, 1 / 60, 1, false, false, false);
           assert.ok(sample().distanceTo(old) > 0.05);
@@ -990,7 +1003,7 @@ for (const edition of ["classic", "v2"])
         gear.update(world, 1 / 60, 0, false, false, false);
         assert.notEqual(ghost.rotation.x, start);
         assert.equal(wheels[0].spin.rotation.x, player);
-        assert.equal(ghost.getObjectByName("rolling-rim").visible, false);
+        assert.equal(world.ghostCar.getObjectByName("rolling-rim").visible, false);
         world.ghostCar = null;
         world.mode = "finished";
         world.replayEnabled = true;

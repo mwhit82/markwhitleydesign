@@ -1,8 +1,7 @@
 import * as T from "three";
 import { ReplayDirector } from "./director";
 import { replayPose } from "../rally-core/replay";
-import { elevationPose } from "./scenery";
-import type { Ramp } from "../rally-core/jumps";
+import { elevationPose, type Ramp } from "../rally-core/jumps";
 import type { RallyWorld } from "./world";
 import type { RunRecording } from "./run-recording";
 import type { SeasonalPresentation } from "./presentation";

@@ -47,3 +47,63 @@ A traversal of transpiled runtime imports from `rally-game.tsx` reached 102 V2 a
 ## Validation for the next change
 
 Compare the same routes, car, weather, camera and quality tier before and after each change. On iPhone 16 Pro and iPad Pro M4, record cold launch, repeated stage switches, first five seconds of driving, night rain, replay and a second race with a ghost. Separate frame intervals, CPU work and GPU timing where available. Check that touch input remains responsive, scenery stays grounded and memory returns to a stable range.
+
+## Implementation and follow-up measurements
+
+The following work applies to V2. The Classic game and shared core are unchanged. The browser checks used a local production build and intercepted score requests, with the same desktop Chrome touch profile as the baseline.
+
+### 1. Route and terrain generation
+
+Stage construction now shares one spatial index for each immutable set of route points. The weak keys let discarded stages and sandbox routes be collected. Bulk terrain work bypasses the per-frame query cache. Scenic stages skip the temporary ground texture and reuse 256 KiB of deterministic grain pixels. Each stage still owns and disposes its GPU texture.
+
+A comparison against the previous terrain generator with the same synthetic road heights and site inputs produced byte-identical positions, normals, colours and texture pixels for all seven destination presets. A separate comparison with the pre-extraction simulation at `723d65f` matched 33,600 physics and follow-camera samples across seven destinations and eight cars.
+
+### 2. Stage construction
+
+The loader yields between phases once a task has used 8 ms. This is a scheduling target. A single phase can exceed it. Terrain generation yields every 24 grid rows. The last rendered frame remains on screen while the replacement is under construction. A newer selection cancels the previous build and disposes its partial scene. The race waits for the current build and vehicle. Event launches pass the intended car into the loader directly.
+
+One sample per destination, in milliseconds. The longest slice sums active generator work between yields to the browser. Elapsed time includes those waits. Neither measurement includes teardown, model downloads or subsequent warm-up.
+
+| Destination | Previous synchronous mount | Updated active work | Longest slice | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Utah | 118 | 107 | 20.8 | 131 |
+| Sweden | 96 | 91 | 15.7 | 106 |
+| Scotland | 135 | 123 | 33.1 | 144 |
+| Namibia | 107 | 90 | 18.4 | 110 |
+| Japan | 85 | 79 | 17.0 | 89 |
+| Corsica | 110 | 109 | 29.7 | 124 |
+| Finland | 74 | 71 | 14.2 | 81 |
+
+The browser has more opportunities to handle input and paint progress, at a cost of 3–14 ms more elapsed time in these samples. The final phase beginning with lighting still took 25.5 ms on Scotland and 24.9 ms on Corsica. Profile lighting, water, field construction and vehicle setup individually before splitting that phase again.
+
+### 3. Vehicle rendering
+
+Compatible opaque panels share a mesh. The four spinning rim faces share one instanced draw with independent transforms and blur. Glass, lights, steering and suspension remain independent. A route sweep in Corsica, Scotland and Japan measured 17 player draws compared with 23, retaining 13,424 triangles. Tests cover the wheel matrices and blur on all eight cars at 30, 60 and 120 Hz.
+
+### 4. Mobile vegetation
+
+Stable per-instance thresholds reduce the density of small ground cover towards the outside of the mobile view. The central driving area retains its original density. The table shows approximate mean triangles for the sampled species, separate from total scene triangles.
+
+| Destination and species | Baseline | Updated |
+| --- | ---: | ---: |
+| Corsica sedge and bracken | 20,300 | 16,486 |
+| Scotland grass and flowers | 19,500 | 15,272 |
+| Japan grass and ferns | 14,600 | 11,102 |
+
+A fresh Corsica profile covered 1,531 frames and all 18 checkpoints. Mean calls dropped from 74 to 68, with a 95th percentile of 77 and a peak of 83. Mean triangles fell from 62,126 to 59,789. Frame intervals stayed at 16.7 ms at the 95th percentile and none exceeded 34 ms. Mean CPU submission increased from 1.63 to 1.74 ms, with the same 3.10 ms 95th percentile. The reduced draw count has yet to show a measurable frame-rate gain on this hardware.
+
+### 5. Module loading
+
+World and presentation now load together at startup. Events, standings, leaderboards, results and replay tools are separate imports. Countdown starts fetching results ahead of the finish. The production build reported 23.8 kB for the page and 245 kB for first-load JS, previously 108 kB and 434 kB. The first-load figure excludes the dynamically requested engine, other chunks and assets. It cannot establish total bytes to the first playable frame or a cold-start speedup.
+
+### 6. Session and input checks
+
+A 278-second session cycled all eight cars, then finished Corsica twice, Japan twice, Scotland and Corsica again. All six runs crossed 18 checkpoints. Three runs displayed a personal ghost. Keyboard pause and resume, replay seeking and an MP4 export succeeded. The 95th percentile frame interval was 16.7–16.8 ms per run. No sampled driving interval exceeded 34 ms.
+
+After forced collection, garage JS heap readings were 20, 21, 21, 21, 22 and 22 MiB. Backing storage held at 13–14 MiB. The first and final Corsica garage samples both reported 226 geometries and 46 textures. The 2 MiB heap increase merits a longer soak. These counters exclude total process and GPU memory. macOS reported nominal thermal state at every 15-second sample. Physical iOS heat, memory pressure and sustained GPU performance remain open checks.
+
+In a separate three-cycle sweep of all seven destinations, the Finland endpoints measured 18/19/18 MiB of JS heap, 12 MiB of backing storage, 45 textures and 186/185/186 geometries. Sampling followed forced collection.
+
+Chrome touch emulation registered all 48 steering changes while holding Go, split between portrait and landscape. At widths of 390, 820 and 1,440 CSS pixels, Events and Leaderboards received keyboard focus and closed with Escape. Two overlapping stage requests followed by a car change mounted only the newest selection, and Sandbox started successfully. The tablet check used light mode and reduced motion. The other two used dark mode.
+
+The isolated production build, TypeScript, scoped lint and 267 automated tests passed. The next validation priority is a sustained run on iPhone 16 Pro and iPad Pro M4, particularly after ghost races and video export.

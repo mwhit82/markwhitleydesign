@@ -1,7 +1,6 @@
 import * as T from "three";
 import { type StageSelection } from "../rally-core/stages";
 import { rampHeight } from "../rally-core/jumps";
-export { rampHeight, elevationPose } from "../rally-core/jumps";
 function panel(text: string, color: string, width = 14) {
   const canvas = document.createElement("canvas");
   canvas.width = 512;

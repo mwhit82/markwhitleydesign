@@ -7,7 +7,7 @@ import {
 } from "../rally-core/stages";
 import { regions } from "../rally-core/destinations";
 import type { RallyWorld } from "./world";
-import { RouteIndex } from "../rally-core/route-index";
+import { stageRoute } from "./stage-route";
 
 const segments = 120;
 const row = segments + 1;
@@ -92,8 +92,18 @@ type TerrainWorld = Pick<
   | "roadHeightAt"
   | "root"
 >;
-export function terrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
-  const index = new RouteIndex(world.points),
+export function terrain(...args: Parameters<typeof buildTerrain>) {
+  const work = buildTerrain(...args);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+// All stages use the same grid, noise seed and two random samples per vertex.
+// Share immutable pixels only. Each stage still owns its GPU texture.
+let groundPixels: Uint8Array<ArrayBuffer> | undefined;
+export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
+  const index = stageRoute(world.points),
     random = randomSource(51);
   // Keep the two-unit grid across the playable area, stretching just the distant skirt.
   const size = 240,
@@ -127,18 +137,21 @@ export function terrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   const variation = valueNoise(418);
   const highRock = new T.Color(cliffs ? 0xd6ae84 : 0x80857c);
   const heights = new Float32Array(pos.count);
+  const shoulderHeights = new Map<number, number>();
   for (let i = 0; i < pos.count; i++) {
+    if (i && i % (row * 24) === 0) yield "Shaping terrain";
     const x = extent * stretch(pos.getX(i)),
       z = extent * stretch(pos.getZ(i));
     pos.setX(i, x);
     pos.setZ(i, z);
     const outer = Math.max(Math.abs(x), Math.abs(z)) / extent;
-    const near = mountain && outer < 114 ? index.nearest(x, z) : null;
+    const near =
+      outer <= 96 || (mountain && outer < 114) ? index.nearest(x, z) : null;
     const clearance = world.atmosphere.reserved(x, z)
       ? 0
       : outer > 96
         ? outer - 70
-        : (near ?? index.nearest(x, z)).distance;
+        : near!.distance;
     const slope = T.MathUtils.smoothstep(clearance, 8, 24);
     const hum =
       0.6 +
@@ -215,9 +228,14 @@ export function terrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
     // Continue the shoulder into a natural slope beyond the road mesh.
     // Leave the wheel surface and the service apron completely untouched.
     if (world.selection?.tour && clearance > 8 && clearance < 20) {
-      const nearness = index.nearest(x, z);
-      const center = world.points[nearness.index];
-      const lift = world.roadHeightAt(center.x, center.z) - grade - 0.06;
+      const station = near!.index;
+      let elevation = shoulderHeights.get(station);
+      if (elevation === undefined) {
+        const center = world.points[station];
+        elevation = world.roadHeightAt(center.x, center.z);
+        shoulderHeights.set(station, elevation);
+      }
+      const lift = elevation - grade - 0.06;
       if (lift > 0.08) {
         const falloff =
           (1 - T.MathUtils.smoothstep(clearance, 7, 20)) *
@@ -248,6 +266,7 @@ export function terrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
     }
     c.toArray(colors, i * 3);
   }
+  yield "Shading terrain";
   geo.setAttribute("color", new T.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   // Bake light occlusion in concave ground and tint exposed rock on steep faces.
@@ -302,21 +321,28 @@ export function terrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   mat.vertexColors = true;
   mat.color.set(0xffffff);
   mat.map?.dispose();
-  const grain = new Uint8Array(256 * 256 * 4);
-  for (let i = 0; i < grain.length; i += 4) {
-    const a = (i / 4) % 256,
-      b = Math.floor(i / 1024);
-    const patches =
-      14 * Math.sin(0.09817477 * a + 1.8 * Math.cos(0.049087 * b)) +
-      11 * Math.sin(0.122718 * b + 0.9 * Math.cos(0.07363 * a));
-    const fibres =
-      variation(a * 0.25, b * 0.25, 63) * 14 +
-      variation(a * 0.0625, b * 0.0625, 15) * 13;
-    const v = T.MathUtils.clamp(173 + random() * 55 + patches + fibres, 0, 255);
-    grain[i] = grain[i + 1] = grain[i + 2] = v;
-    grain[i + 3] = 255;
+  if (!groundPixels) {
+    const grain = new Uint8Array(256 * 256 * 4);
+    for (let i = 0; i < grain.length; i += 4) {
+      const a = (i / 4) % 256,
+        b = Math.floor(i / 1024);
+      const patches =
+        14 * Math.sin(0.09817477 * a + 1.8 * Math.cos(0.049087 * b)) +
+        11 * Math.sin(0.122718 * b + 0.9 * Math.cos(0.07363 * a));
+      const fibres =
+        variation(a * 0.25, b * 0.25, 63) * 14 +
+        variation(a * 0.0625, b * 0.0625, 15) * 13;
+      const v = T.MathUtils.clamp(
+        173 + random() * 55 + patches + fibres,
+        0,
+        255,
+      );
+      grain[i] = grain[i + 1] = grain[i + 2] = v;
+      grain[i + 3] = 255;
+    }
+    groundPixels = grain;
   }
-  const map = (mat.map = new T.DataTexture(grain, 256, 256));
+  const map = (mat.map = new T.DataTexture(groundPixels, 256, 256));
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.repeat.set(24, 24);
   map.magFilter = T.LinearFilter;

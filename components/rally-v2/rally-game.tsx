@@ -1,13 +1,11 @@
 "use client";
+import dynamic from "next/dynamic";
 import { hasCodriver } from "../rally-core/stages";
 import {
   useModalViewport,
   useModalIsolation,
 } from "../rally-core/modal-viewport";
-import { ReplayTools } from "./replay-tools";
-import { RaceResults } from "./race-results";
 import { PauseMenu } from "./pause-menu";
-import { Events } from "./events";
 import { FinishBanner } from "./podium";
 import { ResultSession, type ResultsState } from "./result-session";
 import { locations, destination, presets } from "../rally-core/destinations";
@@ -23,7 +21,6 @@ import {
   testHaptics,
   type HapticCapability,
 } from "../rally-core/controls";
-import { Standings } from "./standings";
 import { cars, type Mode } from "../rally-core/data";
 import styles from "../rally-core/rally.module.css";
 import {
@@ -37,7 +34,6 @@ import {
 } from "../rally-core/stages";
 import { seasonalDefaults } from "./preferences";
 import { usePreferences } from "./use-preferences";
-import { Leaderboard } from "./leaderboard";
 import { HudIcon } from "../rally-core/ui";
 import {
   type CheckpointNotice,
@@ -46,10 +42,20 @@ import {
 import type { GhostSource } from "../rally-core/replay";
 import { DrivePad } from "./drive-pad";
 import { Instruments, Speedometer, PauseGlass } from "./instruments";
-import { SeasonalPresentation } from "./presentation";
 import { GarageLoader, preview } from "./garage";
 import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
+const Events = dynamic(() => import("./events").then((m) => m.Events));
+const Standings = dynamic(() => import("./standings").then((m) => m.Standings));
+const Leaderboard = dynamic(() =>
+  import("./leaderboard").then((m) => m.Leaderboard),
+);
+const RaceResults = dynamic(() =>
+  import("./race-results").then((m) => m.RaceResults),
+);
+const ReplayTools = dynamic(() =>
+  import("./replay-tools").then((m) => m.ReplayTools),
+);
 export function PocketRallyV2() {
   return (
     <div className={seasonStyles.preview}>
@@ -199,8 +205,8 @@ function RallyGame() {
   }, []);
   useEffect(() => {
     let disposed = false;
-    import("./world")
-      .then(({ RallyWorld }) => {
+    Promise.all([import("./world"), import("./presentation")])
+      .then(async ([{ RallyWorld }, { SeasonalPresentation }]) => {
         if (disposed || !host.current) return;
         api.current = new RallyWorld(
           host.current,
@@ -214,6 +220,8 @@ function RallyGame() {
             subtitle: setSubtitle,
             stats: hud.set,
             start: () => {
+              // Fetch results and replay UI during countdown, before the finish.
+              void import("./race-results").catch(() => {});
               setLeaderboard(false);
               if (api.current) results.start(api.current, championship.current);
             },
@@ -240,6 +248,8 @@ function RallyGame() {
           },
           new SeasonalPresentation(presets.Finland),
         );
+        await api.current.initialize();
+        if (disposed || !api.current) return;
         api.current.controls = liveControls.current;
         setGhostSource(api.current.ghostSource);
         setSelection({ ...api.current.selection });
@@ -251,11 +261,14 @@ function RallyGame() {
         setVolume(api.current.musicVolume);
         setReady(true);
       })
-      .catch(() =>
+      .catch(() => {
+        if (disposed) return;
+        api.current?.dispose();
+        api.current = null;
         setError(
           "The 3D stage could not load. Please try a browser with WebGL enabled.",
-        ),
-      );
+        );
+      });
     return () => {
       disposed = true;
       api.current?.dispose();
@@ -389,8 +402,9 @@ function RallyGame() {
     const position = world.vehicle.position.clone(),
       angle = world.angle;
     world.garage();
-    world.configure(selection);
-    void world.requestStart().then(() => {
+    void world.configure(selection).then(async (mounted) => {
+      if (!mounted) return;
+      await world.requestStart();
       if (
         keepPosition &&
         world.mode === "race" &&
@@ -420,13 +434,17 @@ function RallyGame() {
     setSelection(next);
     results.reset();
     requestAnimationFrame(() =>
-      setTimeout(() => {
+      setTimeout(async () => {
         if (change !== selectionChange.current || !api.current) return;
-        api.current.configure(next);
-        if (event) {
-          if (api.current.selected !== event.car) api.current.choose(event.car);
-          void api.current.requestStart();
-        } else void api.current.prepareRace();
+        const world = api.current;
+        if (
+          !(await world.configure(next, event?.car)) ||
+          change !== selectionChange.current ||
+          world !== api.current
+        )
+          return;
+        if (event) void world.requestStart();
+        else void world.prepareRace();
       }, 0),
     );
   };

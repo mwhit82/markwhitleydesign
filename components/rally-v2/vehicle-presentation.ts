@@ -1,3 +1,4 @@
+import { batchBody } from "./vehicle-batches";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
@@ -92,6 +93,7 @@ export class VehiclePresentation {
     this.gear = undefined;
   }
   finishCar(model: T.Group) {
+    batchBody(model);
     finishMaterials(model, this.finish);
     this.gear = undefined;
     const pivots: T.Object3D[] = [];

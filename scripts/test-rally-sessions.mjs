@@ -179,3 +179,90 @@ test("stage teardown cancels pending owners before releasing the scene once", as
   assert.equal(root.children.length, 0);
   assert.equal(progress.checkpoint, 0);
 });
+
+test("route queries share one index per centreline and isolate reversed routes", async () => {
+  const { stageRoute } = await load("stage-route");
+  const points = [new T.Vector3(), new T.Vector3(32, 0, 0)];
+  const index = stageRoute(points);
+  assert.equal(stageRoute(points), index);
+  assert.equal(index.nearest(31, 0).index, 1);
+  assert.equal(stageRoute([...points].reverse()).nearest(31, 0).index, 0);
+});
+
+test("a cancelled build closes its generator before the next phase", async (t) => {
+  const { runStageWork } = await load("stage-work");
+  let now = 0,
+    active = true;
+  t.mock.method(performance, "now", () => now);
+  const seen = [];
+  function* phases() {
+    try {
+      now += 10;
+      yield "road";
+      seen.push("obsolete terrain");
+    } finally {
+      seen.push("closed");
+    }
+  }
+  const run = runStageWork(
+    phases(),
+    () => active,
+    (phase) => seen.push(phase),
+  );
+  active = false;
+  assert.equal(await run, false);
+  assert.deepEqual(seen, ["road", "closed"]);
+});
+
+test("during loading only the current stage mounts its car and may start a race", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const selected = [];
+  const world = {
+    mode: "garage",
+    selected: 0,
+    callbacks: { select() {} },
+    disposed: false,
+  };
+  const session = new StageSession(world);
+  session.mount = function* () {
+    now += 11;
+    yield "painting";
+    selected.push(this.nextCar);
+    this.activeEffects = {};
+  };
+  const old = session.configure({ stage: "forest" }, 1);
+  const next = session.configure({ stage: "desert" }, 3);
+  session.selectCar(5);
+  assert.equal(session.mounted, false);
+  assert.deepEqual(await Promise.all([old, next]), [false, true]);
+  assert.equal(session.mounted, true);
+  assert.deepEqual(selected, [5]);
+  assert.equal(world.selection.stage, "desert");
+});
+
+test("static batches leave moving, offset and transparent parts independent", async () => {
+  const { batchBody } = await load("vehicle-batches");
+  const model = new T.Group(),
+    body = new T.Group();
+  body.name = "vehicle_0";
+  model.add(body);
+  const mat = new T.MeshBasicMaterial();
+  function add(name, material = mat) {
+    const part = new T.Mesh(new T.BoxGeometry(), material);
+    part.name = name;
+    body.add(part);
+    return part;
+  }
+  const shell = add("body");
+  add("coachwork001");
+  const lamp = add("taillamp"),
+    wheel = add("wheel"),
+    offset = add("body003");
+  offset.position.x = 1;
+  const glass = add("body002", new T.MeshBasicMaterial({ transparent: true }));
+  batchBody(model);
+  assert.deepEqual(body.children, [shell, lamp, wheel, offset, glass]);
+  assert.equal(shell.geometry.index.count, 72);
+  assert.equal(shell.material, mat);
+});

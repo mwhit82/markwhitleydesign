@@ -2,12 +2,13 @@ import * as T from "three";
 import { mountainStage, type StageSelection } from "../rally-core/stages";
 import type { Ramp } from "../rally-core/jumps";
 import { Model } from "./park";
-import { RouteIndex } from "../rally-core/route-index";
+import { stageRoute } from "./stage-route";
+import type { RouteIndex } from "../rally-core/route-index";
 import type { Atmosphere } from "./atmosphere";
 
 export type Site = { x: number; z: number; anchor: number; radius: number };
 export function sitesFor(points: T.Vector3[], a: Atmosphere) {
-  const index = new RouteIndex(points),
+  const index = stageRoute(points),
     sites: Site[] = [];
   // Bias sites uphill of the car in the race view, so the skyline frames the road.
   for (const start of [22, 144, 268, 397, 520]) {

@@ -1,3 +1,4 @@
+import { stageRoute } from "./stage-route";
 import * as T from "three";
 import { courseScale, stageDefinition } from "../rally-core/stages";
 import { rampHeight, type Ramp } from "../rally-core/jumps";
@@ -20,7 +21,6 @@ type Scenery = Pick<
   | "sites"
   | "obstacles"
   | "atmosphere"
-  | "nearest"
   | "meshes"
   | "miniature"
   | "checkpoints"
@@ -30,6 +30,7 @@ type Scenery = Pick<
 type SignRegistry = Pick<SeasonalPresentation, "registerSign">;
 
 function placeProps(world: Scenery) {
+  const route = stageRoute(world.points);
   const yard = world.selection.yard,
     stage = stageDefinition(world.selection),
     extent = courseScale(world.selection);
@@ -51,7 +52,7 @@ function placeProps(world: Scenery) {
       z = (random() - 0.5) * 148 * extent;
     if (
       world.sites.some((s) => Math.hypot(x - s.x, z - s.z) < 11) ||
-      world.nearest(x, z).distance < 9 ||
+      route.nearest(x, z).distance < 9 ||
       world.atmosphere.reserved(x, z)
     )
       continue;
@@ -91,7 +92,7 @@ function placeProps(world: Scenery) {
   for (let i = 0; i < 90; i++) {
     const x = (random() - 0.5) * 150,
       z = (random() - 0.5) * 140;
-    if (world.nearest(x, z).distance < 7 || world.atmosphere.reserved(x, z))
+    if (route.nearest(x, z).distance < 7 || world.atmosphere.reserved(x, z))
       continue;
     const rock = new T.Mesh(
       new T.DodecahedronGeometry(0.5 + random(), 0),
@@ -218,7 +219,7 @@ export function buildStageScenery(
   const fallbackScenery = placeProps(world);
   placeGates(world, ramps, presentation);
   world.atmosphere.group.visible = !yard;
-  world.root.add(world.atmosphere.group);
+
   // Keep the temporary props independent of the stage's shared clay maps.
   if (!world.miniature.mobile) textureClay(world.root, clayMaps());
   world.root.add(fallbackScenery);

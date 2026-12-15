@@ -11,7 +11,7 @@ import * as T from "three";
 import { renderStreams, serviceRoad } from "./verges";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { RallyWorld } from "./world";
-import { RouteIndex } from "../rally-core/route-index";
+import { stageRoute } from "./stage-route";
 import { releaseVisual } from "../rally-core/visual-resources";
 
 let library: Promise<ArrayBuffer> | undefined;
@@ -89,7 +89,7 @@ export class Field {
   ) {
     const mobile = !!world.miniature?.mobile;
     this.visibility = new FieldVisibility(mobile, this.cells, base.geometry);
-    const index = new RouteIndex(world.points);
+    const index = stageRoute(world.points);
     const { selection, atmosphere } = world;
     const { yard, region } = selection;
     const extent = courseScale(selection);

@@ -4,11 +4,11 @@ import type { GhostSession } from "./ghost-session";
 import type { SeasonalPresentation } from "./presentation";
 import { StageEffects } from "./stage-effects";
 import { mountainStage, courseScale } from "../rally-core/stages";
-import { RouteIndex } from "../rally-core/route-index";
-import { gradeHeight } from "../rally-core/jumps";
+import { stageRoute } from "./stage-route";
+import type { RouteIndex } from "../rally-core/route-index";
+import { gradeHeight, rampHeight, type Ramp } from "../rally-core/jumps";
 import { loadStage, attachStage } from "./stage-loader";
-import type { Ramp } from "../rally-core/jumps";
-import { rampHeight } from "./scenery";
+import { runStageWork } from "./stage-work";
 import { stagePoints, type StageSelection } from "../rally-core/stages";
 import type { Relief } from "./crest";
 import type { RenderPipeline } from "./render-pipeline";
@@ -45,24 +45,64 @@ export class StageSession {
     private progress: StageProgress,
     private floor: (x: number, z: number) => number,
   ) {}
-  configure(selection: StageSelection) {
-    const w = this.world;
-    if (w.disposed || w.mode !== "garage") return;
-    this.clear();
-    w.selection = { ...selection, laps: undefined, circuitVersion: undefined };
-    this.mount();
-    w.audio?.setEnvironment(selection.stage);
+  private generation = 0;
+  private nextCar = 0;
+  private loading = false;
+  get mounted() {
+    return !this.loading && !!this.activeEffects;
   }
-  mount() {
+
+  selectCar(index: number) {
+    if (this.mounted) return this.vehicles.choose(index);
+    this.nextCar = ((index % 8) + 8) % 8;
+    this.world.selected = this.nextCar;
+    this.world.callbacks.select(this.nextCar);
+  }
+
+  async configure(selection: StageSelection, car = this.world.selected) {
+    const w = this.world;
+    if (w.disposed || w.mode !== "garage") return false;
+    this.clear();
+    const generation = this.generation;
+    const current = () => !w.disposed && generation === this.generation;
+    w.selection = { ...selection, laps: undefined, circuitVersion: undefined };
+    this.nextCar = car;
+    this.loading = true;
+    w.callbacks.vehicleLoading?.(true);
+    try {
+      const mounted = await runStageWork(this.mount(), current, (phase) =>
+        w.callbacks.preparation?.(phase),
+      );
+      if (!mounted || !current()) return false;
+      w.audio?.setEnvironment(selection.stage);
+      return true;
+    } catch (error) {
+      if (current()) {
+        this.clear();
+        w.callbacks.vehicleLoading?.(false);
+        w.callbacks.preparation?.("");
+      }
+      throw error;
+    } finally {
+      if (current()) this.loading = false;
+    }
+  }
+  private *mount() {
     const w = this.world;
     w.points = stagePoints(w.selection);
-    this.routeIndex = new RouteIndex(w.points);
-    const stage = loadStage(w, this.presentation, this.pipeline);
+    this.routeIndex = stageRoute(w.points);
+    const stage = yield* loadStage(w, this.presentation, this.pipeline);
     this.ramps = stage.ramps;
     this.relief = stage.heights;
     this.rampBounds = stage.bounds;
     this.roadSurface = stage.road;
-    const plume = attachStage(w, this.presentation, this.pipeline, stage);
+    yield "Shaping terrain";
+    const plume = yield* attachStage(
+      w,
+      this.presentation,
+      this.pipeline,
+      stage,
+    );
     this.activeEffects = new StageEffects(
       w,
       this.presentation,
@@ -72,10 +112,12 @@ export class StageSession {
       plume,
     );
 
-    this.vehicles.mount(w.selected);
+    this.vehicles.mount(this.nextCar);
     w.miniature.set(w.miniature.graphics);
   }
   clear() {
+    this.generation++;
+    this.loading = false;
     const w = this.world;
     if (!this.routeIndex) return;
     w.cancelPreparation();

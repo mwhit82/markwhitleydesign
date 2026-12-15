@@ -8,7 +8,7 @@ import { roadRelief } from "../rally-core/road-relief";
 import type { Ramp } from "../rally-core/jumps";
 import type { SeasonalPresentation } from "./presentation";
 
-export function buildRoad(
+export function* buildRoad(
   root: T.Group,
   selection: StageSelection,
   points: T.Vector3[],
@@ -28,7 +28,7 @@ export function buildRoad(
   if (!paint) throw new Error("Track texture could not be created");
   paint.scale(roadSize / (170 * extent), roadSize / (160 * extent));
   paint.translate(85 * extent, 80 * extent);
-  if (!presentation?.paintSeasonal(paint, points, selection)) {
+  if (!(yield* presentation.paintSeasonal(paint, points, selection))) {
     paint.lineJoin = "round";
     paint.lineCap = "round";
     paint.beginPath();

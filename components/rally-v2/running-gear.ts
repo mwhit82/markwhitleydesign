@@ -1,4 +1,4 @@
-import {character} from "./driving";
+import { character } from "./driving";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 
@@ -43,17 +43,20 @@ function face(w: Wheel, gold: boolean, spokes = 0) {
     roughness: 0.32,
   });
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.spinBlur = w.blur;
+    if (!spokes) shader.uniforms.spinBlur = w.blur;
     shader.uniforms.spokeCount = { value: spokes || 7 };
     shader.uniforms.tyreBand = { value: spokes ? 1 : 0 };
     shader.vertexShader =
+      (spokes ? "attribute float rimBlur; varying float spinBlur;\n" : "") +
       "varying vec2 rim;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\n rim = uv*2.-1.;",
+        "#include <begin_vertex>\n rim = uv*2.-1.;" +
+          (spokes ? "spinBlur=rimBlur;" : ""),
       );
     shader.fragmentShader =
-      "varying vec2 rim; uniform float spinBlur,spokeCount,tyreBand;\n" +
+      (spokes ? "varying" : "uniform") +
+      " float spinBlur; varying vec2 rim; uniform float spokeCount,tyreBand;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
@@ -74,13 +77,21 @@ function face(w: Wheel, gold: boolean, spokes = 0) {
     `,
       );
   };
-  const disc = new T.Mesh(new T.CircleGeometry(radius, 24), mat);
+  const disc = spokes
+    ? new T.InstancedMesh(new T.CircleGeometry(radius, 24), mat, 4)
+    : new T.Mesh(new T.CircleGeometry(radius, 24), mat);
+  disc.name = "rolling-rim";
+  if (!spokes) {
+    setFaceTransform(w, disc, gold ? 0.296 : 0.287);
+    w.spin.add(disc);
+  }
+  return disc;
+}
+
+function setFaceTransform(w: Wheel, disc: T.Object3D, offset: number) {
   const side = Math.sign(w.pivot.position.x);
   disc.rotation.y = (side * Math.PI) / 2;
-  disc.position.x = side * (spokes ? 0.126 : gold ? 0.296 : 0.287);
-  disc.name = "rolling-rim";
-  w.spin.add(disc);
-  return disc;
+  disc.position.x = side * offset;
 }
 
 export class RunningGear {
@@ -89,7 +100,13 @@ export class RunningGear {
   private readonly fittings: T.Object3D[] = [];
   private readonly casters: T.Mesh[] = [];
   private inGarage?: boolean;
-  private readonly raceFaces: T.Mesh[] = [];
+  private readonly rimOffsets: T.Matrix4[] = [];
+  private rims?: T.InstancedMesh;
+  private readonly rimMatrix = new T.Matrix4();
+  private readonly rimBlur = new T.InstancedBufferAttribute(
+    new Float32Array(4),
+    1,
+  );
   private garageTime = 0;
   private ghost?: T.Group | null;
   private ghostSpins: T.Object3D[] = [];
@@ -139,14 +156,23 @@ export class RunningGear {
           )
             this.fittings.push(part);
         }
-        const rim = face(
-          w,
-          index === 0 || index === 7,
-          [10, 10, 6, 16, 7, 8, 12, 8][index],
-        );
-        rim.visible = false;
-        this.raceFaces.push(rim);
+        const anchor = new T.Object3D();
+        setFaceTransform(w, anchor, 0.126);
+        anchor.updateMatrix();
+        this.rimOffsets.push(anchor.matrix);
       }
+      const rims = face(
+        this.wheels[0],
+        index === 0 || index === 7,
+        [10, 10, 6, 16, 7, 8, 12, 8][index],
+      ) as T.InstancedMesh;
+      rims.geometry.setAttribute("rimBlur", this.rimBlur);
+      rims.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      rims.frustumCulled = false;
+      rims.visible = false;
+      this.rims = rims;
+      this.body.add(rims);
+      this.syncRims();
       return;
     }
     const geo = new T.BoxGeometry(0.31, 0.037, 0.052);
@@ -167,11 +193,32 @@ export class RunningGear {
     }
   }
 
+  // Four rim faces, one draw. Accumulate local transforms up to the
+  // sprung body so the car's world transform is never applied twice.
+  private syncRims() {
+    if (!this.rims) return;
+    for (let i = 0; i < this.rimOffsets.length; i++) {
+      this.rimMatrix.copy(this.rimOffsets[i]);
+      let node: T.Object3D | null = this.wheels[i].spin;
+      while (node && node !== this.body) {
+        node.updateMatrix();
+        this.rimMatrix.premultiply(node.matrix);
+        node = node.parent;
+      }
+      this.rims.setMatrixAt(i, this.rimMatrix);
+      this.rimBlur.setX(i, this.wheels[i].blur.value);
+    }
+    this.rims.instanceMatrix.needsUpdate = true;
+    this.rimBlur.needsUpdate = true;
+  }
   warmRims() {
-    const visible = this.raceFaces.map((face) => face.visible);
-    for (const face of this.raceFaces) face.visible = true;
-    return () =>
-      this.raceFaces.forEach((face, i) => (face.visible = visible[i]));
+    const rims = this.rims;
+    if (!rims) return () => {};
+    const visible = rims.visible;
+    rims.visible = true;
+    return () => {
+      rims.visible = visible;
+    };
   }
 
   reset() {
@@ -249,7 +296,7 @@ export class RunningGear {
       // across the turntable. Only the axle contact shadow follows it here.
       for (const mesh of this.casters) mesh.castShadow = !garage;
       for (const detail of this.fittings) detail.visible = garage;
-      for (const rim of this.raceFaces) rim.visible = !garage;
+      if (this.rims) this.rims.visible = !garage;
     }
     const playback =
       world.mode === "celebrating" ||
@@ -269,6 +316,7 @@ export class RunningGear {
           w.pivot.quaternion.copy(w.base);
           w.pivot.rotateY(lock);
         }
+      if (!garage) this.syncRims();
       return;
     }
     const p = world.vehicle.position;
@@ -315,13 +363,23 @@ export class RunningGear {
     const drift = load
       ? T.MathUtils.clamp((v.x * c - v.z * s) * 0.0028, -0.032, 0.032)
       : 0;
-    const response=character(world.selected).damping;
-    this.roll = damp(this.roll, (lateral * 1.17 - drift)/response, 12*response, dt);
+    const response = character(world.selected).damping;
+    this.roll = damp(
+      this.roll,
+      (lateral * 1.17 - drift) / response,
+      12 * response,
+      dt,
+    );
     const noseDip =
       this.touchdown > 0 && this.touchdown < 0.28
         ? 0.046 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
         : 0;
-    this.pitch = damp(this.pitch, pitch * (pitch>0?1.31:1.12) + (enabled ? noseDip*1.25 : 0), 14*response, dt);
+    this.pitch = damp(
+      this.pitch,
+      pitch * (pitch > 0 ? 1.31 : 1.12) + (enabled ? noseDip * 1.25 : 0),
+      14 * response,
+      dt,
+    );
     const demand = playback
       ? Math.atan2(yaw * 2.6, Math.max(4, Math.abs(speed)))
       : -steer * 0.46 +
@@ -356,8 +414,8 @@ export class RunningGear {
       : airborne
         ? 0.085
         : playback
-          ? rebound*1.18
-          : (world.crest?.compression ?? 0)*1.18;
+          ? rebound * 1.18
+          : (world.crest?.compression ?? 0) * 1.18;
     const forwardGrade = -Math.tan(world.vehicle.rotation.x);
     const sideGrade = Math.tan(world.vehicle.rotation.z);
     let lift = 0;
@@ -414,5 +472,6 @@ export class RunningGear {
           w.scaleY;
     }
     this.body.position.y = this.heave + compression;
+    this.syncRims();
   }
 }

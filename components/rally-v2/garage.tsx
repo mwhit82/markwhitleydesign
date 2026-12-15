@@ -22,6 +22,7 @@ export function SeasonSelect({
   selection: StageSelection;
   change: (s: StageSelection) => void;
 }) {
+  const practice = selection.yard ? selection : undefined;
   const places = useMemo(
     () =>
       [
@@ -35,7 +36,7 @@ export function SeasonSelect({
           name: "Sandbox",
           color: "#c19aff",
           stage: "forest" as const,
-          selection: selection.yard ? selection : sandbox(),
+          selection: practice ?? sandbox(),
         },
       ].map((l) => {
         const s = courseScale(l.selection);
@@ -47,7 +48,7 @@ export function SeasonSelect({
             .join(" "),
         };
       }),
-    [selection],
+    [practice],
   );
   return (
     <div className={styles.seasons} role="group" aria-label="Destinations">

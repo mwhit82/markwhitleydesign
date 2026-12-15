@@ -1,3 +1,4 @@
+import { isScenic } from "./terrain";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import type { SeasonalPresentation } from "./presentation";
@@ -41,7 +42,7 @@ function lightStage(world: RallyWorld, pipeline: RenderPipeline) {
   sun.position.set(...(preset.position as [number, number, number]));
 }
 
-export function loadStage(
+export function* loadStage(
   world: RallyWorld,
   presentation: SeasonalPresentation,
   pipeline: RenderPipeline,
@@ -57,6 +58,8 @@ export function loadStage(
     presentation?.createSupporters(),
     ramps,
   );
+  world.root.add(world.atmosphere.group);
+  yield "Planning the route";
   world.sites = world.selection.tour
     ? sitesFor(world.points, world.atmosphere)
     : [];
@@ -81,8 +84,10 @@ export function loadStage(
     -1.8,
     0,
   );
-  (base.material as T.MeshStandardMaterial).map = groundGrain(stage.ground);
-  const { road, relief } = buildRoad(
+  if (!isScenic(world.selection.stage))
+    base.material.map = groundGrain(stage.ground);
+  yield "Painting the road";
+  const { road, relief } = yield* buildRoad(
     world.root,
     world.selection,
     world.points,
@@ -99,6 +104,7 @@ export function loadStage(
     heights.add(relief.earth, 0);
     world.crest.reset();
   }
+  yield "Placing trackside details";
   const scenery = new StageScenery(
     world.selection,
     world.points,
@@ -143,17 +149,22 @@ export function loadStage(
   };
 }
 
+type LoadedStage =
+  ReturnType<typeof loadStage> extends Generator<string, infer Result>
+    ? Result
+    : never;
+
 // Presentation grounds its props against the newly installed road.
-export function attachStage(
+export function* attachStage(
   world: RallyWorld,
   presentation: SeasonalPresentation,
   pipeline: RenderPipeline,
-  loaded: ReturnType<typeof loadStage>,
+  loaded: LoadedStage,
 ) {
   const { road, base, fallbackScenery, surfaceEffects } = loaded;
   const { sun, hemisphere } = pipeline;
   const weather = world.selection.weather;
-  presentation.stage(
+  yield* presentation.stage(
     world,
     road,
     base,

@@ -86,3 +86,24 @@ test("desktop keeps full ground cover at speed and extends the leading edge only
   assert.equal(mesh.instanceMatrix.array[12], 0);
   assert.equal(mesh.instanceMatrix.array[44], 18);
 });
+
+test("mobile foliage reduces only edge density and keeps stable colours and transforms", () => {
+  const { mesh } = field(
+    Array.from({ length: 80 }, (_, i) => (i % 2 ? 10 : 1)),
+  );
+  const scatter = new Scatter(mesh, false, true);
+  const projection = new T.Matrix4().makeScale(0.1, 0.1, 0.1);
+  scatter.select(projection, 1);
+  assert.ok(mesh.count > 40 && mesh.count < 80);
+  let close = 0;
+  for (let i = 0; i < mesh.count; i++) {
+    const x = mesh.instanceMatrix.array[i * 16 + 12];
+    const id = Math.round(mesh.instanceColor.array[i * 3] * 80);
+    assert.equal(x, id % 2 ? 10 : 1);
+    if (x === 1) close++;
+  }
+  assert.equal(close, 40);
+  const version = mesh.instanceMatrix.version;
+  scatter.select(projection, 1);
+  assert.equal(mesh.instanceMatrix.version, version);
+});

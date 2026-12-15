@@ -13,7 +13,7 @@ import type { StageSelection } from "../rally-core/stages";
 import type { SurfaceEffects } from "../rally-core/surface-effects";
 import type { CheckpointEffects } from "../rally-core/checkpoint-effects";
 import type { RallyWorld } from "./world";
-import { isScenic, paintRoad, terrain } from "./terrain";
+import { isScenic, paintRoad, buildTerrain } from "./terrain";
 import { seasonalRoad } from "./road";
 import { servicePark, fireworks } from "./park";
 import { SeasonalSound } from "./sound";
@@ -133,13 +133,13 @@ export class SeasonalPresentation {
   private gates: Gantry[] = [];
   readonly sound: SeasonalSound;
   paint = paintRoad;
-  paintSeasonal(
+  *paintSeasonal(
     ctx: CanvasRenderingContext2D,
     points: T.Vector3[],
     s: StageSelection,
   ) {
     if (!isScenic(s.stage)) return false;
-    this.guide = seasonalRoad(ctx, points, s, s.stage);
+    this.guide = yield* seasonalRoad(ctx, points, s, s.stage);
     return true;
   }
   get hasWake() {
@@ -157,7 +157,7 @@ export class SeasonalPresentation {
     return this.car.finishCar(model);
   }
 
-  stage(
+  *stage(
     w: RallyWorld,
     road: T.Mesh,
     base: T.Mesh | undefined,
@@ -195,7 +195,8 @@ export class SeasonalPresentation {
     const scenic = isScenic(stage);
     const light = this.lighting.setup(w, sun, scenic);
     if (!scenic || !base) return;
-    const height = (this.height = terrain(w, base, stage));
+    const height = (this.height = yield* buildTerrain(w, base, stage));
+    yield "Setting up the service park";
     if (mountainStage(w.selection))
       w.root.traverse((o) => {
         if (o.name === "sponsor-gantry")
@@ -243,6 +244,7 @@ export class SeasonalPresentation {
     }
     this.surface = (x, z) => Math.max(height(x, z), w.roadHeightAt(x, z));
     this.environment.setup(w, fx, this.surface);
+    yield "Lighting the stage";
     const rig = this.lighting.illuminate(
       w,
       road,

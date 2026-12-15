@@ -1,5 +1,5 @@
 import * as T from "three";
-import { RouteIndex } from "../rally-core/route-index";
+import { stageRoute } from "./stage-route";
 import { Model } from "./park";
 
 type Point = { x: number; z: number };
@@ -19,7 +19,7 @@ export function planLights(
   obstacles: Obstacle[],
   ground: (x: number, z: number) => number,
 ) {
-  const index = new RouteIndex(points);
+  const index = stageRoute(points);
   const towers: Tower[] = [];
   let distance = 0,
     next = 3;

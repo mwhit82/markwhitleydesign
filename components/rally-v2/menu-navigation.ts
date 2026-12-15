@@ -200,6 +200,7 @@ export function useMenuNavigation(
     events,
     allBoards,
     setAllBoards,
+    setEvents,
     setLeaderboard,
     setSettingsPanel,
     setInstallHelp,
@@ -219,7 +220,8 @@ export function useMenuNavigation(
         nestedBack.click();
         return;
       }
-      if (allBoards) setAllBoards(false);
+      if (events) setEvents(false);
+      else if (allBoards) setAllBoards(false);
       else if (optionPanel) closeOptions();
       else if (setupPanel) closeSetup();
       else if (leaderboard) setLeaderboard(false);

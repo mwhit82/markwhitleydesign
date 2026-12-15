@@ -20,6 +20,7 @@ export class Scatter {
   constructor(
     private mesh: T.InstancedMesh,
     useBounds = false,
+    private readonly thinEdges = false,
   ) {
     this.transforms = new Float32Array(mesh.instanceMatrix.array);
     this.colors = new Float32Array(mesh.instanceColor!.array);
@@ -63,13 +64,16 @@ export class Scatter {
         y = bounds[k + 1],
         z = bounds[k + 2],
         margin = bounds[k + 3];
-      if (
-        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12] - leadX) >
-          limitX + margin * scaleX ||
-        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13] - leadY) >
-          limitY + margin * scaleY
-      )
-        continue;
+      const px = Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12] - leadX);
+      const py = Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13] - leadY);
+      if (px > limitX + margin * scaleX || py > limitY + margin * scaleY) continue;
+      // Thin only the outer band on mobile. A stable per-tuft threshold
+      // keeps the transition gradual and the central driving area intact.
+      if (this.thinEdges) {
+        const edge = Math.max(px - limitX, py - limitY);
+        const rank = (Math.imul(k >>> 2, 0x9e3779b1) >>> 0) / 4294967296;
+        if (rank < Math.min(0.55, (edge + 0.22) * 1.8)) continue;
+      }
       // Static placements keep the same matrix and tint until a different
       // instance takes their slot. Avoid uploading untouched batches.
       if (this.order[count] === k) {

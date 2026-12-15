@@ -141,7 +141,14 @@ function distanceField(
   return d2;
 }
 
-export function roadPixels(
+export function roadPixels(...args: Parameters<typeof paintPixels>) {
+  const work = paintPixels(...args);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+function* paintPixels(
   points: Vector3[],
   stage: Ground,
   rain: boolean,
@@ -159,6 +166,7 @@ export function roadPixels(
   const noise = valueNoise(731);
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let k = 0; k < d2.length; k++) {
+    if (k && k % 262144 === 0) yield "Painting the road";
     if (d2[k] >= 8.6 * 8.6 - 0.01) continue;
     const x = k % size,
       z = Math.floor(k / size);
@@ -243,7 +251,7 @@ export function roadPixels(
   return { pixels, line, guide };
 }
 
-export function seasonalRoad(
+export function* seasonalRoad(
   p: CanvasRenderingContext2D,
   points: Vector3[],
   selection: StageSelection,
@@ -251,7 +259,7 @@ export function seasonalRoad(
 ) {
   const size = 1024,
     extent = courseScale(selection);
-  const { pixels, line, guide } = roadPixels(
+  const { pixels, line, guide } = yield* paintPixels(
     points,
     stage,
     selection.weather === "rain",
@@ -259,6 +267,7 @@ export function seasonalRoad(
     extent,
     selection.weather === "snow",
   );
+  yield "Laying tyre lines";
   if (selection.weather === "snow") stage = "alpine";
   const temp = document.createElement("canvas");
   temp.width = temp.height = size;
@@ -357,6 +366,7 @@ export function seasonalRoad(
           : ["#453323", "#8c6741", "#efe6c9"];
   // Group shingle and leaves in pockets, leaving the worn paths relatively clear.
   for (let cluster = 0; cluster < 1800; cluster++) {
+    if (cluster % 600 === 0) yield "Scattering gravel";
     const index = Math.floor(random() * end),
       side = random() < 0.5 ? -1 : 1;
     const margin =
