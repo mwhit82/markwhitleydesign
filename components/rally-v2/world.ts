@@ -15,7 +15,9 @@ import { CameraRig } from "./camera-rig";
 import { groundGrain } from "../rally-core/terrain-materials";
 import type { Graphics, MiniatureRenderer } from "./miniature";
 import { VehicleVisual, loadVehicle } from "./vehicle-visual";
-import { releaseVisual, cloneGhost } from "../rally-core/visual-resources";
+import { releaseVisual } from "../rally-core/visual-resources";
+import { buildLocalCar, bindDetailedCar } from "./vehicle-builder";
+import { GhostSession } from "./ghost-session";
 import { selectRamps, type Ramp } from "../rally-core/jumps";
 import { RallyPlume, JumpFountains } from "../rally-core/rally-effects";
 import { paceNotes, PaceScheduler } from "../rally-core/codriver";
@@ -35,7 +37,7 @@ import {
   type RunReason,
 } from "../rally-core/checkpoints";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { cars, type Mode } from "../rally-core/data";
+import type { Mode } from "../rally-core/data";
 import { AudioSession } from "./audio-session";
 import { StageProgress } from "./stage-progress";
 import { RunRecording } from "./run-recording";
@@ -119,7 +121,7 @@ export class RallyWorld {
       await Promise.all([this.modelPending, this.presentation?.ready]);
       if (id !== this.preparationId || this.disposed) return false;
       this.callbacks.preparation?.("Preparing ghost and sound…");
-      await Promise.allSettled([this.prepareGhost(), this.ensureAudio()]);
+      await Promise.allSettled([this.ghosts.prepare(), this.ensureAudio()]);
       if (id !== this.preparationId || this.disposed) return false;
       this.callbacks.preparation?.("Warming lights and materials…");
       const textures = new Set<T.Texture>();
@@ -330,7 +332,6 @@ export class RallyWorld {
   renderer: T.WebGLRenderer;
   root = new T.Group();
   vehicle = new T.Group();
-  wheels: T.Mesh[] = [];
   private visual: VehicleVisual | null = null;
   private visualGeneration = 0;
   private readonly pipeline: RenderPipeline;
@@ -408,12 +409,22 @@ export class RallyWorld {
     run: Replay;
     name: string;
   };
-  ghostSource: GhostSource = "personal";
-  ghostVisible = true;
-  ghostReplay: Replay | null = null;
-  ghostCar: T.Group | null = null;
-  ghostGeneration = 0;
-  ghostAbort: AbortController | null = null;
+  private readonly ghosts: GhostSession;
+  get ghostSource() {
+    return this.ghosts.source;
+  }
+  get ghostCar() {
+    return this.ghosts.car;
+  }
+  get ghostReplay() {
+    return this.ghosts.replay;
+  }
+  get ghostVisible() {
+    return this.ghosts.visible;
+  }
+  set ghostVisible(value: boolean) {
+    this.ghosts.visible = value;
+  }
   private recording = new RunRecording();
   private get prefix() {
     return "rally2:";
@@ -439,16 +450,7 @@ export class RallyWorld {
     this.points = stagePoints(this.selection);
     this.routeIndex = new RouteIndex(this.points);
     this.checkpoints = [...checkpointIndices];
-    try {
-      const stored = localStorage.getItem(this.prefix + "rally-ghost-source");
-      if (
-        stored === "off" ||
-        stored === "personal" ||
-        stored === "leader" ||
-        stored === "rival"
-      )
-        this.ghostSource = stored;
-    } catch {}
+    this.ghosts = new GhostSession(this);
     this.buildStage();
     this.choose(0);
     this.miniature.set(this.miniature.graphics);
@@ -492,7 +494,7 @@ export class RallyWorld {
       laps: undefined,
       circuitVersion: undefined,
     };
-    this.clearGhost();
+    this.ghosts.clear();
     this.checkpointEffects?.dispose();
     this.presentation?.clearStage();
     this.release(this.root);
@@ -704,7 +706,7 @@ export class RallyWorld {
   }
   choose(index: number) {
     this.cancelPreparation();
-    this.clearGhost();
+    this.ghosts.clear();
     this.visualGeneration++;
     this.visual = null;
     this.host.dataset.visualModel = "procedural";
@@ -713,138 +715,13 @@ export class RallyWorld {
     this.callbacks.select(this.selected);
     this.root.remove(this.vehicle);
     this.release(this.vehicle);
-    this.vehicle = new T.Group();
+    const car = buildLocalCar(this);
+    this.vehicle = car.vehicle;
+    this.brakeLamps = car.brakeLamps;
+    this.brakeHalos = car.brakeHalos;
+    this.axle = 1.33;
+    this.wheelOffset = 0.89;
     this.root.add(this.vehicle);
-    this.wheels = [];
-    this.brakeLamps = [];
-    this.brakeHalos = [];
-    const c = cars[this.selected];
-    {
-      const compact = ["golf", "peugeot", "clio"].includes(c.shape);
-      const bodyLength = compact ? 3.65 : c.shape === "sierra" ? 4.5 : 4.1;
-      this.box(2.15, 0.8, bodyLength, c.color, 0, 0.95, 0, this.vehicle);
-      this.box(
-        1.8,
-        0.8,
-        compact || c.shape === "hatch" ? 2.25 : 1.9,
-        c.color,
-        0,
-        1.65,
-        -0.25,
-        this.vehicle,
-      );
-      if (c.shape === "golf")
-        this.box(1.9, 0.17, 0.12, "#d73529", 0, 0.98, 1.88, this.vehicle);
-      if (c.shape === "peugeot")
-        for (const x of [-1.08, 1.08])
-          this.box(0.12, 0.24, 3.4, "#303632", x, 0.78, 0, this.vehicle);
-      if (c.shape === "clio")
-        this.box(1.5, 0.12, 0.2, c.accent, 0, 0.74, 1.88, this.vehicle);
-      if (c.shape === "sierra")
-        this.box(2.25, 0.16, 0.5, c.accent, 0, 1.58, -2.05, this.vehicle);
-      this.box(1.83, 0.52, 1.5, "#344b50", 0, 1.67, -0.12, this.vehicle);
-      this.box(1.82, 0.18, 1.6, c.color, 0, 2, -0.12, this.vehicle);
-      this.box(
-        0.44,
-        0.05,
-        bodyLength - 0.2,
-        c.accent,
-        -0.53,
-        1.38,
-        0,
-        this.vehicle,
-      );
-      this.box(
-        0.44,
-        0.05,
-        bodyLength - 0.2,
-        c.accent,
-        0.53,
-        1.38,
-        0,
-        this.vehicle,
-      );
-      this.box(1.5, 0.14, 0.5, c.color, 0, 1.47, 1.08, this.vehicle);
-      this.box(1.1, 0.13, 0.12, "#243b39", 0, 1.5, 1.31, this.vehicle);
-      this.box(
-        2.2,
-        0.17,
-        0.5,
-        c.accent,
-        0,
-        c.shape === "wing" ? 2.05 : 1.45,
-        -1.85,
-        this.vehicle,
-      );
-      if (c.shape === "wing")
-        for (const x of [-0.7, 0.7])
-          this.box(0.12, 0.65, 0.15, c.color, x, 1.72, -1.85, this.vehicle);
-      for (const x of [-0.7, 0.7]) {
-        const lamps = lighting(this.selection).lamps;
-        const front = this.box(
-            0.55,
-            0.25,
-            0.08,
-            "#fff1b8",
-            x,
-            1.05,
-            bodyLength / 2 + 0.03,
-            this.vehicle,
-          ),
-          rear = this.box(
-            0.5,
-            0.2,
-            0.09,
-            "#b93625",
-            x,
-            1.05,
-            -bodyLength / 2 - 0.03,
-            this.vehicle,
-          );
-        this.brakeLamps.push(rear);
-        for (const [mesh, color] of [
-          [front, "#fff1b8"],
-          [rear, "#b93625"],
-        ] as const) {
-          const m = mesh.material as T.MeshStandardMaterial;
-          m.emissive.set(color);
-          m.emissiveIntensity = lamps ? 1.5 : 0;
-        }
-        if (lamps) {
-          const light = new T.SpotLight(
-            "#fff0cf",
-            lamps,
-            28,
-            Math.PI / 5,
-            0.65,
-            1,
-          );
-          light.position.set(x, 1.2, 2.1);
-          light.target.position.set(x, 0.05, 18);
-          light.castShadow = false;
-          this.vehicle.add(light, light.target);
-        }
-      }
-    }
-    for (const x of [-1.08, 1.08])
-      for (const z of [-1.3, 1.3]) {
-        const wheel = new T.Mesh(
-          new T.CylinderGeometry(0.52, 0.52, 0.42, 12),
-          this.material("#303530"),
-        );
-        wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(x, 0.54, z);
-        wheel.castShadow = true;
-        this.vehicle.add(wheel);
-        this.wheels.push(wheel);
-        const hub = new T.Mesh(
-          new T.CylinderGeometry(0.29, 0.29, 0.44, 10),
-          this.material("#d8c88f"),
-        );
-        hub.rotation.z = Math.PI / 2;
-        hub.position.copy(wheel.position);
-        this.vehicle.add(hub);
-      }
     try {
       const value = Number(
         localStorage.getItem(
@@ -857,34 +734,7 @@ export class RallyWorld {
       this.best = null;
     }
     this.callbacks.best(this.best);
-    const glowCanvas = document.createElement("canvas");
-    glowCanvas.width = glowCanvas.height = 32;
-    const gp = glowCanvas.getContext("2d")!;
-    const gradient = gp.createRadialGradient(16, 16, 1, 16, 16, 16);
-    gradient.addColorStop(0, "rgba(255,80,50,.8)");
-    gradient.addColorStop(1, "rgba(255,30,10,0)");
-    gp.fillStyle = gradient;
-    gp.fillRect(0, 0, 32, 32);
-    const glowTexture = new T.CanvasTexture(glowCanvas);
-    for (const rear of this.brakeLamps) {
-      const halo = new T.Sprite(
-        new T.SpriteMaterial({
-          map: glowTexture,
-          color: "#ff4935",
-          transparent: true,
-          depthWrite: false,
-          opacity: 0,
-        }),
-      );
-      halo.name = "brake-halo";
-      halo.position.copy(rear.position);
-      halo.position.z -= 0.08;
-      halo.scale.set(1.6, 1.6, 1);
-      this.vehicle.add(halo);
-      this.brakeHalos.push(halo);
-    }
     this.resetPosition();
-    void this.prepareGhost();
     this.modelPending = this.installVehicle(
       this.selected,
       this.visualGeneration,
@@ -896,11 +746,9 @@ export class RallyWorld {
     generation: number,
     fallback: T.Group,
   ) {
-    {
-      this.waitingForCarFrame = false;
-      fallback.visible = false;
-      this.callbacks.vehicleLoading?.(true);
-    }
+    this.waitingForCarFrame = false;
+    fallback.visible = false;
+    this.callbacks.vehicleLoading?.(true);
     try {
       const model = await loadVehicle(index);
       if (
@@ -916,29 +764,12 @@ export class RallyWorld {
         releaseVisual(model);
         return;
       }
-      this.clearGhost();
-      const visual = new VehicleVisual(model).bind();
-      // Keep the existing effects and light positions in the unchanged gameplay coordinate system.
-      const keep = fallback.children.filter(
-        (o) =>
-          o instanceof T.Light ||
-          o.name === "car-mud" ||
-          o.name === "car-snow" ||
-          o.name === "brake-halo" ||
-          fallback.children.some(
-            (l) => l instanceof T.SpotLight && l.target === o,
-          ),
-      );
-      for (const o of keep) {
-        o.removeFromParent();
-        model.add(o);
-      }
+      this.ghosts.clear();
+      const visual = bindDetailedCar(model, fallback);
       if (visual.wheels.length) {
         this.axle = Math.abs(visual.wheels[0].position.z);
         this.wheelOffset = Math.abs(visual.wheels[0].position.x);
       }
-      model.position.copy(fallback.position);
-      model.quaternion.copy(fallback.quaternion);
       this.root.remove(fallback);
       releaseVisual(fallback);
       this.vehicle = model;
@@ -946,9 +777,7 @@ export class RallyWorld {
       this.visual = visual;
       this.host.dataset.visualModel = String(index);
       this.brakeLamps = visual.rear;
-      this.wheels = [];
       if (this.presentation?.finishCar(model)) visual.wheels.length = 0;
-      void this.prepareGhost();
     } catch {
       /* Keep the local car when the detailed model cannot be loaded. */
     } finally {
@@ -958,128 +787,13 @@ export class RallyWorld {
       }
     }
   }
-  clearGhost() {
-    this.ghostGeneration++;
-    this.ghostAbort?.abort();
-    this.ghostAbort = null;
-    if (this.ghostCar) {
-      this.root.remove(this.ghostCar);
-      this.release(this.ghostCar);
-      this.ghostCar = null;
-    }
-    this.ghostReplay = null;
-  }
   toggleGhost() {
-    this.ghostVisible = !this.ghostVisible;
-    this.callbacks.ghostVisibility?.(this.ghostVisible);
+    this.ghosts.toggle();
   }
   setGhost(source: GhostSource) {
     this.cancelPreparation();
-    this.ghostSource = source;
-    this.ghostVisible = true;
-    this.callbacks.ghostVisibility?.(true);
-    try {
-      localStorage.setItem(this.prefix + "rally-ghost-source", source);
-    } catch {}
-    if (this.mode === "garage") void this.prepareGhost();
-  }
-  async prepareGhost() {
-    this.clearGhost();
-    if (this.selection.yard) return;
-    if (!this.challenge && this.ghostSource === "off") {
-      this.callbacks.ghost?.("Ghost off");
-      return;
-    }
-    const generation = this.ghostGeneration;
-    let replay: unknown = null,
-      label = "My best";
-    try {
-      if (
-        this.challenge &&
-        matchingReplay(this.challenge.run, this.selection, this.selected)
-      ) {
-        replay = this.challenge.run;
-        label = "Racing " + this.challenge.name;
-      } else if (this.ghostSource === "personal") {
-        replay = JSON.parse(
-          localStorage.getItem(
-            this.prefix + replayKey(this.selection, this.selected),
-          ) || "null",
-        );
-        if (
-          !matchingReplay(
-            replay,
-            this.selection,
-            this.selected,
-            this.best ?? undefined,
-          )
-        ) {
-          this.callbacks.ghost?.(
-            this.best
-              ? "Set a new best to record your ghost"
-              : "Complete a clean run to record your ghost",
-          );
-          return;
-        }
-      } else {
-        const rival = this.ghostSource === "rival";
-        this.callbacks.ghost?.(
-          rival ? "Finding rival…" : "Loading leader’s ghost…",
-        );
-        const controller = new AbortController();
-        this.ghostAbort = controller;
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        try {
-          const query = new URLSearchParams({
-            edition: "v2",
-            ...(this.selection.tour ? { tour: "2" } : {}),
-            ...(this.selection.region ? { region: this.selection.region } : {}),
-            stage: this.selection.stage,
-            weather: this.selection.weather,
-            reverse: String(this.selection.reverse),
-            timeOfDay: timeOfDay(this.selection),
-            track: String(this.selection.track ?? 1),
-            car: String(this.selected),
-          });
-          if (rival) query.set("rival", "1");
-          const response = await fetch(`/api/rally/ghost?${query}`, {
-            signal: this.ghostAbort.signal,
-          });
-          if (!response.ok) throw new Error("unavailable");
-          const data = await response.json();
-          replay = data.replay;
-          label = rival
-            ? "Rival · " + data.name
-            : data.name
-              ? `Leader: ${data.name}`
-              : "Leader";
-        } finally {
-          clearTimeout(timeout);
-        }
-      }
-      if (
-        generation !== this.ghostGeneration ||
-        this.disposed ||
-        (this.mode !== "garage" && this.mode !== "finished")
-      )
-        return;
-      if (!matchingReplay(replay, this.selection, this.selected)) {
-        this.callbacks.ghost?.(
-          this.ghostSource === "rival"
-            ? "No faster rival recording"
-            : "Leader’s ghost unavailable",
-        );
-        return;
-      }
-      this.ghostReplay = replay;
-      this.ghostCar = cloneGhost(this.vehicle, "#b6f7ed", 0.3);
-      this.ghostCar.visible = false;
-      this.root.add(this.ghostCar);
-      this.callbacks.ghost?.(label);
-    } catch {
-      if (generation === this.ghostGeneration)
-        this.callbacks.ghost?.("Ghost unavailable · racing still works");
-    }
+    this.ghosts.select(source);
+    if (this.mode === "garage") void this.prepareRace();
   }
   private applyPose(
     car: T.Group,
@@ -1172,7 +886,7 @@ export class RallyWorld {
     this.presentation?.sound.changeMode(mode, freshRun);
     this.audio?.setMode(mode);
     this.callbacks.mode(mode);
-    if (mode === "finished") void this.prepareGhost();
+    if (mode === "finished") void this.ghosts.prepare();
   }
   private parkAfterReplay() {
     {
@@ -1348,29 +1062,10 @@ export class RallyWorld {
     this.countdown = retry ? 1 : 3;
     this.atmosphere.reset();
     this.buildReference();
-    let reference = this.ghostReplay;
-    if (!this.challenge && this.ghostSource === "off") {
-      try {
-        const personal = JSON.parse(
-          localStorage.getItem(
-            this.prefix + replayKey(this.selection, this.selected),
-          ) || "null",
-        );
-        if (
-          matchingReplay(
-            personal,
-            this.selection,
-            this.selected,
-            this.best ?? undefined,
-          )
-        )
-          reference = personal;
-      } catch {}
-    }
+    const reference = this.ghosts.reference();
     this.progress.splitReference = reference ? checkpointSplits(reference) : [];
 
-    this.ghostGeneration++;
-    this.ghostAbort?.abort();
+    this.ghosts.cancelPending();
     if (this.ghostSource !== "off" && !this.ghostReplay)
       this.callbacks.ghost?.("No ghost for this attempt");
     this.callbacks.start?.();
@@ -1380,7 +1075,7 @@ export class RallyWorld {
   }
   garage() {
     this.miniature.set(this.miniature.graphics);
-    if (this.preparation) this.cancelPreparation();
+    this.cancelPreparation();
     this.clearFeedback();
     this.atmosphere.reset();
     this.setMode("garage");
@@ -1390,7 +1085,7 @@ export class RallyWorld {
         this.visualGeneration,
         this.vehicle,
       );
-    void this.prepareGhost();
+    this.ghosts.clear();
     this.resetPosition();
     void this.ensureAudio().catch(() => this.session.audioFailed());
   }
@@ -1847,7 +1542,7 @@ export class RallyWorld {
     this.cancelPreparation();
     this.disposed = true;
     this.haptics.stop();
-    this.clearGhost();
+    this.ghosts.clear();
     this.loop.dispose();
     this.checkpointEffects?.dispose();
     this.presentation?.clearStage();

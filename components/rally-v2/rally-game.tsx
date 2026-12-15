@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- Locally captured, pre-sized WebP previews need no image service. */
 "use client";
 import { hasCodriver } from "../rally-core/stages";
 import {
@@ -49,7 +48,8 @@ import type { GhostSource } from "../rally-core/replay";
 import { DrivePad } from "./drive-pad";
 import { Instruments, Speedometer, PauseGlass } from "./instruments";
 import { SeasonalPresentation } from "./presentation";
-import { GarageLoader, SeasonSelect, preview } from "./garage";
+import { GarageLoader, preview } from "./garage";
+import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
 const prefix = "rally2:";
 export function PocketRallyV2() {
@@ -1050,116 +1050,31 @@ function RallyGame() {
           </div>
         )}
         {ready && garageShown && mode === "garage" && (
-          <>
-            <div className={styles.garageCopy} data-edition={"seasons"}>
-              <img src={"/rally-v2/wordmark.svg"} alt={"Pocket Rally V2"} />
-            </div>
-            <div
-              className={styles.garage}
-              data-season-garage={"true"}
-              data-rally-menu="true"
-            >
-              <div className={styles.garageScroll}>
-                <div className={styles.carSelect}>
-                  <button
-                    aria-label="Previous car"
-                    onClick={() => api.current?.choose(selected - 1)}
-                  >
-                    <HudIcon name="left" />
-                  </button>
-                  <div>
-                    <span className={styles.eyebrow}>
-                      {`${car.year} / ${String(selected + 1).padStart(2, "0")} ${"of"} 08`}
-                    </span>
-                    <h3>{car.name}</h3>
-                    <p>{car.trait}</p>
-                  </div>
-                  <button
-                    aria-label="Next car"
-                    onClick={() => api.current?.choose(selected + 1)}
-                  >
-                    <HudIcon name="right" />
-                  </button>
-                </div>
-                {
-                  <label data-driver-name="">
-                    <span>Driver name</span>
-                    <input
-                      value={driver}
-                      maxLength={20}
-                      autoComplete="nickname"
-                      aria-label="Leaderboard name"
-                      title="Leaderboard name · Eligible times post automatically"
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.currentTarget.blur();
-                      }}
-                      onChange={(e) => setDriver(e.target.value)}
-                      onBlur={(e) => {
-                        const value = e.target.value.trim();
-                        if (validAlias(value)) {
-                          alias.current = value;
-                          try {
-                            localStorage.setItem("rally2:name", value);
-                          } catch {}
-                        }
-                        setDriver(alias.current);
-                      }}
-                    />
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path d="M4 16L16 4Q18 2 20 4T20 8L8 20L3 21Z M14 6L18 10" />
-                    </svg>
-                  </label>
-                }
-                <button
-                  className={styles.raceSetup}
-                  onClick={(e) => {
-                    setupReturn.current = e.currentTarget;
-                    setSetupPanel(true);
-                  }}
-                >
-                  <HudIcon name="settings" />
-                  <span>
-                    <strong>{yard ? "Sandbox setup" : "Race setup"}</strong>
-                    <small>
-                      {placeLabel + " · "}
-                      {trackName(selection)} · {weatherNames[selection.weather]}{" "}
-                      · {timeNames[timeOfDay(selection)]}
-                    </small>
-                  </span>
-                  <HudIcon name="next" />
-                </button>
-              </div>
-              <div className={styles.garageActions}>
-                <button
-                  className={styles.start}
-                  data-menu-default="true"
-                  data-start-cue="true"
-                  disabled={!!preparing || loadingCar}
-                  onClick={() => void api.current?.requestStart()}
-                >
-                  {loadingCar
-                    ? "Loading…"
-                    : preparing
-                      ? "Preparing…"
-                      : yard
-                        ? "Free play"
-                        : "Start stage"}{" "}
-                  <span>
-                    <HudIcon name="next" />
-                  </span>
-                </button>
-                <SeasonSelect selection={selection} change={changeStage} />
-              </div>
-            </div>
-          </>
+          <GarageMenu
+            selected={selected}
+            selection={selection}
+            driver={driver}
+            placeLabel={placeLabel}
+            preparing={Boolean(preparing)}
+            loadingCar={loadingCar}
+            choose={(index) => api.current?.choose(index)}
+            setDriver={setDriver}
+            saveDriver={(value) => {
+              if (validAlias(value)) {
+                alias.current = value;
+                try {
+                  localStorage.setItem("rally2:name", value);
+                } catch {}
+              }
+              setDriver(alias.current);
+            }}
+            openSetup={(button) => {
+              setupReturn.current = button;
+              setSetupPanel(true);
+            }}
+            start={() => void api.current?.requestStart()}
+            changeStage={changeStage}
+          />
         )}
 
         {mode === "celebrating" && (

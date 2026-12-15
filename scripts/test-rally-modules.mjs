@@ -335,3 +335,117 @@ test("World loop owns one frame and one listener set across restart, pacing and 
     }
   }
 });
+
+const { GhostSession } = await load("rally-v2/ghost-session");
+const { releaseVisual } = await load("rally-core/visual-resources");
+
+test("Changing ghost source rejects late responses and keeps the active car intact", async (t) => {
+  const requests = [],
+    messages = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (url, { signal }) =>
+      new Promise((resolve) => {
+        requests.push({
+          url,
+          signal,
+          respond: (replay) =>
+            resolve({
+              ok: true,
+              json: async () => ({ replay, name: "Driver" }),
+            }),
+        });
+      }),
+  );
+  const world = {
+    ...driver(),
+    mode: "garage",
+    root: new T.Group(),
+    callbacks: { ghost: (message) => messages.push(message) },
+    release: releaseVisual,
+  };
+  const recording = new RunRecording();
+  recording.sample(world, 0, false, 0, 0);
+  world.time = 12;
+  const { replay } = recording.finish(world, true);
+  const session = new GhostSession(world);
+  session.source = "leader";
+  const first = session.prepare();
+  session.source = "rival";
+  const second = session.prepare();
+  assert.ok(requests[0].signal.aborted);
+  assert.match(requests[1].url, /edition=v2/);
+  assert.match(requests[1].url, /rival=1/);
+  requests[1].respond(replay);
+  await second;
+  const car = session.car;
+  assert.ok(car);
+  assert.notEqual(car, world.vehicle);
+  requests[0].respond(replay);
+  await first;
+  assert.equal(messages.at(-1), "Rival · Driver");
+  assert.deepEqual(world.root.children, [car]);
+  session.cancelPending();
+  assert.equal(session.reference(), replay);
+  session.clear();
+  assert.equal(session.car, null);
+  assert.equal(world.root.children.length, 0);
+  const pending = session.prepare();
+  world.mode = "countdown";
+  session.cancelPending();
+  requests[2].respond(replay);
+  await pending;
+  assert.equal(session.replay, null);
+  assert.equal(world.root.children.length, 0);
+});
+
+test("Night lights, brake glows and pose survive all eight detailed car swaps", async () => {
+  const { buildLocalCar, bindDetailedCar } = await load(
+    "rally-v2/vehicle-builder",
+  );
+  const doc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  globalThis.document = {
+    createElement: () => ({
+      getContext: () => ({
+        createRadialGradient: () => ({ addColorStop() {} }),
+        fillRect() {},
+      }),
+    }),
+  };
+  try {
+    for (let selected = 0; selected < 8; selected++) {
+      const { vehicle, brakeHalos, brakeLamps } = buildLocalCar({
+        selected,
+        selection: { ...presets.Finland, timeOfDay: "night" },
+        material: (color) => new T.MeshStandardMaterial({ color }),
+        box(w, h, d, color, x, y, z, parent) {
+          const mesh = new T.Mesh(
+            new T.BoxGeometry(w, h, d),
+            this.material(color),
+          );
+          mesh.position.set(x, y, z);
+          parent.add(mesh);
+          return mesh;
+        },
+      });
+      assert.equal(brakeLamps.length, 2);
+      assert.equal(brakeHalos.length, 2);
+      vehicle.position.set(2, 3, 1);
+      vehicle.rotation.y = 0.4;
+      const model = new T.Group();
+      bindDetailedCar(model, vehicle);
+      assert.ok(model.position.equals(vehicle.position));
+      assert.ok(model.quaternion.equals(vehicle.quaternion));
+      const lights = model.children.filter((o) => o.isSpotLight);
+      assert.equal(lights.length, 2);
+      assert.ok(lights.every((o) => o.target.parent === model));
+      assert.ok(brakeHalos.every((o) => o.parent === model));
+      releaseVisual(vehicle);
+      releaseVisual(model);
+    }
+  } finally {
+    if (doc) Object.defineProperty(globalThis, "document", doc);
+    else delete globalThis.document;
+  }
+});

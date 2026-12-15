@@ -368,8 +368,11 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
       },
       render() {},
     },
-    async prepareGhost() {
-      ghosts++;
+    ghosts: {
+      source: "personal",
+      async prepare() {
+        ghosts++;
+      },
     },
     async ensureAudio() {
       sounds++;
