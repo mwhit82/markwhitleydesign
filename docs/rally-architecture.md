@@ -54,6 +54,8 @@ Stage selection builds a temporary group of props in `stage-scenery.ts`. Keep it
 
 `terrain.ts` generates the ground mesh, road paint and contact shading. Its height sampler and jump colours interpolate the same triangles, including the stretched outer terrain. `field-materials.ts` builds the weather, foliage, building and canopy shaders. Keep uniform objects shared with the field so changes to wind, snow, cloud drift and tyre trails reach existing materials.
 
-`landscape.ts` builds the field and advances wind, traffic and tyre trails. `field-visibility.ts` handles the terrain window, camera margins, speed-dependent density and partial instance uploads. Call `invalidate()` when a canopy atlas becomes available, even if the camera is stationary.
+`scenery-placement.ts` emits seeded props in course order, independently of device quality. It shares the route index with `stream-layout.ts` so banks and bridges reserve space before planting. Keep random draws in the same order when changing placement rules. `field-batches.ts` groups the emitted props for desktop or mobile, builds instance buffers and pairs tree atlases with their depth materials. `verges.ts` renders the planned streams and service road.
+
+`landscape.ts` assembles the field and advances wind, traffic and tyre trails. `field-visibility.ts` handles the terrain window, camera margins, speed-dependent density and partial instance uploads. Call `invalidate()` when a canopy atlas becomes available, even if the camera is stationary.
 
 When profiling destination changes, compare the same stage after a full rotation through all seven locations. Check scene object counts, geometry and texture counts, and first-race frame times separately. Desktop browser touch emulation does not measure physical iOS GPU performance.
