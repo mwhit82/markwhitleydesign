@@ -115,9 +115,11 @@ export function Podium({
           formatTime(total(report.ideal)) !== formatTime(time) && (
             <span>Ideal {formatTime(total(report.ideal))}</span>
           )}
-        {best && formatTime(best) !== formatTime(time) && (
-          <span>Best {formatTime(best)}</span>
-        )}
+        {best &&
+          best !== report.keptTime &&
+          formatTime(best) !== formatTime(time) && (
+            <span>Best {formatTime(best)}</span>
+          )}
 
         {advanced && (
           <span>
@@ -126,6 +128,11 @@ export function Podium({
               : "Stage " + times.length + "/7"}{" "}
             {times.length > 1 && "· " + formatTime(total(times))}
           </span>
+        )}
+        {report.keptTime !== undefined ? (
+          <span>Tour kept {formatTime(report.keptTime)}</span>
+        ) : (
+          report.canRetry && <span>Best stage time counts</span>
         )}
         {!report.saved && <span>Progress not saved</span>}
       </div>

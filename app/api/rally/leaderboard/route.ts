@@ -85,17 +85,32 @@ if stage>0 then
  local cup=KEYS[count+2]
  local prior=redis.call('HGET',progress,'stage')
  local week=string.match(KEYS[4],':week:(.+)$')
- if stage==1 and week then redis.call('HSET',progress,'week',week) end
- if stage==1 or (tonumber(prior)==stage-1 and redis.call('HGET',progress,'car')==ARGV[6]) then
-  local total=tonumber(ARGV[2])
-  if stage>1 then total=total+tonumber(redis.call('HGET',progress,'time')) end
+ local retry=ARGV[7]=='retry'
+ local sameCar=redis.call('HGET',progress,'car')==ARGV[6]
+ local previous=tonumber(redis.call('HGET',progress,'last'))
+ local repeatLeg=retry and sameCar and tonumber(prior)==stage and previous
+ local advance=not retry and (stage==1 or (sameCar and tonumber(prior)==stage-1))
+ if advance or repeatLeg then
+  local leg=tonumber(ARGV[2])
+  local total=leg
+  if repeatLeg then
+   -- Replacing the last split is atomic. Never add the same stage twice.
+   leg=math.min(leg,previous)
+   total=tonumber(redis.call('HGET',progress,'time'))-previous+leg
+  elseif stage>1 then
+   total=total+tonumber(redis.call('HGET',progress,'time'))
+  end
+  if stage==1 and week and (advance or leg<previous) then
+   redis.call('HSET',progress,'week',week)
+  end
+  -- Retain the final split too, until a new tour starts or progress expires.
+  redis.call('HSET',progress,'stage',stage,'car',ARGV[6],'time',total,'last',leg)
+  redis.call('EXPIRE',progress,2592000)
   counted=1
   if stage<7 then
    local split=cup..':through:'..stage
    local bestSplit=redis.call('ZSCORE',split,ARGV[1])
    if not bestSplit or total<tonumber(bestSplit) then redis.call('ZADD',split,total,ARGV[1]) end
-   redis.call('HSET',progress,'stage',stage,'car',ARGV[6],'time',total)
-   redis.call('EXPIRE',progress,2592000)
   else
    local best=redis.call('ZSCORE',cup,ARGV[1])
    if not best or total<tonumber(best) then
@@ -112,7 +127,6 @@ if stage>0 then
      redis.call('EXPIRE',board..':info',1209600)
     end
    end
-   redis.call('DEL',progress)
   end
  end
 end
@@ -140,7 +154,7 @@ export async function POST(request:Request) {
     if(space==='rally2' && (raw===receipt+'1'||raw===receipt+'0'))
       return Response.json({saved:true,counted:raw.endsWith('1')});
     if(raw.startsWith('tour:'))return Response.json({error:'Already submitted'},{status:409});
-    const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number;championship?:boolean};
+    const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number;championship?:boolean;retry?:boolean};
     if(stored.player!==id || !validateRun(stored.selection,time,trace,(Date.now()-stored.started)/1000)) return Response.json({error:'This run could not be verified. Complete a new stage without resetting the car.'},{status:400});
     if(replay!==undefined && !replayAgrees(replay,stored.selection,stored.car,time,trace))return Response.json({error:'Replay does not match this run.'},{status:400});
     const board=`${space}:${boardKey(stored.selection)}`;
@@ -149,7 +163,7 @@ export async function POST(request:Request) {
     const extra=space==="rally2"&&matches(stored.selection,stored.car,challenge)?["rally2:daily:"+challenge.date]:[];
     const stage=space==="rally2"&&stored.championship?tourStage(stored.selection):0;
     if(stage)extra.push("rally2:tour:1:progress:"+id,"rally2:tour:1");
-    const saved=await redis<number>('EVAL',saveScript,5+extra.length,`${space}:run:${run}`,board,`${board}:car${stored.car}`,periodBoardKey(board,window),periodBoardKey(`${board}:car${stored.car}`,window),...extra,id,Math.round(time*1000),JSON.stringify({name:name.trim(),car:stored.car}),replay ? JSON.stringify(replay) : "",stage,stored.car);
+    const saved=await redis<number>('EVAL',saveScript,5+extra.length,`${space}:run:${run}`,board,`${board}:car${stored.car}`,periodBoardKey(board,window),periodBoardKey(`${board}:car${stored.car}`,window),...extra,id,Math.round(time*1000),JSON.stringify({name:name.trim(),car:stored.car}),replay ? JSON.stringify(replay) : "",stage,stored.car,...(stage && stored.retry ? ["retry"] : []));
     if(!saved) return Response.json({error:'Run already submitted.'},{status:409});
     return Response.json({saved:true,week:window.week,...(stage?{counted:saved===2}:{})});
   } catch {return Response.json({error:'Could not submit the time. Please try again.'},{status:503});}

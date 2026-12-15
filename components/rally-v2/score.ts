@@ -18,6 +18,7 @@ export async function startRun(
   selection: StageSelection,
   car: number,
   championship: boolean,
+  retry = false,
 ): Promise<string | null> {
   if (selection.yard) return null;
   try {
@@ -29,6 +30,7 @@ export async function startRun(
         selection,
         car,
         ...(championship ? { championship: true } : {}),
+        ...(championship && retry ? { retry: true } : {}),
       }),
       signal: AbortSignal.timeout(15000),
     });

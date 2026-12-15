@@ -390,3 +390,12 @@
     flex-shrink: 0;
   }
 }
+
+@media (max-height: 480px) and (min-width: 760px) {
+  .actions:has(button:nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .actions:has(button:nth-child(4)) svg {
+    display: none;
+  }
+}

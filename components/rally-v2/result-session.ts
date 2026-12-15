@@ -14,6 +14,7 @@ export class ResultSession {
   private run: Promise<string | null> = Promise.resolve(null);
   private current?: RaceResult;
   private cup = false;
+  private retry = false;
   private name = "";
   constructor(private update: (state: ResultsState) => void) {}
   private report?: ResultsState["report"];
@@ -24,10 +25,15 @@ export class ResultSession {
     this.run = Promise.resolve(null);
     this.update({ result: null });
   }
-  start(world: Pick<RallyWorld, "selection" | "selected">, cup: boolean) {
+  start(
+    world: Pick<RallyWorld, "selection" | "selected">,
+    cup: boolean,
+    retry = false,
+  ) {
     this.reset();
     this.cup = cup;
-    this.run = startRun(world.selection, world.selected, cup);
+    this.retry = retry;
+    this.run = startRun(world.selection, world.selected, cup, retry);
   }
   finish(
     world: Parameters<typeof recordFinish>[0] & { recoveryPenalty: number },
@@ -49,7 +55,7 @@ export class ResultSession {
       this.update({ result });
       return;
     }
-    this.report = recordFinish(world, time, trace, this.cup);
+    this.report = recordFinish(world, time, trace, this.cup, this.retry);
     void this.publish(result);
   }
   reconnect = () => {

@@ -224,3 +224,37 @@ test("Tour retries restore the original token and drain in race order after a lo
   assert.equal(seen.length,4);
   assert.equal(data.get("rally2:pending-tour-v1"),"[]");
 });
+
+test("Championship retries keep one fastest split per stage, including the finale", async t => {
+  storage(t);
+  const { recordFinish, profile, targets } = await load("rally-v2/competition");
+  const stages = Object.values(presets);
+  const run = (index, time, retry, selected = 0) =>
+    recordFinish({ ...world, selection: stages[index], selected }, time, trace, true, retry);
+  assert.equal(run(0, 25, true).advanced, false);
+  const times = [];
+  for (const [index, stage] of stages.entries()) {
+    const [gold, silver, bronze] = targets(stage);
+    const first = run(index, bronze, false);
+    assert.equal(first.level, 2);
+    assert.equal(first.canRetry, true);
+    assert.equal(run(index, gold, true, 1).advanced, false);
+    const improved = run(index, silver, true);
+    assert.equal(improved.canRetry, true);
+    times.push(silver);
+    assert.deepEqual(improved.times, times);
+    const slower = run(index, bronze, true);
+    assert.equal(slower.keptTime, silver);
+    assert.deepEqual(slower.times, times);
+    const fastest = run(index, gold, true);
+    times[index] = gold;
+    assert.equal(fastest.canRetry, false);
+    assert.deepEqual(fastest.times, times);
+    assert.deepEqual(profile().times, times);
+    if (index) assert.equal(run(index - 1, gold, true).advanced, false);
+  }
+  assert.equal(profile().bestTotal, times.reduce((a,b)=>a+b,0));
+  const fresh = run(0, 30, false);
+  assert.deepEqual(fresh.previous, times);
+  assert.deepEqual(fresh.times, [30]);
+});

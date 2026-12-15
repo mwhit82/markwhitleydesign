@@ -134,6 +134,7 @@ function RallyGame() {
     ...presets.Finland,
   });
   const championship = useRef(false);
+  const retryLeg = useRef(false);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
   const [finalDetails, setFinalDetails] = useState(false);
   const {
@@ -253,7 +254,7 @@ function RallyGame() {
                   photo.src="/rally-v2/loading/"+next.name.toLowerCase()+".webp";
                 }
               }
-              if (api.current) results.start(api.current, championship.current);
+              if (api.current) results.start(api.current, championship.current, retryLeg.current);
             },
             finish: (...args) => {
               if (api.current)
@@ -413,6 +414,10 @@ function RallyGame() {
       : undefined;
   const complete =
     !!report?.advanced && report.times.length === locations.length;
+  const retryStage = report?.canRetry ? () => {
+    retryLeg.current = true;
+    void api.current?.requestStart();
+  } : undefined;
   const finale =
     complete && mode === "finished" && !finalDetails && !watchingReplay;
   const touring = !!briefing || finale;
@@ -470,6 +475,7 @@ function RallyGame() {
       previous?:number[];
     },
   ) => {
+    retryLeg.current = false;
     championship.current = event?.cup ?? false;
     const times = event?.times;
     if (times) setBriefing({ times, previous:event?.previous, status: "loading" });
@@ -513,6 +519,7 @@ function RallyGame() {
       setGhostSource(api.current.ghostSource);
     }
     championship.current = false;
+    retryLeg.current = false;
     resetMenus();
     results.reset();
     api.current?.garage();
@@ -965,6 +972,8 @@ function RallyGame() {
             times={report.times}
             saving={save?.status === "saving"}
             previous={report.previous}
+            retryStage={retryStage}
+            keptTime={report.keptTime}
             personalBest={report.personalBest}
             sync={save?.status}
             retry={()=>{if(result)void results.publish(result)}}
@@ -984,6 +993,7 @@ function RallyGame() {
             carName={car.name}
             time={stats.time}
             preparing={Boolean(preparing)}
+            retryStage={retryStage}
             nextStage={Boolean(nextStage)}
             complete={complete}
             race={() => {

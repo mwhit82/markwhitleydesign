@@ -28,6 +28,8 @@ type Props = {
   saving?: boolean;
   personalBest?: boolean;
   sync?: string;
+  keptTime?: number;
+  retryStage?: () => void;
   retry?: () => void;
 };
 type Split = { rank: number; leader: number | null };
@@ -62,6 +64,8 @@ export function Championship({
   personalBest,
   sync,
   retry,
+  keptTime,
+  retryStage,
 }: Props) {
   const [comparison, setComparison] = useState<{
     now: Split;
@@ -189,6 +193,14 @@ export function Championship({
                       )}
                 </strong>
               )}
+              {complete && retryStage && (
+                <span>
+                  {place.name} ·{" "}
+                  {keptTime !== undefined
+                    ? "Kept " + formatTime(keptTime)
+                    : "Best stage time counts"}
+                </span>
+              )}
               {comparison && (!sync || sync === "saved") && (
                 <span>
                   Est. #{comparison.now.rank}
@@ -256,6 +268,11 @@ export function Championship({
                     ? "Retry loading"
                     : "Race"}
                 <HudIcon name="right" />
+              </button>
+            )}
+            {complete && retryStage && (
+              <button onClick={retryStage}>
+                <HudIcon name="recover" /> Retry stage
               </button>
             )}
             <button data-menu-back onClick={exit}>

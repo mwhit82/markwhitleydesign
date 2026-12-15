@@ -28,6 +28,7 @@ type ResultsProps = {
   preparing: boolean;
   nextStage: boolean;
   complete: boolean;
+  retryStage?: () => void;
   race: () => void;
   watchReplay: () => void;
   openBoard: () => void;
@@ -48,6 +49,7 @@ export function RaceResults({
   nextStage,
   complete,
   race,
+  retryStage,
   watchReplay,
   openBoard,
   mainMenu,
@@ -146,6 +148,11 @@ export function RaceResults({
           {complete ? "Tour results" : nextStage ? "Next stage" : "Race again"}{" "}
           <HudIcon name="right" />
         </button>
+        {retryStage && (
+          <button data-tour-retry disabled={preparing} onClick={retryStage}>
+            <HudIcon name="recover" /> Retry stage
+          </button>
+        )}
         {
           <button
             type="button"

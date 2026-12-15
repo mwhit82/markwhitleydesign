@@ -112,6 +112,7 @@ export function recordFinish(
   time: number,
   trace: number[][],
   cup: boolean,
+  retry = false,
 ) {
   const p = profile(),
     s = w.selection;
@@ -146,19 +147,20 @@ export function recordFinish(
   if (w.startBest && time < w.startBest) p.improvements++;
   if (sectors.length === 3 && (!w.startBest || time <= w.startBest))
     p.sectors[id] = sectors;
-  const index = p.times.length % locations.length;
+  const index = retry ? p.times.length - 1 : p.times.length % locations.length;
   const advanced =
-    cup &&
-    boardKey(presets[locations[index].name]) === boardKey(s) &&
-    (!index || w.selected === p.car);
+    cup && index >= 0 &&
+    tourStage(s) === index + 1 &&
+    ((!retry && !index) || w.selected === p.car);
+  const priorLeg = advanced && retry ? p.times[index] : undefined;
   const oldBest=p.bestTotal;
   if (advanced) {
-    if (!index) {
+    if (!index && !retry) {
       if(p.times.length===locations.length)p.previous=p.times;
       p.times = [];
       p.car = w.selected;
     }
-    p.times.push(time);
+    p.times[index] = Math.min(time, priorLeg ?? Infinity);
     if (p.times.length === 7)
       p.bestTotal = Math.min(p.bestTotal || Infinity, total(p.times));
   }
@@ -175,6 +177,8 @@ export function recordFinish(
     level,
     goals,
     advanced,
+    keptTime: priorLeg !== undefined && priorLeg <= time ? priorLeg : undefined,
+    canRetry: advanced && saved && Math.round(p.times[index] * 100) > Math.round(goals[0] * 100),
     previous:p.previous,
     personalBest:advanced && p.times.length===locations.length && (!oldBest||total(p.times)<oldBest),
     times: p.times,
