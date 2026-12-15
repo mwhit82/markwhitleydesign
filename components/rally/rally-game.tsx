@@ -787,6 +787,11 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           {hapticMessage&&<p role="status">{hapticMessage}</p>}
           <p>Vibration needs a supported browser or controller. iPhone/iPad browsers do not support device vibration.</p>
           {edition&&<button className={styles.diagnostics} aria-pressed={performanceVisible} onClick={()=>{api.current?.showPerformance(!performanceVisible);setPerformanceVisible(!performanceVisible)}}>Frame rate {performanceVisible?"on":"off"}</button>}
+          {edition&&performanceVisible&&<details className={styles.frameReport}>
+            <summary>Race performance</summary>
+            <p>Last 12 runs, newest first. P95 is the frame time 95% of frames met. Stalls took over 50 ms. Turning off the counter clears this report.</p>
+            <pre>{api.current?.performanceSession?.report()||"Drive a stage to record frame times."}</pre>
+          </details>}
           {edition&&<a className={styles.credits} href="/rally-v2/music.txt" target="_blank" rel="noreferrer">Music credits ↗</a>}
           <div className={styles.controlReset}><button onClick={()=>setControls({...defaults})}>Reset controls</button><small>Normal sensitivity · Haptics off<br/>Records stay saved.</small></div>
         </section></div></div>}

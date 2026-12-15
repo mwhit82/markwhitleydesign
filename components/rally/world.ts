@@ -1,3 +1,5 @@
+import { SessionPerformance } from "../rally-v2/session-performance";
+import { destination } from "../rally-v2/destinations";
 import { stageCalls, rejoin, nextTurn, type Turn } from "../rally-v2/navigation";
 import {ReplayDirector,shower} from "../rally-v2/director";
 import {specialVehicle,addHoverLights} from './special-vehicle';
@@ -224,12 +226,16 @@ export class RallyWorld {
   private environmentMap:T.WebGLRenderTarget|null=null;
   miniature!:MiniatureRenderer;
   private metrics!:RenderMetrics;
+  performanceSession?:SessionPerformance;
+  private performanceStage="";
   private counter?:HTMLOutputElement;
   private elapsedFrames=0;
   private counterTime=0;
   showPerformance(enabled:boolean){
     this.counter?.remove();
     this.counter=undefined;
+    this.performanceSession=enabled?new SessionPerformance():undefined;
+    this.performanceStage="";
     if(!enabled)return;
     const output=document.createElement("output");
     output.setAttribute("aria-label","Graphics performance");
@@ -864,6 +870,10 @@ export class RallyWorld {
     if(mode!=="race")this.showSubtitle("");
     if(mode==="race"&&this.mode==="paused")this.pace?.resync(this.paceDistance());
     if(this.presentation)this.miniature?.setGarage?.(mode==="garage");
+    if(this.performanceSession){
+      if(freshRun){this.performanceSession.start();this.performanceStage="";}
+      else if(mode!=="race")this.performanceSession.interrupt();
+    }
     this.mode = mode;
     this.presentation?.sound.changeMode(mode,freshRun);
     this.audio?.setMode(mode);
@@ -1092,6 +1102,7 @@ export class RallyWorld {
     if (this.mode === "race" || this.mode === "countdown") this.pause();
   };
   visibility = () => {
+    this.performanceSession?.interrupt();
     if (document.hidden) {
       this.audio?.pause();
       this.blur();
@@ -1528,6 +1539,10 @@ export class RallyWorld {
     }
     if(this.live){if(this.ghostCar)this.ghostCar.visible=false;this.rivals.update(now,(x,z,speed)=>{const nearest=this.nearest(x,z),shoulder=T.MathUtils.clamp((8-nearest.distance)/2.4,0,1);return this.playbackHeight(x,z,elevationPose(this.routeProgress({x,z}),speed,true,this.ramps).y*shoulder+.08)+(this.selected===9?.85:0);});if(this.mode==='race'&&now-this.sentPose>=100){this.sentPose=now;this.onLivePose?.({...(this.selected>=9?{y:this.vehicle.position.y,pitch:this.vehicle.rotation.x,roll:this.vehicle.rotation.z}:{}),x:this.vehicle.position.x,z:this.vehicle.position.z,heading:this.angle,speed:this.velocity.length(),progress:((this.lap-1)+this.checkpoint/18)/lapCount(this.selection)},!this.cleanRun);}}
     this.visual?.update(this.mode==='paused'?0:dt,(this.velocity.x*Math.sin(this.angle)+this.velocity.z*Math.cos(this.angle)),steer,braking,timeOfDay(this.selection)!=='midday',this.atmosphere.reduced);
+    if(this.performanceSession&&this.mode==="race"){
+      this.performanceStage ||= (this.selection.yard?"Sandbox":destination(this.selection)?.name??this.selection.stage)+" · "+this.selection.weather+" · "+timeOfDay(this.selection);
+      this.performanceSession.sample(frameDt,this.performanceStage,this.miniature.profile);
+    }
     if(this.counter&&frameDt>0&&frameDt<.25){
       this.elapsedFrames++;this.counterTime+=frameDt;
       if(this.counterTime>=.7){

@@ -66,9 +66,10 @@ export class MobileBudget {
   }
   newStage() {
     this.reset();
-    this.ceiling = this.retry = this.steady = this.pressure = 0;
+    // A garage visit doesn't cool the device. Keep the failed quality
+    // level locked out until enough active rendering time has passed.
+    this.steady = this.pressure = 0;
     this.overloaded=false;
-    this.cooldown = 0;
   }
   reset() {
     this.headroom = 0;
@@ -85,6 +86,7 @@ export class MobileBudget {
     // A missed budget after a promotion would repeatedly reallocate the canvas.
     // Wait before probing a failed level again. A stable half-refresh
     // cadence with GPU headroom is common in power saving mode.
+    const elapsed = dt;
     if ((this.retry -= dt) <= 0) this.ceiling = 0;
     this.steady =
       Math.abs(dt - 1 / 30) < 0.0016 && gpu < 24 ? this.steady + 1 : 0;
@@ -105,7 +107,7 @@ export class MobileBudget {
     if(this.pressure>=4)this.overloaded=true;
     else if(this.pressure<=.5)this.overloaded=false;
     if (gpu > 18 && this.steady < 9) dt = Math.max(dt, 0.023);
-    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.cooldown = Math.max(0, this.cooldown - elapsed);
     this.seconds += dt;
     this.frames++;
     if (dt > 0.021) this.late++;
@@ -127,6 +129,8 @@ export class MobileBudget {
     if (this.stalls >= 3) {
       this.reset();
       this.cooldown = 8;
+      this.ceiling = Math.min(2, tier + 2);
+      this.retry = 22;
       return Math.min(4, tier + 2);
     }
     if (this.seconds < 0.8) return tier;

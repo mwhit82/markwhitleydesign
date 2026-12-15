@@ -514,3 +514,6 @@
 }
 
 .game[data-quality] :is(.arrival,.notice,.rotateHint) {border:var(--rim);}
+.game[data-quality] .frameReport {margin:12px 0;color:white;}
+.game[data-quality] .frameReport summary {cursor:pointer;line-height:44px;color:var(--accent);font-weight:700;}
+.game[data-quality] .frameReport pre {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font:13px/1.6 ui-monospace,monospace;padding:12px;border-radius:12px;background:var(--smoke);}

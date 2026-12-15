@@ -1981,3 +1981,39 @@ test("Seeking a paused replay resets surface history and synchronises gates", ()
   w.seekReplay(40);
   assert.ok(w.replayClock < 20 && w.replayClock > 19.9);
 });
+
+test("Auto remembers a failed quality level across short stages and recovers after headroom", async () => {
+  const { MobileBudget } = await load("rally-v2/mobile");
+  for (const overloaded of [Array(12).fill(1 / 35), Array(3).fill(.07)]) {
+    const budget = new MobileBudget();
+    let tier = 0;
+    for (const dt of overloaded) tier = budget.sample(dt, tier);
+    assert.ok(tier > 0);
+    const safe = tier;
+    for (let stage = 0; stage < 2; stage++) {
+      budget.newStage();
+      for (let i = 0; i < 600; i++) tier = budget.sample(1 / 60, tier);
+      assert.equal(tier, safe);
+    }
+    for (let i = 0; i < 600; i++) tier = budget.sample(1 / 60, tier);
+    assert.ok(tier < safe);
+  }
+});
+
+test("Performance report captures stalls and quality shifts, excludes pauses and caps history", async () => {
+  const { SessionPerformance } = await load("rally-v2/session-performance");
+  const log = new SessionPerformance();
+  assert.equal(log.report(), "");
+  for (let stage = 0; stage < 14; stage++) {
+    log.start();
+    log.sample(1, "loading", "High");
+    for (let i = 0; i < 60; i++) log.sample(1 / 60, "Run " + stage, "High");
+    log.interrupt();
+    log.sample(6, "return", "High");
+    log.sample(.32, "Run " + stage, "Balanced");
+  }
+  const lines = log.report().split("\n");
+  assert.equal(lines.length, 12);
+  assert.match(lines[0], /^Run 13 .*46 fps .*p95 17 ms .*1 stall .*peak 320 ms .*High → Balanced/);
+  assert.match(lines.at(-1), /^Run 2 /);
+});
