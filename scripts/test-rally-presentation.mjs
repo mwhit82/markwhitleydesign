@@ -88,7 +88,11 @@ test("failed preview restores crew placement, track range and renderer state", (
       this.scissor = v;
     },
   };
+  const gate = new T.Group();
+  gate.name = "start-gantry";
+  gate.visible = false;
   const w = {
+    scene: new T.Scene().add(gate),
     renderer,
     ghostCar,
     points: Array.from({ length: 36 }, () => new T.Vector3()),
@@ -99,6 +103,7 @@ test("failed preview restores crew placement, track range and renderer state", (
         w,
         {
           preview() {
+            assert.equal(gate.visible, true);
             assert.equal(ghostCar.visible, true);
             assert.deepEqual(ghostCar.position.toArray(), [0, 0, 0]);
             throw Error("draw failed");
@@ -111,6 +116,7 @@ test("failed preview restores crew placement, track range and renderer state", (
       ),
     /draw failed/,
   );
+  assert.equal(gate.visible, false);
   assert.equal(ghostCar.visible, false);
   assert.deepEqual(ghostCar.position.toArray(), [4, 6, 8]);
   assert.deepEqual(body.position.toArray(), [3, 4, 5]);

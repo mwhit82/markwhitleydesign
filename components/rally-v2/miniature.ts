@@ -18,6 +18,8 @@ export function initialGraphics(
 }
 export class MiniatureRenderer {
   private budget = new MobileBudget();
+  profileReason = "";
+  private replay?: { tier: number; budget: MobileBudget; reason: string };
   private bufferRatio = 0;
   get lean() {
     return this.tier >= 3 || (this.graphics === "auto" && this.budget.lean);
@@ -67,13 +69,37 @@ export class MiniatureRenderer {
     }
     samples.sort((a, b) => a - b);
     this.measured = true;
+    this.profileReason = "calibration " + samples[6].toFixed(1) + " ms";
     this.tier = samples[6] > 33.8 ? 3 : samples[6] > 21 ? 2 : 1;
     this.apply();
   }
+  // Results overlays and replay camera cuts have a different rendering cost.
+  // Let replays adapt independently without consuming the next race's budget.
+  setReplay(active: boolean) {
+    if (active && !this.replay && this.graphics === "auto") {
+      this.replay = {
+        tier: this.tier,
+        budget: this.budget,
+        reason: this.profileReason,
+      };
+      this.budget = new MobileBudget();
+    } else if (!active && this.replay) {
+      const { tier, budget, reason } = this.replay;
+      this.replay = undefined;
+      this.budget = budget;
+      this.profileReason = reason;
+      if (this.tier !== tier) {
+        this.tier = tier;
+        this.apply();
+      }
+    }
+  }
   setGarage(value: boolean) {
+    if (value) this.setReplay(false);
     if (this.garage === value) return;
     this.garage = value;
     if (value && this.pendingTier !== undefined && this.graphics === "auto") {
+      this.profileReason = "deferred recovery";
       this.tier = this.pendingTier;
       this.apply();
     }
@@ -82,6 +108,8 @@ export class MiniatureRenderer {
     this.resizeMobile();
   }
   private resetTier() {
+    this.replay = undefined;
+    this.profileReason = this.graphics === "auto" ? "initial auto" : "manual";
     this.pendingTier = undefined;
     this.measured = false;
     this.tier = { ultra: 0, high: 1, auto: 2, balanced: 2, low: 3 }[
@@ -134,7 +162,13 @@ export class MiniatureRenderer {
     this.resizeMobile();
   }
 
-  render(camera: T.Camera, dt: number, active: boolean, gpuMs = 0) {
+  render(
+    camera: T.Camera,
+    dt: number,
+    active: boolean,
+    gpuMs = 0,
+    phase = "race",
+  ) {
     if (active && this.graphics === "auto") {
       const tier = this.budget.sample(dt, this.tier, gpuMs);
       // A larger drawing buffer and denser foliage can hitch together.
@@ -144,12 +178,13 @@ export class MiniatureRenderer {
         !this.garage &&
         (tier === 0 || (this.mobile && tier === 1))
       ) {
-        this.pendingTier = tier;
+        if (!this.replay) this.pendingTier = tier;
       } else if (tier !== this.tier) {
-        this.pendingTier = undefined;
+        if (!this.replay) this.pendingTier = undefined;
+        this.profileReason = phase + " " + this.budget.reason;
         this.tier = tier;
         this.apply();
-      } else if (this.lean) {
+      } else if (!this.replay && this.lean) {
         this.pendingTier = undefined;
       }
     }

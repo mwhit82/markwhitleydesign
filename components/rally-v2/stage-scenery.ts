@@ -1,3 +1,4 @@
+import { Model } from "./park";
 import { stageRoute } from "./stage-route";
 import * as T from "three";
 import { courseScale, stageDefinition } from "../rally-core/stages";
@@ -157,18 +158,14 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
       .sub(world.points[Math.max(0, idx - 1)]);
     gate.rotation.y = Math.atan2(tangent.x, tangent.z);
     world.root.add(gate);
-    world.meshes.box(0.4, 5, 0.4, "#f1e3c7", -6, 2.5, 0, gate);
-    world.meshes.box(0.4, 5, 0.4, "#f1e3c7", 6, 2.5, 0, gate);
-    world.meshes.box(
-      12.5,
-      1.4,
-      0.5,
-      idx === 0 ? "#d65c3f" : "#263c32",
-      0,
-      5,
-      0,
-      gate,
-    );
+    // The overhead frame fades for the chase camera. Keep the road stripe opaque.
+    const frame = new Model();
+    for (const x of [-6, 6]) frame.part(0xf1e3c7, x, 0, 0, 0.4, 5, 0.4);
+    frame.part(idx === 0 ? 0xd65c3f : 0x263c32, 0, 2.5, 0, 12.5, 1.4, 0.5);
+    const beam = frame.mesh("timing-frame");
+    beam.position.y = 2.5;
+    beam.material.side = T.FrontSide;
+    gate.add(beam);
     const labelCanvas = document.createElement("canvas");
     labelCanvas.width = 512;
     labelCanvas.height = 64;
@@ -195,17 +192,13 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
       back.rotation.y = 0;
       gate.add(back);
     }
+    const stripe = new Model();
     for (let j = 0; j < 12; j++)
-      world.meshes.box(
-        1,
-        0.04,
-        1,
-        j % 2 ? "#eddfc7" : "#344637",
-        j - 5.5,
-        0.09,
-        0,
-        gate,
-      );
+      stripe.part(j % 2 ? 0xeddfc7 : 0x344637, j - 5.5, 0.09, 0, 1, 0.04, 1);
+    const line = stripe.mesh("timing-stripe");
+    line.material.side = T.FrontSide;
+    line.castShadow = false;
+    gate.add(line);
   }
 }
 

@@ -278,7 +278,7 @@ test("silent diagnostics collect load and startup peaks with no overlay or playe
     domElement: { width: 804, height: 1748 },
   };
   pipe.metrics = { begin() {}, gpuMs: 0 };
-  pipe.miniature = { graphics: "auto", profile: "High", lean: false };
+  pipe.miniature = { graphics: "auto", profile: "High", lean: false, setReplay() {}, profileReason: "calibration 16.7 ms" };
   const stage = { stage: "forest", track: 1, weather: "rain", timeOfDay: "sunrise" };
   pipe.showPerformance(true, true);
   assert.equal(pipe.counter, undefined);
@@ -289,6 +289,7 @@ test("silent diagnostics collect load and startup peaks with no overlay or playe
   for (let i = 0; i < 310; i++) pipe.begin(1 / 60, "race", stage);
   assert.match(session.report(), /sampled GPU peak unavailable/);
   pipe.miniature.profile = "Balanced";
+  pipe.miniature.profileReason = "race sustained frame misses";
   pipe.miniature.lean = true;
   pipe.metrics.gpuMs = 11;
   pipe.renderer.info.render.calls = 90;
@@ -302,7 +303,8 @@ test("silent diagnostics collect load and startup peaks with no overlay or playe
   assert.match(report, /804×1748 · draws avg\/peak 70\/90/);
   assert.match(report, /peak textures 42, geometries 170/);
   assert.match(report, /sampled GPU peak 11.0 ms/);
-  assert.match(report, /5.2s Balanced/);
+  assert.ok(report.includes("start High (calibration 16.7 ms)"));
+  assert.ok(report.includes("5.2s Balanced (race sustained frame misses)"));
   pipe.showPerformance(false);
   assert.equal(pipe.performanceSession, undefined);
 });
@@ -320,4 +322,57 @@ test("stage diagnostics include the final task and exclude time waiting for inpu
   await runStageWork(build(), () => true, () => { now += 80; },
     (...sample) => samples.push(sample));
   assert.deepEqual(samples, [[104, 14]]);
+});
+
+test("replay stalls cannot lower the next race or discard a deferred promotion", async () => {
+  const { MiniatureRenderer } = await load("miniature");
+  const camera = new T.Camera();
+  const mini = new MiniatureRenderer(
+    { render() {}, setDrawingBufferSize() {} }, new T.Scene(), camera, true,
+  );
+  mini.set("auto");
+  mini.resize(402, 690);
+  mini.setGarage(false);
+  for (let i = 0; i < 400; i++) mini.render(camera, 1 / 60, true);
+  assert.equal(mini.profile, "Balanced");
+  mini.setReplay(true);
+  for (let i = 0; i < 3; i++) mini.render(camera, 0.06, true, 0, "replay");
+  assert.equal(mini.profile, "Safe");
+  assert.match(mini.profileReason, /replay 3 stalls/);
+  mini.setReplay(false);
+  assert.equal(mini.profile, "Balanced");
+  assert.equal(mini.lean, false);
+  mini.setGarage(true);
+  assert.equal(mini.profile, "High");
+  mini.setReplay(true);
+  mini.set("low");
+  mini.setReplay(false);
+  assert.equal(mini.profile, "Performance");
+});
+
+test("Auto can recover resolution despite two occasional late frames per second", async () => {
+  const { MobileBudget } = await load("mobile");
+  const budget = new MobileBudget();
+  let tier = 3;
+  for (let i = 0; i < 340; i++)
+    tier = budget.sample(i % 28 === 0 ? 0.024 : 1 / 60, tier);
+  assert.equal(tier, 2);
+});
+
+test("terrain lookup matches a full scan on slopes, switchbacks and tied points", async () => {
+  const { terrainLookup } = await load("stage-route");
+  const points = Array.from({ length: 651 }, (_, i) => ({
+    x: Math.round(87 * Math.cos(i / 51)),
+    z: Math.round(64 * Math.sin(i / 73)),
+  }));
+  const nearest = terrainLookup(points);
+  for (let x = -120; x <= 120; x += 3)
+    for (let z = -120; z <= 120; z += 3) {
+      let index = 0, best = Infinity;
+      for (let i = 0; i < points.length; i++) {
+        const d = (x - points[i].x) ** 2 + (z - points[i].z) ** 2;
+        if (d < best) { best = d; index = i; }
+      }
+      assert.deepEqual(nearest(x, z), { index, distance: Math.sqrt(best) });
+    }
 });

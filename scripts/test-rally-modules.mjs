@@ -1030,3 +1030,48 @@ test("The broadcast crew uses a single airframe with two moving rotor batches", 
     m.material.dispose();
   });
 });
+
+test("preflight warms shared shader textures once and revisits reflections after promotion", async () => {
+  const { world, preparation } = preflight();
+  const texture = new T.Texture();
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      noise: { value: texture },
+      mirror: { value: new T.WebGLRenderTarget(1, 1).texture },
+      depth: { value: new T.DepthTexture(1, 1) },
+    },
+  });
+  world.scene.add(
+    new T.Points(new T.BufferGeometry(), material),
+    new T.Sprite(new T.SpriteMaterial({ map: texture })),
+  );
+  const uploads = [], quality = [];
+  world.renderer.initTexture = (t) => uploads.push(t);
+  world.miniature = {
+    low: true,
+    async calibrate() {
+      this.low = false;
+    },
+  };
+  preparation.presentation.warmEffects = () => quality.push(world.miniature.low);
+  assert.equal(await preparation.prepare(Promise.resolve()), true);
+  assert.deepEqual(uploads, [texture]);
+  assert.deepEqual(quality, [true, false]);
+});
+
+test("countdown ignores loading intervals but still responds to sustained load", async () => {
+  const { RenderPipeline } = await load("rally-v2/render-pipeline");
+  const { MiniatureRenderer } = await load("rally-v2/miniature");
+  const pipe = Object.create(RenderPipeline.prototype);
+  const camera = new T.Camera();
+  pipe.metrics = { gpuMs: 0, end() {} };
+  pipe.miniature = new MiniatureRenderer({ render() {} }, new T.Scene(), camera, true);
+  pipe.miniature.set("auto");
+  pipe.miniature.setGarage(false);
+  pipe.changeMode("countdown", true);
+  for (let i = 0; i < 3; i++) pipe.render(camera, 0.07, "countdown", false);
+  assert.equal(pipe.miniature.profile, "Balanced");
+  for (let i = 0; i < 12; i++) pipe.render(camera, 1 / 35, "countdown", false);
+  assert.equal(pipe.miniature.profile, "Performance");
+  assert.match(pipe.miniature.profileReason, /countdown/);
+});

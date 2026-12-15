@@ -22,6 +22,7 @@ export class RenderPipeline {
   performanceSession?: SessionPerformance;
   private performanceStage = "";
   private counter?: HTMLOutputElement;
+  private settling = 0;
   private elapsedFrames = 0;
   private counterTime = 0;
 
@@ -97,6 +98,9 @@ export class RenderPipeline {
   }
 
   changeMode(mode: Mode, freshRun: boolean) {
+    if (mode !== "finished") this.miniature.setReplay(false);
+    // Ignore intervals spanning loading, pause or a change of camera.
+    this.settling = mode === "countdown" ? 3 : 1;
     if (this.performanceSession) {
       if (freshRun) {
         this.performanceSession.start();
@@ -127,6 +131,7 @@ export class RenderPipeline {
         this.renderer,
         this.metrics.gpuMs,
         this.miniature.lean,
+        this.miniature.profileReason,
       );
     }
     if (this.counter && frameDt > 0 && frameDt < 0.25) {
@@ -156,11 +161,15 @@ export class RenderPipeline {
     mode: Mode,
     replaying: boolean,
   ) {
+    this.miniature.setReplay(replaying);
+    const settling = this.settling > 0;
+    if (settling) this.settling--;
     this.miniature.render(
       activeCamera,
       frameDt,
-      mode === "race" || mode === "countdown" || replaying,
+      !settling && (mode === "race" || mode === "countdown" || replaying),
       this.metrics.gpuMs,
+      replaying ? "replay" : mode,
     );
     this.metrics.end(frameDt, mode === "race", this.miniature.profile);
   }

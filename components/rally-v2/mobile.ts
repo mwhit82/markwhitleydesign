@@ -48,6 +48,7 @@ export function renderRatio(
 }
 
 export class MobileBudget {
+  reason = "";
   private seconds = 0;
   private frames = 0;
   private late = 0;
@@ -124,6 +125,7 @@ export class MobileBudget {
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
       this.retry = 22;
+      this.reason = "9+ late frames in 12";
       return tier + 1;
     }
     if (this.stalls >= 3) {
@@ -132,12 +134,16 @@ export class MobileBudget {
       // Severe stalls need the full cooldown even on Performance and Safe.
       this.ceiling = Math.min(pixelCaps.length - 1, tier + 2);
       this.retry = 22;
+      this.reason = "3 stalls over 45 ms";
       return Math.min(4, tier + 2);
     }
     if (this.seconds < 0.8) return tier;
     this.slow = this.late > this.frames * 0.18 ? this.slow + 1 : 0;
+    // Recover from reduced resolution even with an occasional late frame.
+    // Keep the stricter test for High/Ultra and respect the thermal lockout.
+    const required = tier >= 3 && !this.stalls ? 0.92 : 0.97;
     this.good =
-      this.headroom >= this.frames * 0.97 && !this.cooldown ? this.good + 1 : 0;
+      this.headroom >= this.frames * required && !this.cooldown ? this.good + 1 : 0;
     this.headroom = 0;
     this.seconds = this.frames = this.late = this.stalls = 0;
     if (this.slow >= 2) {
@@ -145,10 +151,12 @@ export class MobileBudget {
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
       this.retry = 22;
+      this.reason = "sustained frame misses";
       return Math.min(4, tier + 1);
     }
     if (this.good >= 6) {
       this.reset();
+      this.reason = "sustained headroom";
       return Math.min(tier, Math.max(this.ceiling, tier - 1));
     }
     return tier;

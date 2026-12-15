@@ -68,23 +68,55 @@ export class RacePreparation {
     if (cancelled()) return;
     world.callbacks.preparation?.("Warming lights and materials…");
     const textures = new Set<T.Texture>();
+    const materials = new Set<T.Material>();
+    const collect = (value: unknown) => {
+      if (
+        value instanceof T.Texture &&
+        !value.isRenderTargetTexture &&
+        !(value instanceof T.DepthTexture)
+      )
+        textures.add(value);
+    };
     world.scene.traverse((o) => {
-      if (o instanceof T.Mesh)
+      if (
+        o instanceof T.Mesh ||
+        o instanceof T.Points ||
+        o instanceof T.Line ||
+        o instanceof T.Sprite
+      ) {
         for (const material of Array.isArray(o.material)
           ? o.material
           : [o.material])
-          for (const value of Object.values(material))
-            if (value instanceof T.Texture) textures.add(value);
+          materials.add(material);
+      }
     });
-    for (const texture of textures) world.renderer.initTexture(texture);
+    for (const material of materials) {
+      Object.values(material).forEach(collect);
+      if (material instanceof T.ShaderMaterial)
+        for (const uniform of Object.values(material.uniforms))
+          collect(uniform.value);
+    }
+    let slice = performance.now();
+    for (const texture of textures) {
+      world.renderer.initTexture(texture);
+      if (performance.now() - slice >= 7) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (cancelled()) return;
+        slice = performance.now();
+      }
+    }
     world.checkpointEffects.warm(world.renderer);
+    const reduced = world.miniature?.low;
     presentation?.warmEffects(world);
     await world.renderer.compileAsync(world.scene, world.camera);
     if (cancelled()) return;
     presentation?.warmStart(world, world.checkpointEffects);
 
     await world.miniature?.calibrate?.(cancelled);
-    if (!cancelled()) world.renderer.render(world.scene, world.camera);
+    if (cancelled()) return;
+    // Calibration can enable reflections that were skipped in the garage.
+    if (reduced && !world.miniature.low) presentation?.warmEffects(world);
+    world.renderer.render(world.scene, world.camera);
   }
 
   requestStart(model: Promise<void>) {

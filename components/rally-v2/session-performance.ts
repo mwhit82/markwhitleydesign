@@ -14,6 +14,8 @@ class RunFrames {
   private leanFrames = 0;
   private width = 0;
   private height = 0;
+  private peakAt = 0;
+  private initial = "";
   private startupPeak = 0;
   private transitions: string[] = [];
   frames = 0;
@@ -25,8 +27,18 @@ class RunFrames {
   first = "";
   constructor(readonly stage: string) {}
 
-  add(dt: number, profile: string, load?: Load, gpu = 0, lean = false) {
+  add(
+    dt: number,
+    profile: string,
+    load?: Load,
+    gpu = 0,
+    lean = false,
+    reason = "",
+  ) {
     const ms = dt * 1000;
+    if (ms > this.peak) this.peakAt = this.seconds;
+    if (!this.frames && reason)
+      this.initial = "start " + profile + " (" + reason + ")";
     if (this.seconds < 5) this.startupPeak = Math.max(this.startupPeak, ms);
     if (load) {
       const { render, memory } = load.info;
@@ -45,7 +57,12 @@ class RunFrames {
         this.profile !== profile &&
         this.transitions.length < 8
       )
-        this.transitions.push(this.seconds.toFixed(1) + "s " + profile);
+        this.transitions.push(
+          this.seconds.toFixed(1) +
+            "s " +
+            profile +
+            (reason ? " (" + reason + ")" : ""),
+        );
     }
     this.frames++;
     this.seconds += dt;
@@ -102,6 +119,8 @@ class RunFrames {
             "sampled GPU peak " +
               (this.gpuPeak ? this.gpuPeak.toFixed(1) + " ms" : "unavailable"),
             "lean " + Math.round((100 * this.leanFrames) / this.frames) + "%",
+            "peak at " + this.peakAt.toFixed(1) + "s",
+            ...(this.initial ? [this.initial] : []),
             ...this.transitions,
           ]
             .map((part) => " · " + part)
@@ -141,6 +160,7 @@ export class SessionPerformance {
     load?: Load,
     gpu?: number,
     lean?: boolean,
+    reason?: string,
   ) {
     // The first interval after resuming includes time outside the race.
     if (this.skip) {
@@ -153,7 +173,7 @@ export class SessionPerformance {
       this.runs.unshift(this.current);
       if (this.runs.length > 12) this.runs.pop();
     }
-    this.current.add(dt, profile, load, gpu, lean);
+    this.current.add(dt, profile, load, gpu, lean, reason);
   }
 
   report() {

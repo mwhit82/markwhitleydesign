@@ -7,7 +7,7 @@ import {
 } from "../rally-core/stages";
 import { regions } from "../rally-core/destinations";
 import type { RallyWorld } from "./world";
-import { stageRoute } from "./stage-route";
+import { terrainLookup } from "./stage-route";
 
 const segments = 120;
 const row = segments + 1;
@@ -103,7 +103,7 @@ export function terrain(...args: Parameters<typeof buildTerrain>) {
 // Share immutable pixels only. Each stage still owns its GPU texture.
 let groundPixels: Uint8Array<ArrayBuffer> | undefined;
 export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
-  const index = stageRoute(world.points),
+  const nearest = terrainLookup(world.points),
     random = randomSource(51);
   // Keep the two-unit grid across the playable area, stretching just the distant skirt.
   const size = 240,
@@ -139,14 +139,14 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   const heights = new Float32Array(pos.count);
   const shoulderHeights = new Map<number, number>();
   for (let i = 0; i < pos.count; i++) {
-    if (i && i % (row * 24) === 0) yield "Shaping terrain";
+    if (i && i % (row * 8) === 0) yield "Shaping terrain";
     const x = extent * stretch(pos.getX(i)),
       z = extent * stretch(pos.getZ(i));
     pos.setX(i, x);
     pos.setZ(i, z);
     const outer = Math.max(Math.abs(x), Math.abs(z)) / extent;
     const near =
-      outer <= 96 || (mountain && outer < 114) ? index.nearest(x, z) : null;
+      outer <= 96 || (mountain && outer < 114) ? nearest(x, z) : null;
     const clearance = world.atmosphere.reserved(x, z)
       ? 0
       : outer > 96
@@ -273,6 +273,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   if (world.selection?.tour) {
     const normals = geo.attributes.normal;
     for (let i = row; i < pos.count - row; i++) {
+      if (i % (row * 24) === 0) yield "Shading terrain";
       const hollow =
         (heights[i - 1] +
           heights[i + 1] +
@@ -310,6 +311,8 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
     const icy = world.selection.weather === "snow";
     const powder = new T.Color(0xe4efff);
     for (let i = 0; i < pos.count; i++) {
+      if (i % (row * 24) === 0) yield "Applying weather";
+      if (icy && geo.attributes.normal.getY(i) <= 0.42) continue;
       const patch = variation(pos.getX(i) * 0.11, pos.getZ(i) * 0.11);
       c.fromArray(colors, 3 * i);
       if (icy) {
@@ -331,6 +334,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   mat.color.set(0xffffff);
   mat.map?.dispose();
   if (!groundPixels) {
+    yield "Preparing ground texture";
     const grain = new Uint8Array(256 * 256 * 4);
     for (let i = 0; i < grain.length; i += 4) {
       const a = (i / 4) % 256,

@@ -80,10 +80,13 @@ export class RenderLifecycle {
     camera.position.copy(focus).add(new T.Vector3(28, 36, 28));
     camera.lookAt(focus);
     camera.updateMatrixWorld();
-    const effects = [
+    const effects: T.Object3D[] = [
       environment.wake?.mesh,
       environment.shallows?.sheets,
     ].filter((o): o is T.InstancedMesh => !!o);
+    w.scene.traverse((o) => {
+      if (o.name.endsWith("-gantry")) effects.push(o);
+    });
     const visible = effects.map((o) => o.visible);
     const tracks = environment.tracks.mesh.geometry;
     const range = { ...tracks.drawRange };
@@ -112,7 +115,7 @@ export class RenderLifecycle {
       if (ghost) ghost.position.copy(focus);
       // Stage the start and upcoming scenery batches while the loading UI is up.
       for (const index of this.field
-        ? [35, 105, 175, 252, 325, 415, 510, 604]
+        ? [35, 0, 105, 175, 252, 325, 415, 510, 604]
         : [35]) {
         if (ghost) ghost.visible = index === 35;
         const point = w.points[index];
