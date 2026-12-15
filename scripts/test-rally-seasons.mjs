@@ -933,7 +933,7 @@ for (const edition of ["classic", "v2"])
       scene.rotation.y = 0.82;
       const v = new SeasonalPresentation(selection);
       assert.ok(v.finishCar(scene));
-      const gear = v.gear;
+      const gear = v.car.gear;
       const world = {
         vehicle: scene,
         angle: 0,

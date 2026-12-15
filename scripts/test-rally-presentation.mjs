@@ -154,3 +154,122 @@ test("lighting follows race time and drops the previous stage's sun on clear", (
   assert.equal(lighting.lightTime.value, 0);
   assert.deepEqual(sun.target.position.toArray(), [6, 0, 9]);
 });
+
+const { SpatialAudio } = await load("spatial-audio");
+const { VehiclePresentation } = await load("vehicle-presentation");
+
+function audioFixture() {
+  const sound = { impact: 0 };
+  const spatial = new SpatialAudio(sound);
+  const camera = new T.Camera();
+  const world = {
+    vehicle: new T.Group(),
+    velocity: new T.Vector3(20, 0, 0),
+    angle: 0,
+    selection: {},
+    audio: { crowdDistance: Infinity },
+    nearest: (x) => ({ distance: 5.6 + x }),
+  };
+  const field = {
+    bridges: [new T.Vector3(-12, 0, 0), new T.Vector3(4, 0, 0)],
+    crowds: [new T.Vector3(-3, 0, 0), new T.Vector3(20, 0, 0)],
+    passBy: () => 0.5,
+  };
+  const update = () =>
+    spatial.update(
+      world,
+      camera,
+      field,
+      { submerged: () => true },
+      true,
+      20,
+      7,
+      { halfWidth: 0.85, axle: 1.33 },
+    );
+  return { camera, sound, world, field, update };
+}
+
+test("crowd and water follow the nearest source as the replay camera turns", () => {
+  const { camera, sound, world, field, update } = audioFixture();
+  update();
+  assert.equal(world.audio.crowdDistance, 3);
+  assert.equal(sound.pan, -0.78);
+  assert.equal(sound.waterPan, 0.8);
+  camera.rotation.y = Math.PI;
+  update();
+  assert.equal(sound.pan, 0.78);
+  assert.equal(sound.waterPan, -0.8);
+  field.bridges.length = field.crowds.length = 0;
+  update();
+  assert.equal(sound.pan, 0);
+  assert.equal(sound.waterPan, 0);
+  assert.equal(sound.stream, 0);
+});
+
+test("directed replay applies Doppler and airborne tyres stop making verge and water noise", () => {
+  const { camera, sound, world, update } = audioFixture();
+  world.directing = true;
+  camera.position.x = 20;
+  update();
+  assert.ok(sound.doppler > 1);
+  assert.equal(sound.edge, 0.5);
+  assert.equal(sound.edgePan, 0.5);
+  assert.equal(sound.wet, true);
+  camera.position.x = -20;
+  world.inFlight = true;
+  update();
+  assert.ok(sound.doppler < 1);
+  assert.equal(sound.edge, 0);
+  assert.equal(sound.edgePan, 0);
+  assert.equal(sound.wet, false);
+  world.directing = false;
+  update();
+  assert.equal(sound.doppler, 1);
+});
+
+test("garage shadow stays level and racing shadow follows the wheel heights", (t) => {
+  const saved = globalThis.document;
+  t.after(() => {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  });
+  const ctx = {
+    save() {},
+    restore() {},
+    translate() {},
+    scale() {},
+    fillRect() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const car = new VehiclePresentation();
+  const root = new T.Group();
+  car.attach(root);
+  const patch = root.getObjectByName("tyre-contact");
+  const w = { mode: "garage", vehicle: new T.Group() };
+  const samples = [];
+  const surface = (x, z) => {
+    samples.push([x, z]);
+    return 1 + x * 0.2 + z * 0.1;
+  };
+  car.projectShadow(w, surface);
+  assert.deepEqual(samples, [[0, 0]]);
+  assert.equal(patch.position.y, 1.036);
+  const normal = () => new T.Vector3(0, 1, 0).applyQuaternion(patch.quaternion);
+  assert.ok(normal().distanceTo(new T.Vector3(0, 1, 0)) < 1e-8);
+  w.mode = "race";
+  car.projectShadow(w, surface);
+  assert.deepEqual(samples.slice(1), [
+    [-0.85, 1.33],
+    [0.85, 1.33],
+    [-0.85, -1.33],
+    [0.85, -1.33],
+    [0, 0],
+  ]);
+  assert.ok(
+    normal().distanceTo(new T.Vector3(-0.2, 1, -0.1).normalize()) < 1e-8,
+  );
+  car.clear();
+  car.projectShadow(w, surface);
+  assert.equal(samples.length, 6);
+});

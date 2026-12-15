@@ -5,18 +5,16 @@ import { StageEnvironment } from "./stage-environment";
 import { RenderLifecycle } from "./render-lifecycle";
 import { prepareRoad, finishSurface, shadeCrests } from "./road-materials";
 import { Supporters } from "./supporters";
-import { StageFinish } from "./finish";
-import { ContactShadow } from "./contact";
+import { VehiclePresentation } from "./vehicle-presentation";
+import { SpatialAudio } from "./spatial-audio";
 import * as T from "three";
-import { courseScale, mountainStage } from "../rally-core/stages";
+import { mountainStage } from "../rally-core/stages";
 import type { StageSelection } from "../rally-core/stages";
 import type { SurfaceEffects } from "../rally-core/surface-effects";
 import type { CheckpointEffects } from "../rally-core/checkpoint-effects";
 import type { RallyWorld } from "./world";
 import { isScenic, paintRoad, terrain } from "./terrain";
 import { seasonalRoad } from "./road";
-import { RunningGear } from "./running-gear";
-import { ghostOpacity } from "../rally-core/visual-resources";
 import { servicePark, fireworks } from "./park";
 import { SeasonalSound } from "./sound";
 
@@ -63,70 +61,6 @@ export class Gantry {
   }
 }
 
-function finishMaterials(model: T.Object3D, finish?: StageFinish) {
-  // Preserve the imported textures and material sharing across body panels.
-  const paintwork = new Map<T.MeshStandardMaterial, T.MeshPhysicalMaterial>();
-  const coat = (original: T.Material) => {
-    if (
-      !(original instanceof T.MeshStandardMaterial) ||
-      !/body|blue clay|clay_blue|livery|paint|fairing|shell|bonnet/i.test(
-        original.name,
-      )
-    )
-      return original;
-    const prior = paintwork.get(original);
-    if (prior) return prior;
-    const panel = new T.MeshPhysicalMaterial();
-    T.MeshStandardMaterial.prototype.copy.call(panel, original);
-    panel.defines = { STANDARD: "", PHYSICAL: "" };
-    panel.clearcoat = 0.74;
-    panel.clearcoatRoughness = 0.15;
-    paintwork.set(original, panel);
-    return panel;
-  };
-  model.traverse((o) => {
-    if (!(o instanceof T.Mesh)) return;
-    o.material = Array.isArray(o.material)
-      ? o.material.map(coat)
-      : coat(o.material);
-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (!(m instanceof T.MeshStandardMaterial)) continue;
-      const paint =
-        /body|blue clay|clay_blue|livery|paint|fairing|shell|bonnet/i.test(
-          m.name,
-        );
-      if (paint || /glaz|glass|visor|window/i.test(m.name)) {
-        finish?.bind(m, !paint);
-        m.roughness = paint ? 0.26 : 0.13;
-        m.metalness = paint ? 0.37 : 0.52;
-        m.envMapIntensity = paint ? 1.33 : 2.15;
-        m.normalScale.setScalar(0.014);
-        if (!paint) {
-          m.color.set(0x233643);
-          m.depthWrite = false;
-          m.forceSinglePass = true;
-        }
-      } else if (/alloy|chrome|gold|metal/i.test(m.name)) {
-        m.roughness = 0.29;
-        m.metalness = 0.72;
-        m.envMapIntensity = 1.5;
-      } else if (/tyre|rubber/i.test(m.name)) {
-        m.color.set(0x1b1b1c);
-        m.roughness = 0.82;
-        m.normalScale.setScalar(0.37);
-      } else if (/lens|lamp/i.test(m.name)) m.roughness = 0.14;
-      else if (/trim|charcoal|grille/i.test(m.name)) {
-        m.roughness = 0.54;
-        m.metalness = 0.16;
-      } else if (/instrument_light/i.test(m.name)) {
-        m.color.set(0xffe6b2);
-        m.roughness = 0.23;
-      }
-    }
-  });
-  for (const original of paintwork.keys()) original.dispose();
-}
-
 export class SeasonalPresentation {
   createSupporters() {
     return new Supporters();
@@ -146,7 +80,8 @@ export class SeasonalPresentation {
   private lastReplayTime = -1;
   private surface?: (x: number, z: number) => number;
   private fireworks?: (time: number) => void;
-  private gear?: RunningGear;
+  private readonly car = new VehiclePresentation();
+  private readonly spatial: SpatialAudio;
   private signs: { flag: T.Mesh; post: T.Mesh }[] = [];
   registerSign(flag: T.Mesh, post: T.Mesh) {
     this.signs.push({ flag, post });
@@ -188,17 +123,14 @@ export class SeasonalPresentation {
   recover() {
     this.field?.resetTrail();
     this.environment.recover();
-    this.gear?.reset();
+    this.car.recover();
   }
   clearTyres() {
-    this.finish?.film.reset();
+    this.car.resetFilm();
     this.environment.clearTyres();
   }
   private clock = 0;
-  private contact?: ContactShadow;
-  private finish?: StageFinish;
   private gates: Gantry[] = [];
-  private lastCamera = new T.Vector3();
   readonly sound: SeasonalSound;
   paint = paintRoad;
   paintSeasonal(
@@ -215,37 +147,11 @@ export class SeasonalPresentation {
   }
   constructor(readonly initial: StageSelection) {
     this.sound = new SeasonalSound(initial);
+    this.spatial = new SpatialAudio(this.sound);
   }
 
   finishCar(model: T.Group) {
-    finishMaterials(model, this.finish);
-    this.gear = undefined;
-    const pivots: T.Object3D[] = [];
-    model.traverse((o) => {
-      if (/^wheel_(front|rear)_(left|right)$/.test(o.name)) pivots.push(o);
-    });
-    const hero = !!model.getObjectByName("approved_impreza");
-    if (
-      pivots.length !== 4 ||
-      (!hero && !model.children.some((o) => /^vehicle_[0-7]$/.test(o.name)))
-    )
-      return false;
-    this.gear = new RunningGear(model, pivots, hero);
-    const coated = new Set<T.MeshStandardMaterial>();
-    model.traverse((o) => {
-      if (
-        !(o instanceof T.Mesh) ||
-        !(o.material instanceof T.MeshStandardMaterial)
-      )
-        return;
-      const rim = o.name === "rolling-rim";
-      if ((rim || o.material.name === "tyre") && !coated.has(o.material)) {
-        this.finish?.bindWheel(o.material, rim);
-        coated.add(o.material);
-      }
-    });
-    this.finish?.setAxle(Math.abs(this.gear.wheels[0].z));
-    return true;
+    return this.car.finishCar(model);
   }
 
   stage(
@@ -274,8 +180,7 @@ export class SeasonalPresentation {
     this.clock = 0;
 
     prepareRoad(w, road, this.environment, this.lighting.lightTime);
-    this.contact = new ContactShadow();
-    w.root.add(this.contact.mesh);
+    this.car.attach(w.root);
     w.root.traverse((o) => {
       if (
         o.name === "start-gantry" ||
@@ -345,7 +250,7 @@ export class SeasonalPresentation {
       this.signs,
     );
     const { lamps, span, towers } = rig;
-    const finish = (this.finish = new StageFinish(
+    const finish = this.car.prepareFinish(
       w.selection,
       stage,
       this.lighting.sunDirection,
@@ -353,7 +258,7 @@ export class SeasonalPresentation {
       light.zenith,
       lamps,
       span,
-    ));
+    );
     this.environment.setupWater(w, road, base, this.lighting.range?.mesh);
     this.lifecycle.load(w, stage, fallback, (lib) => {
       const field = new Field(
@@ -380,7 +285,7 @@ export class SeasonalPresentation {
       checkpoints,
       this.environment,
       this.lighting,
-      this.gear,
+      this.car.gear,
       this.crew,
     );
   }
@@ -390,7 +295,7 @@ export class SeasonalPresentation {
   }
 
   impact(speed: number) {
-    this.sound.impact = Math.max(this.sound.impact, Math.min(1, speed / 19));
+    this.spatial.impact(speed);
   }
   update(
     w: RallyWorld,
@@ -426,23 +331,7 @@ export class SeasonalPresentation {
     this.clearSightline(p, camera);
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
-    if (this.contact) {
-      const wheel = this.gear?.wheels[0];
-      // The service pad is level. In the race project the patch onto the hill.
-      const level = w.mode === "garage";
-      const side = Math.abs(wheel?.x || 0.85);
-      const axle = Math.abs(wheel?.z || 1.33);
-      if (level || !this.surface)
-        this.contact.place(
-          w.vehicle,
-          this.surface?.(p.x, p.z) ?? w.roadHeightAt(p.x, p.z),
-          0,
-          0,
-          side,
-          axle,
-        );
-      else this.contact.sample(w.vehicle, side, axle, this.surface);
-    }
+    this.car.projectShadow(w, this.surface);
 
     w.atmosphere.supporters?.update(
       camera,
@@ -458,45 +347,19 @@ export class SeasonalPresentation {
     const slip = Math.abs(
       w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle),
     );
-    if (w.directing) {
-      const eye = camera.position;
-      const radial =
-        ((eye.x - p.x) * w.velocity.x + (eye.z - p.z) * w.velocity.z) /
-        Math.max(1, eye.distanceTo(p));
-      sound.doppler = 343 / (343 - T.MathUtils.clamp(radial, -30, 30));
-    } else sound.doppler = 1;
-    sound.slip = slip / 7;
     const driving =
       racing || (w.mode === "finished" && w.replayEnabled && !!w.resultReplay);
-    const roadDistance = driving ? w.nearest(p.x, p.z).distance : 0;
-    // Only sample four wheel patches near the verge. The centre-only test
-    // otherwise mutes the first pair to cross from asphalt to loose ground.
-    sound.edge = 0;
-    sound.edgePan = 0;
-    if (driving && !w.inFlight && roadDistance > 3.35) {
-      if (roadDistance > 7.9) sound.edge = 1;
-      else {
-        const c = Math.cos(w.angle),
-          s = Math.sin(w.angle);
-        const wheel = this.gear?.wheels[0];
-        for (let i = 0; i < 4; i++) {
-          const side = i & 1 ? 1 : -1;
-          const x = side * Math.abs(wheel?.x || 0.85),
-            z = (i < 2 ? 1 : -1) * Math.abs(wheel?.z || 1.33);
-          const distance = w.nearest(
-            p.x + c * x + s * z,
-            p.z - s * x + c * z,
-          ).distance;
-          const fraction = T.MathUtils.smoothstep(distance, 5.18, 5.96) * 0.25;
-          sound.edge += fraction;
-          sound.edgePan += side * fraction;
-        }
-      }
-    }
-    sound.shoulder = roadDistance > 5.6;
-    sound.wet = driving && this.environment.submerged(p.x, p.z);
     const airborne = w.inFlight;
-    if (airborne) sound.wet = false;
+    const roadDistance = this.spatial.update(
+      w,
+      camera,
+      this.field,
+      this.environment,
+      driving,
+      speed,
+      slip,
+      this.car,
+    );
     const replaying = driving && !racing;
     if (
       replaying &&
@@ -504,7 +367,7 @@ export class SeasonalPresentation {
     ) {
       this.environment.tracks?.reset();
       this.recover();
-      this.finish?.film.reset();
+      this.car.resetFilm();
     }
     const groundMotion = driving && !airborne && !reduced;
     this.field?.update(
@@ -519,19 +382,16 @@ export class SeasonalPresentation {
       : racing || w.mode === "paused"
         ? w.time
         : this.clock;
-    this.finish?.setTime(
+    this.car.updateFinish(
       this.lighting.lightTime.value,
       reduced ? 0 : bladeTime,
+      dt,
+      driving,
+      speed,
+      slip,
+      sound,
+      airborne,
     );
-    if (driving)
-      this.finish?.film.advance(
-        dt,
-        speed,
-        slip,
-        sound.shoulder,
-        sound.wet,
-        airborne,
-      );
     this.lastReplayTime = replaying ? w.replayClock : -1;
     this.environment.updateMotion(
       w,
@@ -541,69 +401,11 @@ export class SeasonalPresentation {
       sound,
       braking,
       roadDistance,
-      Math.abs(this.gear?.wheels[0]?.z ?? 1.33),
+      this.car.axle,
       this.field,
       this.height,
     );
-    let waterDistance = Infinity;
-    const across = this.lastCamera
-      .set(1, 0, 0)
-      .applyQuaternion(camera.quaternion);
-    sound.passing =
-      driving && speed > 9 ? (this.field?.passBy(p, across) ?? 0) : 0;
-    for (const bridge of this.field?.bridges ?? []) {
-      const distance = bridge.distanceTo(p);
-      if (distance < waterDistance) {
-        waterDistance = distance;
-        sound.waterPan =
-          (0.8 * ((bridge.x - p.x) * across.x + (bridge.z - p.z) * across.z)) /
-          Math.max(1, distance);
-      }
-    }
-    sound.stream = T.MathUtils.clamp(1 - waterDistance / 31, 0, 1);
-    sound.traffic = this.field
-      ? T.MathUtils.clamp(
-          1 - Math.abs(p.x + 89 * courseScale(w.selection)) / 43,
-          0,
-          1,
-        )
-      : 0;
-    let nearest = Infinity,
-      pan = 0;
-    const right = across;
-    for (const crowd of this.field?.crowds ?? []) {
-      const dist = crowd.distanceTo(p);
-      if (dist < nearest) {
-        nearest = dist;
-        pan =
-          ((crowd.x - p.x) * right.x + (crowd.z - p.z) * right.z) /
-          Math.max(1, dist);
-      }
-    }
-    sound.pan = T.MathUtils.clamp(pan, -1, 1) * 0.78;
-    if (w.audio)
-      w.audio.crowdDistance = Math.min(w.audio.crowdDistance, nearest);
-
-    this.gear?.update(
-      w,
-      dt,
-      steer,
-      hand,
-      airborne,
-      sound.shoulder,
-      this.contact?.heights,
-    );
-    const ghost = w.ghostCar;
-    if (ghost?.visible) {
-      const opacity =
-        0.3 *
-        T.MathUtils.smoothstep(ghost.position.distanceToSquared(p), 0.75, 21);
-      if (ghost.userData.fade !== opacity) {
-        ghostOpacity(ghost, opacity);
-        ghost.userData.fade = opacity;
-      }
-      if (!opacity) ghost.visible = false;
-    }
+    this.car.update(w, dt, steer, hand, sound.shoulder);
     this.environment.updateWater(
       w,
       camera,
@@ -624,10 +426,6 @@ export class SeasonalPresentation {
     this.fireworks = undefined;
     this.signs.length = 0;
     this.gates = [];
-    this.contact = undefined;
-    this.finish?.dispose();
-    this.finish = undefined;
-
-    this.gear = undefined;
+    this.car.clear();
   }
 }
