@@ -193,12 +193,9 @@ export function Championship({
                       )}
                 </strong>
               )}
-              {complete && retryStage && (
+              {complete && retryStage && keptTime !== undefined && (
                 <span>
-                  {place.name} ·{" "}
-                  {keptTime !== undefined
-                    ? "Kept " + formatTime(keptTime)
-                    : "Best stage time counts"}
+                  {place.name} · Kept {formatTime(keptTime)}
                 </span>
               )}
               {comparison && (!sync || sync === "saved") && (

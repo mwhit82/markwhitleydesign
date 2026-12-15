@@ -135,6 +135,7 @@ function RallyGame() {
   });
   const championship = useRef(false);
   const retryLeg = useRef(false);
+  const [launchingEvent, setLaunchingEvent] = useState(false);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
   const [finalDetails, setFinalDetails] = useState(false);
   const {
@@ -163,10 +164,10 @@ function RallyGame() {
   const [ghostShown, setGhostShown] = useState(true);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!ready || mode !== "garage" || briefing) return;
+    if (!ready || mode !== "garage" || briefing || launchingEvent) return;
     const timer = setTimeout(() => void api.current?.prepareRace(), 200);
     return () => clearTimeout(timer);
-  }, [ready, selected, selection, ghostSource, mode, briefing]);
+  }, [ready, selected, selection, ghostSource, mode, briefing, launchingEvent]);
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
   const [replayEnabled, setReplayEnabled] = useState(true);
@@ -426,7 +427,7 @@ function RallyGame() {
   const selectionChange = useRef(0);
   const loadingSeed = selected + selectionChange.current;
   const showingArtwork =
-    !error && mode === "garage" && (!ready || loadingCar || !garageShown);
+    !error && mode === "garage" && (!ready || loadingCar || !garageShown || launchingEvent);
   const editingPractice = !!yard && mode === "paused" && setupPanel;
   const practiceOriginal = useRef<StageSelection | null>(null);
   const openPractice = () => {
@@ -484,6 +485,7 @@ function RallyGame() {
       setSelection(next);
       return;
     }
+    setLaunchingEvent(!!event && !times);
     const change = ++selectionChange.current;
     setPreparing("Preparing scene…");
     setSelection(next);
@@ -505,9 +507,15 @@ function RallyGame() {
           }
           return;
         }
-        if (!mounted) return;
-        if (event) void world.requestStart();
-        else void world.prepareRace();
+        if (!event) {
+          if (mounted) void world.prepareRace();
+          return;
+        }
+        try {
+          if (mounted) await world.requestStart();
+        } finally {
+          if (change === selectionChange.current) setLaunchingEvent(false);
+        }
       }, 0),
     );
   };
@@ -530,7 +538,7 @@ function RallyGame() {
     { ...menus, open: menus.open || touring },
     mode,
     ready,
-    garageShown,
+    garageShown && !showingArtwork,
     watchingReplay,
     () => showReplay(false),
     closeSetup,
@@ -629,7 +637,7 @@ function RallyGame() {
               )}
             </div>
           )}
-        {!touring && !watchingReplay && !(mode === "celebrating") && (
+        {!touring && !showingArtwork && !watchingReplay && !(mode === "celebrating") && (
           <div
             className={styles.topbar}
             aria-label="Game controls"
@@ -811,7 +819,7 @@ function RallyGame() {
             <h2>{error || "Sculpting the stage…"}</h2>
           </div>
         )}
-        {!touring && ready && garageShown && mode === "garage" && (
+        {!touring && !showingArtwork && ready && garageShown && mode === "garage" && (
           <GarageMenu
             selected={selected}
             selection={selection}
@@ -914,14 +922,17 @@ function RallyGame() {
                 type="button"
                 data-camera-switch
                 aria-pressed={cinematic}
-                aria-label="Cinematic replay"
+                aria-label={cinematic ? "Trackside camera" : "Overhead camera"}
                 onClick={() => {
                   if (api.current) api.current.cinematic = !cinematic;
                   setCinematic(!cinematic);
                 }}
               >
-                {cinematic ? "Trackside" : "Overhead"}{" "}
-                <span aria-hidden="true">↻</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                  <rect x="2" y="8" width="13" height="11" rx="2" />
+                  <path d="M15 11.5 22 8v11l-7-3.5M5 4h7" />
+                </svg>
+                {cinematic ? "Trackside" : "Overhead"}
               </button>
             }
             {api.current && (

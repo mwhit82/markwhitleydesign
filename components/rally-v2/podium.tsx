@@ -1,5 +1,6 @@
+import { HudIcon } from "../rally-core/ui";
 import { formatTime } from "../rally-core/data";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { StageSelection } from "../rally-core/stages";
 import { medals, targets, total, type recordFinish } from "./competition";
 import s from "./seasons.module.css";
@@ -18,17 +19,15 @@ export function MedalTimes({ selection }: { selection: StageSelection }) {
 }
 
 type Report = ReturnType<typeof recordFinish>;
-function Cup({ level, animate = false }: { level: number; animate?: boolean }) {
+function Cup({ level, arrival = false }: { level: number; arrival?: boolean }) {
   if (level < 0) return null;
   const file = "/rally-v2/trophies/" + medals[level].toLowerCase();
   return (
     <picture className={s.cup}>
-      {animate && (
-        <source
-          media="(prefers-reduced-motion: no-preference)"
-          srcSet={file + ".webp"}
-        />
-      )}
+      <source
+        media="(prefers-reduced-motion: no-preference)"
+        srcSet={file + (arrival ? ".webp" : "-turn.webp")}
+      />
       <img src={file + "-still.webp"} width="224" height="224" alt="" />
     </picture>
   );
@@ -43,7 +42,7 @@ export function FinishBanner({
 }) {
   return (
     <div className={s.victory} role="status">
-      {report && <Cup level={report.level} animate />}
+      {report && <Cup level={report.level} arrival />}
       <div>
         <b data-medal={report?.level}>
           {!report
@@ -65,25 +64,61 @@ export function Podium({
   time,
   report,
   best,
+  share,
+  track,
 }: {
   time: number;
   report: Report;
   best: number | null;
+  share: ReactNode;
+  track: string;
 }) {
   const { level, goals, advanced, times, sectors, splits } = report;
-  const next = level < 0 ? 2 : level - 1;
+  const next = level < 0 ? 2 : Math.max(0, level - 1);
+  const gap = (Math.round(time * 100) - Math.round(goals[next] * 100)) / 100;
+  const progress = Math.min(1, goals[next] / time);
   return (
     <>
       <div className={s.podium} data-medal={level}>
         <Cup level={level} />
-        <div>
-          <b>{level < 0 ? "Stage complete" : medals[level] + " trophy"}</b>
-          <h2>{formatTime(time)}</h2>
-          <span>
-            {level === 0
-              ? `${Math.max(0, goals[0] - time).toFixed(2)}s inside gold`
-              : `${medals[next]} · ${(time - goals[next]).toFixed(2)}s to find`}
-          </span>
+        <div className={s.award}>
+          <div className={s.finishTime}>
+            <div>
+              <b>{level < 0 ? "Stage complete" : medals[level] + " trophy"}</b>
+              <h2>{formatTime(time)}</h2>
+            </div>
+            {share}
+          </div>
+          <div
+            className={s.target}
+            data-target={next}
+            role="meter"
+            aria-label={medals[next] + " target " + formatTime(goals[next])}
+            aria-valuenow={Math.round(progress * 100)}
+            aria-valuetext={
+              Math.abs(gap).toFixed(2) +
+              (level === 0 ? "s inside gold" : "s to find")
+            }
+          >
+            <i>
+              <i style={{ width: progress * 100 + "%" }} />
+            </i>
+            <picture>
+              <img
+                src={
+                  "/rally-v2/trophies/" +
+                  medals[next].toLowerCase() +
+                  "-still.webp"
+                }
+                width="22"
+                height="22"
+                alt=""
+              />
+            </picture>
+            <span>
+              {level === 0 ? <HudIcon name="check" /> : "−" + gap.toFixed(2) + "s"}
+            </span>
+          </div>
         </div>
       </div>
       {sectors.length === 3 && (
@@ -97,12 +132,12 @@ export function Podium({
             const delta = t - splits[i];
             return (
               <li key={i}>
-                <span>Sector {i + 1}</span>
-                <strong>{formatTime(t)}</strong>
+                <span>S{i + 1}</span>
+                <strong>{t < 60 ? t.toFixed(2) + "s" : formatTime(t)}</strong>
                 {Number.isFinite(delta) && (
                   <small className={delta <= 0 ? s.gain : s.loss}>
                     {delta > 0 ? "+" : ""}
-                    {delta.toFixed(2)}s
+                    {delta.toFixed(2)}
                   </small>
                 )}
               </li>
@@ -111,10 +146,7 @@ export function Podium({
         </ol>
       )}
       <div className={s.runInfo}>
-        {report.ideal?.length === 3 &&
-          formatTime(total(report.ideal)) !== formatTime(time) && (
-            <span>Ideal {formatTime(total(report.ideal))}</span>
-          )}
+        <strong>{track}</strong>
         {best &&
           best !== report.keptTime &&
           formatTime(best) !== formatTime(time) && (
@@ -129,10 +161,8 @@ export function Podium({
             {times.length > 1 && "· " + formatTime(total(times))}
           </span>
         )}
-        {report.keptTime !== undefined ? (
+        {report.keptTime !== undefined && (
           <span>Tour kept {formatTime(report.keptTime)}</span>
-        ) : (
-          report.canRetry && <span>Best stage time counts</span>
         )}
         {!report.saved && <span>Progress not saved</span>}
       </div>

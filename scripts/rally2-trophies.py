@@ -1,4 +1,4 @@
-"""Blender --background --factory-startup --python scripts/rally2-trophies.py -- /tmp/cups [preview]"""
+"""Blender --background --factory-startup --python scripts/rally2-trophies.py -- /tmp/cups [preview|tour|turn]"""
 
 import bpy, sys, os
 from mathutils import Vector
@@ -291,6 +291,14 @@ for rank, (name, color) in enumerate(
         *color,
         1,
     )
+    if "turn" in args:
+        s.cycles.samples = 10
+        s.render.resolution_x = s.render.resolution_y = 176
+        for i in range(96):
+            root.rotation_euler.z = 2 * pi * i / 96 - 0.09
+            s.render.filepath = os.path.join(out, f"{name}-turn-{i:02d}.png")
+            bpy.ops.render.render(write_still=True)
+        continue
     for i in [31] if len(args) > 1 else range(32):
         t = i / 31
         root.rotation_euler.z = (

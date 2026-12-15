@@ -14,6 +14,11 @@ function download(file: File) {
 }
 export function ShareResult({ world }: { world: RallyWorld }) {
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(""), 2200);
+    return () => clearTimeout(timer);
+  }, [message]);
   const run = world.resultReplay;
   if (!run) return null;
   async function share() {
@@ -94,7 +99,7 @@ export function ShareResult({ world }: { world: RallyWorld }) {
     }
   }
   return (
-    <button className={s.shareTime} onClick={share}>
+    <button className={s.shareTime} onClick={share} aria-label="Share time" title="Share time">
       <svg
         width="18"
         height="18"
@@ -106,7 +111,7 @@ export function ShareResult({ world }: { world: RallyWorld }) {
       >
         <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3" />
       </svg>
-      {message || "Share time"}
+      {message && <span role="status">{message}</span>}
     </button>
   );
 }
