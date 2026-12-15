@@ -61,9 +61,10 @@ export function SeasonSelect({
               ? l.name === "Sandbox"
               : destination(selection)?.name === l.name
           }
-          onClick={() =>
-            change(l.selection.yard ? sandbox() : { ...l.selection })
-          }
+          onClick={(event) => {
+            if (event.currentTarget.getAttribute("aria-pressed") !== "true")
+              change({ ...l.selection });
+          }}
           style={{
             backgroundImage: l.selection.yard
               ? "linear-gradient(135deg,#503b75,#120d1f)"

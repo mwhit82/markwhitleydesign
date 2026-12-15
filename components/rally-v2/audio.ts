@@ -255,6 +255,9 @@ export class RallyAudio {
       this.voiceBus.gain.value = 0.5;
       this.voiceBus.connect(this.master);
     }
+    const gain = this.master!.gain;
+    gain.cancelScheduledValues(this.context.currentTime);
+    gain.setTargetAtTime(0.45, this.context.currentTime, 0.014);
     this.decoding ??= this.decode();
     // Both unlock requests happen directly inside the user's tap, before awaiting data.
     this.playAmbience();
@@ -379,12 +382,16 @@ export class RallyAudio {
       gain = this.context.createGain();
     source.buffer = this.buffers.get(name)!;
     source.loop = loop;
-    gain.gain.value = volume;
+    // Menu cues stay audible while the race bus fades into pause.
+    const ui = name.startsWith("ui-");
+    gain.gain.value = ui ? volume * 0.45 : volume;
     source.connect(gain);
     gain.connect(
-      name.startsWith("crowd-") && this.sound?.crowd
-        ? this.sound.crowd
-        : this.master,
+      ui
+        ? this.context.destination
+        : name.startsWith("crowd-") && this.sound?.crowd
+          ? this.sound.crowd
+          : this.master,
     );
     source.start();
     return { source, gain };
@@ -503,9 +510,9 @@ export class RallyAudio {
       this.finishUntil = (this.context?.currentTime ?? 0) + this.finishDuration;
       this.cheer("crowd-applause", this.finishGain);
     }
-    if (mode === "paused") this.pause();
+    if (mode === "paused") this.pause(true);
   }
-  cue(kind: "select" | "start" | "restart") {
+  cue(kind: "select" | "start" | "restart" | "pause") {
     if (!this.context || (!this.playing && this.mode !== "paused")) return;
     if (this.mode === "paused") void this.context.resume().catch(() => {});
     if (this.uiLayer) {
@@ -514,9 +521,10 @@ export class RallyAudio {
       this.uiLayer.gain.disconnect();
     }
     const layer = this.crowdSource(
-      `ui-${kind}`,
+      `ui-${kind === "pause" ? "select" : kind}`,
       kind === "select" ? 0.15 : 0.22,
     );
+    if (layer && kind === "pause") layer.source.playbackRate.value = 0.68;
     this.uiLayer = layer;
     if (layer)
       layer.source.onended = () => {
@@ -587,7 +595,14 @@ export class RallyAudio {
           0.3,
         );
   }
-  pause() {
+  pause(withCue = false) {
+    const fade =
+      withCue &&
+      this.playing &&
+      this.context?.state === "running" &&
+      this.master &&
+      this.buffers.has("ui-select") &&
+      (typeof document === "undefined" || !document.hidden);
     this.enabling = null;
     this.stopVoice();
     this.generation++;
@@ -596,6 +611,14 @@ export class RallyAudio {
     if (this.interval !== null) window.clearInterval(this.interval);
     this.interval = null;
     this.ambience.pause();
+    if (fade && this.context && this.master) {
+      const now = this.context.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(0, now, 0.009);
+      this.cue("pause");
+      // The cue's end suspends playback unless the player already resumed.
+      return;
+    }
     this.sound?.silence();
     if (this.context) {
       for (const layer of [

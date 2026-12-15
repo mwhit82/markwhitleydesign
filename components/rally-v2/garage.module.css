@@ -1,0 +1,284 @@
+.picks {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 12px 0;
+  min-height: 0;
+  overflow: auto;
+}
+.picks button.car,
+.picks button.track {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: var(--rally-edge);
+  color: white;
+  text-align: left;
+  min-height: 120px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  background: linear-gradient(155deg, #ffffff19, #16152680);
+}
+.picks button:hover,
+.grid button:hover {
+  border-color: var(--accent);
+}
+.picks button > svg {
+  position: absolute;
+  top: 11px;
+  right: 9px;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.picks button > span {
+  font-size: 13px;
+  font-weight: 800;
+  position: absolute;
+  top: 10px;
+  left: 11px;
+}
+.car img,
+.hero img,
+.grid img {
+  width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 3px #0008);
+}
+.car img {
+  height: 76px;
+  position: absolute;
+  bottom: 5%;
+  left: 4%;
+  width: 92%;
+}
+.picks .track [data-art] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background-size: cover;
+}
+.track [data-art]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#08051396, #08051333 32%, #080513eb 97%);
+}
+[data-season-garage] .picks button.track [data-art] svg {
+  width: 33%;
+  height: 41%;
+  left: auto;
+  right: 13%;
+  top: 5%;
+  color: var(--accent);
+}
+.track strong {
+  font-size: clamp(16px, 4.5vw, 21px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+.picks .track small {
+  margin-top: 5px;
+  line-height: 1.2;
+}
+.picks label[data-driver-name] {
+  grid-column: 1/-1;
+  margin: 0;
+  min-width: 0;
+}
+.launch {
+  padding: 10px 12px 12px;
+}
+.launch button[data-start-cue] {
+  justify-content: center;
+  gap: 12px;
+  margin: 0;
+  width: 100%;
+}
+.showroom {
+  display: grid;
+  gap: 16px;
+}
+.hero {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  background: radial-gradient(ellipse at 50% 30%, #b4c2ff33, transparent 70%);
+}
+.hero img {
+  height: clamp(100px, 21dvh, 215px);
+  margin-bottom: 6px;
+}
+.hero strong {
+  font-weight: 900;
+  font-style: italic;
+  font-size: clamp(19px, 4.8vw, 26px);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.hero span {
+  font-size: 13px;
+  color: #fffd;
+}
+.stats {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  text-align: left;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.stats meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 5px;
+  background: #fff3;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  appearance: none;
+}
+.stats meter::-webkit-meter-bar {
+  background: transparent;
+  border: 0;
+}
+.stats meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.stats meter::-moz-meter-bar {
+  background: var(--accent);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.grid button {
+  background: var(--rally-tile);
+  border: var(--rally-edge);
+  border-radius: var(--rally-control);
+  padding: 6px 3px;
+  font-size: clamp(10px, 2.7vw, 12px);
+  font-weight: 700;
+  min-height: 48px;
+}
+.grid button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #ffe00016;
+}
+.grid img {
+  display: block;
+  margin-bottom: 4px;
+}
+.picker button.confirm {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  background: var(--accent);
+  color: #100b13;
+  font-weight: 900;
+  font-style: italic;
+  border-radius: var(--rally-control);
+}
+.conditions[data-visual-setup] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.conditions button:first-child {
+  grid-column: 1/-1;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .picks {
+    padding: 8px 8px 0;
+    gap: 6px;
+  }
+  .picks button.car,
+  .picks button.track {
+    min-height: 88px;
+    padding: 8px;
+  }
+  .picks button > span {
+    top: 7px;
+    left: 8px;
+    font-size: 12px;
+  }
+  .car img {
+    height: 58px;
+  }
+  .picks label[data-driver-name] {
+    display: flex;
+    margin: 0;
+    min-height: 42px;
+  }
+  .picks label input {
+    text-align: right;
+    height: 40px;
+  }
+  .launch {
+    padding: 6px 8px 8px;
+  }
+  .launch button[data-start-cue][data-menu-default] {
+    flex-direction: row;
+  }
+  .picker[role="dialog"] {
+    width: min(680px, 100%);
+  }
+  .showroom {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+  .hero img {
+    height: 72px;
+  }
+  .hero strong {
+    font-size: 17px;
+  }
+  .hero span {
+    font-size: 11px;
+  }
+  .stats {
+    margin-top: 2px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 550px) {
+  .setup[role="dialog"] {
+    width: min(710px, 100%);
+  }
+  .setup [role="group"] {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .setup .conditions[data-visual-setup] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .setup .conditions button:first-child {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 360px) {
+  .picks {
+    grid-template-columns: 34% minmax(0, 1fr);
+    padding: 8px 8px 0;
+  }
+  .picks button.car > span {
+    font-size: 11px;
+    left: 6px;
+  }
+  .picks button.car > svg {
+    display: none;
+  }
+}

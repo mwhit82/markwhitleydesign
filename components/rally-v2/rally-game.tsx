@@ -43,6 +43,7 @@ import type { GhostSource } from "../rally-core/replay";
 import { DrivePad } from "./drive-pad";
 import { Instruments, Speedometer, PauseGlass } from "./instruments";
 import { GarageLoader, preview } from "./garage";
+import { CarPicker } from "./car-picker";
 import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
 const Events = dynamic(() => import("./events").then((m) => m.Events));
@@ -528,6 +529,7 @@ function RallyGame() {
           if (
             button &&
             !button.hasAttribute("data-driving-control") &&
+            !button.hasAttribute("data-mobile-pause") &&
             !button.hasAttribute("data-start-cue")
           )
             api.current?.uiCue();
@@ -777,7 +779,10 @@ function RallyGame() {
             placeLabel={placeLabel}
             preparing={Boolean(preparing)}
             loadingCar={loadingCar}
-            choose={(index) => api.current?.choose(index)}
+            openCars={(button) => {
+              setupReturn.current = button;
+              menus.setCarPanel(true);
+            }}
             setDriver={setDriver}
             saveDriver={saveDriver}
             openSetup={(button) => {
@@ -785,7 +790,6 @@ function RallyGame() {
               setSetupPanel(true);
             }}
             start={() => void api.current?.requestStart()}
-            changeStage={changeStage}
           />
         )}
 
@@ -943,15 +947,25 @@ function RallyGame() {
             {cue}
           </div>
         }
+        {menus.carPanel && (
+          <CarPicker
+            selected={selected}
+            close={() => menus.setCarPanel(false)}
+            choose={(index) => {
+              if (index !== selected) api.current?.choose(index);
+              menus.setCarPanel(false);
+            }}
+          />
+        )}
         {setupPanel && (
           <RaceSetup
+            changeStage={changeStage}
             selection={selection}
             editingPractice={editingPractice}
             unchanged={selection === practiceOriginal.current}
             closeSetup={closeSetup}
             openOptions={openOptions}
             ghostSource={ghostSource}
-            placeLabel={placeLabel}
           />
         )}
         {optionPanel && (
@@ -1167,8 +1181,10 @@ function RallyGame() {
                     <button
                       className={styles.diagnostics}
                       onClick={async () => {
-                        const report = api.current?.performanceSession?.report();
-                        if (!report) return setCopyStatus("Drive a stage first.");
+                        const report =
+                          api.current?.performanceSession?.report();
+                        if (!report)
+                          return setCopyStatus("Drive a stage first.");
                         try {
                           await navigator.clipboard.writeText(report);
                           setCopyStatus("Report copied");

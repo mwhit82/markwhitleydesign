@@ -119,6 +119,7 @@ export function useMenuState() {
   const [allBoards, setAllBoards] = useState(false);
   const [settingsPanel, setSettingsPanel] = useState(false);
   const setupReturn = useRef<HTMLButtonElement | null>(null);
+  const [carPanel, setCarPanel] = useState(false);
   const [setupPanel, setSetupPanel] = useState(false);
   const [leaderboard, setLeaderboard] = useState(false);
   const [optionPanel, setOptionPanel] = useState<SetupPanel | null>(null);
@@ -136,6 +137,7 @@ export function useMenuState() {
   };
 
   const open = Boolean(
+    carPanel ||
     optionPanel ||
     setupPanel ||
     leaderboard ||
@@ -145,6 +147,7 @@ export function useMenuState() {
     settingsPanel,
   );
   function resetMenus() {
+    setCarPanel(false);
     setEvents(false);
     setSettingsPanel(false);
     setAllBoards(false);
@@ -157,6 +160,7 @@ export function useMenuState() {
     menuAction,
     open,
     resetMenus,
+    setCarPanel,
     installHelp,
     setInstallHelp,
     events,
@@ -166,6 +170,7 @@ export function useMenuState() {
     settingsPanel,
     setSettingsPanel,
     setupReturn,
+    carPanel,
     setupPanel,
     setSetupPanel,
     leaderboard,
@@ -192,6 +197,7 @@ export function useMenuNavigation(
     menuAction,
     open,
     setupReturn,
+    carPanel,
     setupPanel,
     optionPanel,
     settingsPanel,
@@ -243,6 +249,7 @@ export function useMenuNavigation(
       ? menu?.querySelector<HTMLElement>("[data-watch-replay]")
       : null;
     if (
+      !carPanel &&
       !setupPanel &&
       !events &&
       setupReturn.current?.isConnected &&
@@ -250,10 +257,20 @@ export function useMenuNavigation(
     ) {
       // Wait until the dialog observer has removed inert from the garage.
       const trigger = setupReturn.current;
-      const frame = requestAnimationFrame(() => {
-        trigger.focus({ preventScroll: true });
+      // Visibility may lag the inert change while the garage reappears.
+      // Retry only while focus is unclaimed, never after another interaction.
+      let frame = requestAnimationFrame(restore);
+      let attempts = 0;
+      function restore() {
+        if (document.activeElement === document.body && trigger.isConnected) {
+          trigger.focus({ preventScroll: true });
+          if (document.activeElement === document.body && ++attempts < 12) {
+            frame = requestAnimationFrame(restore);
+            return;
+          }
+        }
         setupReturn.current = null;
-      });
+      }
       return () => cancelAnimationFrame(frame);
     }
     (
@@ -269,6 +286,7 @@ export function useMenuNavigation(
     mode,
     watchingReplay,
     optionPanel,
+    carPanel,
     setupPanel,
     leaderboard,
     installHelp,

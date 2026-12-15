@@ -14,6 +14,8 @@ import { HudIcon } from "../rally-core/ui";
 import styles from "../rally-core/rally.module.css";
 import { SetupArt } from "./route-editor";
 import type { SetupPanel } from "./setup-options";
+import { SeasonSelect } from "./garage";
+import g from "./garage.module.css";
 import { MedalTimes } from "./podium";
 
 export function RaceSetup({
@@ -23,7 +25,7 @@ export function RaceSetup({
   closeSetup,
   openOptions,
   ghostSource,
-  placeLabel,
+  changeStage,
 }: {
   selection: StageSelection;
   editingPractice: boolean;
@@ -31,10 +33,10 @@ export function RaceSetup({
   closeSetup: () => void;
   openOptions: (panel: SetupPanel, trigger: HTMLButtonElement) => void;
   ghostSource: GhostSource;
-  placeLabel: string;
+  changeStage: (next: StageSelection) => void;
 }) {
   const { yard, stage, region } = selection;
-  const title = yard ? "Sandbox setup" : "Race setup";
+  const title = editingPractice ? "Sandbox setup" : "Track & conditions";
   const routes = region ? regions[region].names : trackNames[stage];
   const ghostLabel = {
     off: "Off",
@@ -49,7 +51,7 @@ export function RaceSetup({
         <SetupArt kind={panel} selection={selection} />
         <small>{label}</small>
         <strong>{value}</strong>
-        {panel === "stage" || panel === "direction" || panel === "ghost" ? (
+        {panel === "direction" || panel === "ghost" ? (
           <span>{arrow}</span>
         ) : (
           arrow
@@ -60,7 +62,7 @@ export function RaceSetup({
   return (
     <div className={styles.optionScrim}>
       <section
-        className={styles.optionPanel}
+        className={styles.optionPanel + " " + (editingPractice ? "" : g.setup)}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -75,15 +77,21 @@ export function RaceSetup({
             ×
           </button>
         </header>
-        <div data-visual-setup="" className={styles.stageChoices}>
-          {editingPractice ? (
+        {!editingPractice && (
+          <SeasonSelect selection={selection} change={changeStage} />
+        )}
+        <div
+          data-visual-setup=""
+          className={
+            styles.stageChoices + " " + (editingPractice ? "" : g.conditions)
+          }
+        >
+          {editingPractice && (
             <button onClick={closeSetup} data-apply-practice="">
               <small>Free play</small>
               <strong>{unchanged ? "Resume" : "Apply & drive"}</strong>
               <HudIcon name="right" />
             </button>
-          ) : (
-            tile("stage", "Destination", placeLabel)
           )}
           {tile(
             "track",

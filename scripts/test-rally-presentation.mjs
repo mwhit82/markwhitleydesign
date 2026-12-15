@@ -317,3 +317,46 @@ test("wet roads anchor reflections to the surface on mobile and desktop", async 
     assert.match(surface, mobile ? /wetPatch\*wetPatch/ : /wetPatch.*texelRoughness/);
   }
 });
+
+test("pause fades the race bus and only suspends after its own cue", async () => {
+  const { RallyAudio } = await load("audio");
+  const audio = Object.create(RallyAudio.prototype);
+  const events = [];
+  const context = {
+    state: "running",
+    currentTime: 1,
+    destination: {},
+    createGain: () => ({
+      gain: {},
+      connect: target => assert.equal(target, context.destination),
+      disconnect() {},
+    }),
+    createBufferSource: () => ({
+      playbackRate: {}, connect() {}, start() {}, disconnect() {}, stop() {},
+    }),
+    async suspend() { events.push("suspend"); },
+    async resume() {},
+  };
+  Object.assign(audio, {
+    context, mode: "race", playing: true, interval: null, generation: 0,
+    buffers: new Map([["ui-select", {}]]), voiceLayers: [],
+    ambience: { pause() {} }, onPlayback() {},
+    master: { gain: {
+      cancelScheduledValues() {},
+      setTargetAtTime(value, time, duration) { events.push([value, time, duration]); },
+    } },
+  });
+  audio.setMode("paused");
+  assert.deepEqual(events, [[0, 1, 0.009]]);
+  assert.equal(audio.uiLayer.source.playbackRate.value, 0.68);
+  const first = audio.uiLayer.source;
+  audio.cue("select");
+  first.onended();
+  assert.equal(events.length, 1);
+  audio.uiLayer.source.onended();
+  assert.equal(events[1], "suspend");
+  audio.cue("select");
+  audio.setMode("race");
+  audio.uiLayer.source.onended();
+  assert.equal(events.length, 2, "a late cue cannot suspend a resumed race");
+});

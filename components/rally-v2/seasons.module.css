@@ -65,12 +65,6 @@
     left: auto;
     right: var(--safe-right);
   }
-  .preview [data-season-garage] > div:last-child {
-    grid-template-columns: 38% minmax(0, 1fr);
-  }
-  .preview [data-season-garage] .seasons button {
-    font-size: 10px;
-  }
 }
 
 /* The race instruments only composite colour. Save backdrop sampling for pause. */
@@ -300,29 +294,10 @@
   margin-top: 7px;
 }
 
-.preview [data-season-garage] h3 {
-  font-style: italic;
-  letter-spacing: -0.04em;
-}
 .preview [data-mode] [data-season-pause] p,
 .preview [data-season-garage] p,
 .preview [data-season-garage] button small {
   color: #f2f2f2;
-}
-@media (min-height: 660px) and (min-width: 701px) {
-  .preview [data-season-garage] > div:first-child {
-    padding: 18px;
-  }
-  .preview [data-season-garage] > div:last-child {
-    padding: 14px 18px 18px;
-    gap: 12px;
-  }
-  .preview [data-season-garage] .seasons button {
-    min-height: 78px;
-  }
-  .preview [data-season-garage] h3 {
-    font-size: 24px;
-  }
 }
 @media (any-pointer: coarse),
   (max-width: 650px),
@@ -719,38 +694,6 @@
   font-size: 16px;
   font-weight: 800;
 }
-.preview [data-driver-name] + button {
-  margin-top: 8px;
-}
-@media (orientation: landscape) and (max-height: 550px) {
-  .preview [data-season-garage] > div:first-child {
-    display: grid;
-    grid-template-columns: 38% 1fr;
-    align-items: stretch;
-    gap: 6px;
-  }
-  .preview [data-season-garage] > div:first-child > div {
-    grid-column: 1 / -1;
-  }
-  .preview [data-season-garage] [data-driver-name] {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    padding: 5px 8px;
-    gap: 0;
-    margin-top: 6px;
-    font-size: 11px;
-  }
-  .preview [data-driver-name] input {
-    height: 22px;
-    grid-row: 2;
-    grid-column: 1 / -1;
-    text-align: left;
-  }
-  .preview [data-driver-name] svg {
-    width: 14px;
-    height: 14px;
-  }
-}
 @media (max-height: 550px) and (orientation: landscape) {
   .preview [data-mode][data-quality] [aria-label="Race results"] {
     gap: 6px;
@@ -1109,28 +1052,8 @@
   .preview .seasons svg {
     height: 19px;
   }
-  .preview
-    [data-mode][data-quality]
-    [data-season-garage]
-    > div:first-child
-    > button {
-    margin-top: 6px;
-    padding: 8px;
-    min-height: 46px;
-  }
 }
 @media (max-height: 550px) and (orientation: landscape) {
-  .preview [data-mode][data-quality] [data-season-garage] > div:last-child {
-    grid-template-columns: 29% 1fr;
-  }
-  .preview
-    [data-mode][data-quality]
-    [data-season-garage]
-    button[data-start-cue] {
-    flex-direction: column;
-    justify-content: center;
-    gap: 8px;
-  }
   .preview [data-mode][data-quality] [data-season-garage] button small {
     font-size: 10px;
   }
