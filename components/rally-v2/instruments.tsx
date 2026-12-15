@@ -129,6 +129,65 @@ export function Instruments({
     </>
   );
 }
+// The arrow tip follows the tangent at the exit of each corner.
+const arrows = [
+  "M20 59V27a17 17 0 0 1 34 0v11 M44 28l10 10 10-10",
+  "M19 59V32Q19 12 37 17L59 25 M52 12l7 13-14 6",
+  "M19 59V36Q19 21 34 21H59 M48 10l11 11-11 11",
+  "M21 59V42Q21 28 35 23L56 15 M42 9l14 6-6 14",
+  "M24 59V46Q24 34 34 25L49 11 M34 11h15v15",
+  "M27 59Q27 33 43 10 M29 14l14-4 4 14",
+];
+function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
+  const { side, grade, metres } = turn;
+  const label = grade ? side + " " + grade : "hairpin " + side;
+  return (
+    <div
+      className={styles.turnPanel}
+      data-turn={label}
+      role="img"
+      aria-label={`${label} in ${metres} metres`}
+    >
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <g
+          fill="none"
+          transform={
+            side === "right"
+              ? "translate(13 10)"
+              : "translate(87 10) scale(-1 1)"
+          }
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d={arrows[grade]} stroke="#090a14a6" strokeWidth="10" />
+          <path d={arrows[grade]} stroke="var(--accent)" strokeWidth="6" />
+        </g>
+        <text
+          x={side === "right" ? 65 : 35}
+          y="70"
+          textAnchor="middle"
+          fill="white"
+          fontSize={grade ? 26 : 21}
+          fontStyle="italic"
+          fontWeight="950"
+        >
+          {grade || "H"}
+        </text>
+        <text
+          x="50"
+          y="89"
+          textAnchor="middle"
+          fill="white"
+          fontSize="19"
+          fontWeight="800"
+        >
+          {metres} m
+        </text>
+      </svg>
+    </div>
+  );
+}
+
 export function Speedometer({
   stats,
   replay = false,
@@ -138,6 +197,7 @@ export function Speedometer({
 }) {
   return (
     <div className={styles.dial} data-replay-dial={replay || undefined}>
+      {!replay && stats.turn && <TurnPanel turn={stats.turn} />}
       <svg
         viewBox="0 0 150 130"
         role="meter"

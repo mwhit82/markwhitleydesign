@@ -31,6 +31,12 @@ export class WheelTracks {
   private connected = false;
   private count = 0;
   readonly mesh: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+  // The two tyres share a sparse history of one-metre ground cells. Store
+  // contact time separately from the five-second visual fade.
+  private contacts = new Map<number, { time: number; strength: number }>();
+  private nextPrune = 0;
+  private lastWidth = 0;
+  private loose: boolean;
   private tint: T.Color;
   private width: number;
   private opacity: number;
@@ -41,6 +47,10 @@ export class WheelTracks {
     const snow = selection.stage === "alpine" || selection.weather === "snow",
       sand = selection.stage === "desert",
       wet = selection.weather === "rain";
+    this.loose = snow || selection.stage !== "mountain";
+    const shoulder = new T.Color(
+      snow ? 0xe4f4ff : wet ? 0x745442 : sand ? 0xffb977 : 0xc59b72,
+    );
     this.tint = new T.Color(snow ? 0x58738c : sand ? 0x9a502c : 0x302720);
     this.width = snow ? 0.24 : sand ? 0.21 : 0.165;
     this.opacity = snow
@@ -72,21 +82,38 @@ export class WheelTracks {
         polygonOffsetFactor: -1,
       }),
     );
-    const tread = new Uint8Array(64 * 64 * 4);
+    // Pack tread, churned soil and displaced stones into one texture lookup.
+    const rows = 256;
+    const tread = new Uint8Array(64 * rows * 4);
     let seed = 26;
-    for (let y = 0; y < 64; y++)
+    for (let y = 0; y < rows; y++)
       for (let x = 0; x < 64; x++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-        const d = Math.abs(x - 31.5) / 32,
-          ridge = (y + d * 8) % 16 < 4;
-        const grain = 0.71 + (0.29 * (seed >>> 0)) / 4294967296;
-        const strength =
-          (1 - T.MathUtils.smoothstep(d, 0.58, 1)) * grain * (ridge ? 0.58 : 1);
+        const random = (seed >>> 0) / 4294967296;
+        const d = Math.abs(x - 31.5) / 32;
+        const ridge = (y + d * 18) % 16 < 4;
+        const edge =
+          d +
+          0.046 * Math.sin((y * Math.PI) / 16 + (x < 32 ? 2 : 0)) +
+          0.13 * (random - 0.5);
+        const contact =
+          (1 - T.MathUtils.smoothstep(d, 0.25, 0.48)) *
+          (0.72 + 0.28 * random) *
+          (ridge ? 0.54 : 1);
+        const bank =
+          T.MathUtils.smoothstep(edge, 0.36, 0.55) *
+          (1 - T.MathUtils.smoothstep(edge, 0.56, 0.97));
+        const grit = snow ? 0.48 + 0.52 * random : random ** 3;
+        const smear =
+          (1 - T.MathUtils.smoothstep(edge, 0.18, 0.68)) *
+          (0.55 + 0.45 * random);
         const i = (x + y * 64) * 4;
-        const tint = d > 0.67 && snow ? 245 : 155;
-        tread.set([tint, tint, tint, Math.round(255 * strength)], i);
+        tread[i] = Math.round(255 * contact);
+        tread[i + 1] = Math.round(255 * smear);
+        tread[i + 2] = this.loose ? Math.round(255 * bank * grit) : 0;
+        tread[i + 3] = 255;
       }
-    const texture = new T.DataTexture(tread, 64, 64);
+    const texture = new T.DataTexture(tread, 64, rows);
     texture.wrapT = T.RepeatWrapping;
     texture.generateMipmaps = true;
     texture.minFilter = T.LinearMipmapLinearFilter;
@@ -96,6 +123,23 @@ export class WheelTracks {
     // Age the ribbons in the vertex shader. Only new wheel contacts need uploads.
     this.mesh.material.onBeforeCompile = (shader) => {
       shader.uniforms.markTime = this.clock;
+      shader.uniforms.edgeTint = { value: shoulder };
+      shader.uniforms.trackTint = { value: this.tint };
+      // Vertex colour carries lateral slip, previous passes and contact
+      // opacity. Blend colours before fog so the road and its ruts match.
+      shader.fragmentShader =
+        "uniform vec3 edgeTint, trackTint;\n" +
+        shader.fragmentShader.replace("#include <map_fragment>", "").replace(
+          "#include <color_fragment>",
+          `vec3 marks = texture2D(map, vMapUv).rgb;
+           float churn = vColor.r;
+           float worn = vColor.g;
+           float rut = mix(marks.r, marks.g, churn) * (1.0 + .45*worn);
+           float bank = marks.b * (.48 + 1.35*churn + .32*worn);
+           float coverage = rut + bank;
+           diffuseColor.rgb = mix(trackTint, edgeTint, bank / max(.001,coverage));
+           diffuseColor.a *= min(.75, coverage * vColor.a);`,
+        );
       shader.vertexShader =
         "attribute float markBorn;\nuniform float markTime;\n" +
         shader.vertexShader.replace(
@@ -112,6 +156,11 @@ export class WheelTracks {
   }
   reset() {
     this.clock.value = 0;
+    this.contacts.clear();
+    this.nextPrune = 0;
+    this.clearMarks();
+  }
+  private clearMarks() {
     this.lastMark = 0;
     this.count = 0;
     this.length = 0;
@@ -120,40 +169,68 @@ export class WheelTracks {
   }
   advance(dt: number) {
     this.clock.value += dt;
-    if (this.count && this.clock.value - this.lastMark >= life) this.reset();
+    if (this.count && this.clock.value - this.lastMark >= life)
+      this.clearMarks();
+    if (this.clock.value >= this.nextPrune) {
+      for (const [key, cell] of this.contacts)
+        if (this.clock.value - cell.time >= 30) this.contacts.delete(key);
+      this.nextPrune = this.clock.value + 5;
+    }
   }
   disconnect() {
     this.connected = false;
   }
-  update(p: T.Vector3, angle: number, slip: number) {
+  private pass(x: number, z: number) {
+    const key = Math.floor(x) * 65536 + Math.floor(z);
+    const now = this.clock.value;
+    const cell = this.contacts.get(key);
+    if (!cell) {
+      this.contacts.set(key, { time: now, strength: 0 });
+      return 0;
+    }
+    const age = now - cell.time;
+    // Multiple samples inside the same cell only count as one pass.
+    if (age > 0.6)
+      cell.strength =
+        Math.min(1, cell.strength + 0.42) * Math.max(0, 1 - age / 30);
+    cell.time = now;
+    return cell.strength;
+  }
+  update(p: T.Vector3, angle: number, slip: number, submerged = false) {
+    if (submerged) {
+      this.disconnect();
+      return;
+    }
     const distance = p.distanceTo(this.previous);
     if (this.connected && distance < 0.65) return;
+    const churn = T.MathUtils.smoothstep(Math.abs(slip), 0.6, 8);
+    const width = this.width * (2.1 + churn * (this.loose ? 1.45 : 0.65));
     if (this.connected && distance < 4) {
       const start = (this.count++ % capacity) * 8;
       this.lastMark = this.clock.value;
       const alpha = Math.min(0.59, this.opacity + Math.min(0.31, slip * 0.052));
+      const dx = Math.cos(angle),
+        dz = -Math.sin(angle);
+      const left = this.pass(p.x - dx, p.z - dz);
+      const right = this.pass(p.x + dx, p.z + dz);
       for (let j = 0; j < 8; j++) {
         const rear = (j & 2) === 0,
           pos = rear ? this.previous : p,
           yaw = rear ? this.heading : angle;
-        const side = (j < 4 ? -1 : 1) + (j % 2 === 0 ? -1 : 1) * this.width;
+        const side =
+          (j < 4 ? -1 : 1) +
+          (j % 2 === 0 ? -1 : 1) * (rear ? this.lastWidth : width);
         const x = pos.x + Math.cos(yaw) * side,
           z = pos.z - Math.sin(yaw) * side;
-        const y = Math.max(0.065, this.height(x, z) + 0.029);
+        const y = this.height(x, z) + 0.029;
         this.uv.setXY(
           start + j,
           j % 2,
-          (this.length + (rear ? 0 : distance)) * 1.32,
+          (this.length + (rear ? 0 : distance)) * 0.33,
         );
         this.born.setX(start + j, this.clock.value);
         this.positions.setXYZ(start + j, x, y, z);
-        this.colors.setXYZW(
-          start + j,
-          this.tint.r,
-          this.tint.g,
-          this.tint.b,
-          alpha,
-        );
+        this.colors.setXYZW(start + j, churn, j < 4 ? left : right, 0, alpha);
       }
       this.length += distance;
       for (const attr of [this.colors, this.positions, this.uv, this.born]) {
@@ -162,6 +239,7 @@ export class WheelTracks {
       }
       this.mesh.geometry.setDrawRange(0, Math.min(capacity, this.count) * 12);
     }
+    this.lastWidth = width;
     this.previous.copy(p);
     this.heading = angle;
     this.connected = true;

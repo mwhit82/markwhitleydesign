@@ -1749,3 +1749,199 @@ test("Utah arch shadows stay attached to both feet with an open gap at night", a
   releaseVisual(arch);
   releaseVisual(base);
 });
+
+test("Repeated wheel contact deepens worn lines after marks fade, never across replay resets", async () => {
+  const { WheelTracks } = await load("rally-v2/tracks");
+  const tr = new WheelTracks(selection, () => -8);
+  const { geometry } = tr.mesh;
+  const drive = () => {
+    tr.update(new T.Vector3(), 0, 0);
+    tr.update(new T.Vector3(0, 0, 1), 0, 0);
+    return geometry.attributes.color.getY(0);
+  };
+  assert.equal(drive(), 0);
+  assert.ok(Math.abs(geometry.attributes.position.getY(0) + 7.971) < .001);
+  tr.advance(6);
+  assert.equal(geometry.drawRange.count, 0);
+  const second = drive();
+  assert.ok(second > 0);
+  tr.advance(6);
+  assert.ok(drive() > second);
+  tr.advance(31);
+  assert.equal(drive(), 0);
+  tr.advance(6);
+  tr.reset();
+  assert.equal(drive(), 0);
+  releaseVisual(tr.mesh);
+});
+
+test("Loose surfaces bank at the edges of slides and water breaks tyre ribbons", async () => {
+  const { WheelTracks } = await load("rally-v2/tracks");
+  for (const [stage, weather, loose] of [
+    ["alpine", "clear", true],
+    ["forest", "rain", true],
+    ["desert", "clear", true],
+    ["mountain", "clear", false],
+    ["mountain", "snow", true],
+  ]) {
+    const tr = new WheelTracks({ ...selection, stage, weather }, () => 0);
+    const geo = tr.mesh.geometry;
+    const pixels = tr.mesh.material.map.image.data;
+    assert.equal(pixels.some((v, i) => i % 4 === 2 && v > 0), loose);
+    const drive = (z, slip, water = false) =>
+      tr.update(new T.Vector3(0, 0, z), 0, slip, water);
+    drive(0, 0);
+    drive(1, 0);
+    drive(2, 9);
+    const { position, color } = geo.attributes;
+    assert.ok(position.getX(11) > position.getX(3));
+    assert.equal(position.getX(3), position.getX(9));
+    assert.ok(color.getX(10) > color.getX(2));
+    drive(3, 2, true);
+    drive(4, 2);
+    assert.equal(geo.drawRange.count, 24);
+    drive(5, 2);
+    assert.equal(geo.drawRange.count, 36);
+    releaseVisual(tr.mesh);
+  }
+});
+
+test("Floodlight lenses aim down at the road on either bank, including sloped ground", async () => {
+  const { planLights, floodlightRig } = await load("rally-v2/floodlights");
+  const path = Array.from({length: 151}, (_, i) => new T.Vector3(0, 0, i));
+  const towers = planLights(path, [], x => .37 * x);
+  const rig = floodlightRig(towers, false, new T.Vector3());
+  const [heads, halos] = rig;
+  assert.equal(heads.material.side, T.FrontSide);
+  assert.ok(towers.some(t => t.x < 0) && towers.some(t => t.x > 0));
+  const {color, normal} = heads.geometry.attributes;
+  const lenses = [];
+  for (let i = 0; i < color.count; i++)
+    if (color.getX(i) > .98 && color.getY(i) > .98) lenses.push(i);
+  assert.equal(lenses.length, 16);
+  for (const [i,t] of towers.entries()) {
+    const m = new T.Matrix4();
+    halos.getMatrixAt(i, m);
+    const origin = new T.Vector3().setFromMatrixPosition(m);
+    for (const index of lenses) {
+      const direction = new T.Vector3().fromBufferAttribute(normal, index).transformDirection(m);
+      assert.ok(direction.y < 0 && direction.x * t.x < 0);
+      const target = origin.clone().addScaledVector(direction, -origin.y/direction.y);
+      assert.ok(Math.abs(target.x) < .66);
+    }
+  }
+  releaseVisual(new T.Group().add(...rig));
+});
+
+test("V2 turn dial follows the stage in driving order across all 42 layouts", async () => {
+  const { presets } = await load("rally-v2/destinations");
+  const { stageCalls, nextTurn } = await load("rally-v2/navigation");
+  for (const preset of Object.values(presets))
+    for (const track of [1, 2, 3])
+      for (const reverse of [false, true]) {
+        const points = stagePoints({ ...preset, track, reverse });
+        const distances = [0];
+        for (let i = 1; i < points.length; i++)
+          distances.push(
+            distances[i - 1] + points[i].distanceTo(points[i - 1]),
+          );
+        const notes = stageCalls(points, distances, [{ index: 1 }]);
+        assert.equal(notes[0].text, "Crest");
+        assert.equal(notes.at(-1).text, "To finish");
+        assert.ok(nextTurn(notes, 0));
+        const span = Math.max(
+          3,
+          Math.round((16 * (points.length - 1)) / distances.at(-1)),
+        );
+        for (const { index, distance } of notes.slice(1, -1)) {
+          const turn = nextTurn(notes, distance - 5);
+          assert.equal(turn.metres, 5);
+          assert.ok(
+            Number.isInteger(turn.grade) && turn.grade >= 0 && turn.grade <= 5,
+          );
+          const incoming = points[index].clone().sub(points[index - span]);
+          const outgoing = points[index + span].clone().sub(points[index]);
+          assert.equal(
+            turn.side,
+            incoming.cross(outgoing).y < 0 ? "right" : "left",
+          );
+          assert.equal(nextTurn(notes, distance).metres, 0);
+          assert.ok((nextTurn(notes, distance + 2)?.metres ?? Infinity) >= 22);
+        }
+        assert.equal(nextTurn(notes, distances.at(-1)), undefined);
+      }
+});
+
+test("Destination props use one bounded geometry per place", async () => {
+  const { presets } = await load("rally-v2/destinations");
+  const { roadside } = await load("rally-v2/roadside");
+  for (const preset of Object.values(presets)) {
+    const geometry = roadside(preset);
+    const positions = geometry.attributes.position;
+    assert.ok(positions.count && positions.array.every(Number.isFinite));
+    assert.ok((geometry.index?.count ?? positions.count) <= 700 * 3);
+    geometry.dispose();
+  }
+});
+
+test("Each destination has a single culled wildlife batch on clear ground", async () => {
+  const { presets } = await load("rally-v2/destinations");
+  const { species } = await load("rally-v2/wildlife");
+  const old = T.TextureLoader.prototype.load;
+  T.TextureLoader.prototype.load = () =>
+    new T.Texture({ width: 1024, height: 1024 });
+  try {
+    assert.equal(new Set(Object.values(presets).map(species)).size, 7);
+    for (const s of Object.values(presets)) {
+      const points = stagePoints(s),
+        layout = finishLayout(points);
+      const world = {
+        points,
+        selection: s,
+        obstacles: [],
+        roadHeightAt: () => 0,
+        passAt: () => 0,
+        miniature: { mobile: true },
+        atmosphere: {
+          layout,
+          reserved: (x, z) =>
+            Math.hypot(x - layout.center.x, z - layout.center.z) < 15,
+        },
+      };
+      const base = new T.Mesh(
+        new T.BoxGeometry(),
+        new T.MeshStandardMaterial(),
+      );
+      const height = terrain(world, base, s.stage);
+      const field = new Field(
+        world,
+        s.stage,
+        (await parse(buffer)).scene,
+        height,
+        base,
+      );
+      const batches = field.cells.filter(
+        (c) => c.mesh.name === "season-wildlife",
+      );
+      assert.equal(batches.length, 1);
+      const [{ mesh, count, scatter }] = batches;
+      assert.ok(scatter && count > 0 && count <= 24);
+      assert.ok(mesh.geometry.index.count / 3 <= 1000);
+      assert.deepEqual(
+        new Set(mesh.geometry.attributes.head.array),
+        new Set([0, 1]),
+      );
+      const matrix = new T.Matrix4();
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        const [x, y, z] = matrix.elements.slice(12);
+        assert.ok(Math.abs(y - height(x, z)) < 0.02);
+        assert.ok(points.every((p) => Math.hypot(p.x - x, p.z - z) > 9.4));
+      }
+      releaseVisual(field.group);
+      releaseVisual(base);
+    }
+  } finally {
+    T.TextureLoader.prototype.load = old;
+  }
+});

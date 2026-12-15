@@ -8,6 +8,36 @@ export class ContactShadow {
   private right = new T.Vector3();
   private normal = new T.Vector3();
   private basis = new T.Matrix4();
+  // Left/right on the front axle, then left/right on the rear.
+  readonly heights = new Float64Array(4);
+  sample(
+    car: T.Object3D,
+    side: number,
+    axle: number,
+    surface: (x: number, z: number) => number,
+  ) {
+    const p = car.position,
+      h = this.heights;
+    const c = Math.cos(car.rotation.y),
+      s = Math.sin(car.rotation.y);
+    for (let i = 0; i < 4; i++) {
+      const x = i & 1 ? side : -side,
+        z = i < 2 ? axle : -axle;
+      h[i] = surface(p.x + c * x + s * z, p.z - s * x + c * z);
+    }
+    const lateral = (h[1] + h[3] - h[0] - h[2]) / (4 * side);
+    const along = (h[0] + h[1] - h[2] - h[3]) / (4 * axle);
+    const center = surface(p.x, p.z);
+    const mean = (h[0] + h[1] + h[2] + h[3]) * 0.25;
+    this.place(
+      car,
+      Math.max(center, mean),
+      c * lateral + s * along,
+      c * along - s * lateral,
+      side,
+      axle,
+    );
+  }
 
   constructor() {
     const canvas = document.createElement("canvas");
@@ -68,9 +98,14 @@ export class ContactShadow {
     m.quaternion.setFromRotationMatrix(
       this.basis.makeBasis(this.right, this.normal, this.forward),
     );
-    m.scale.set(side / 0.85, 1, axle / 1.33);
+    const gap = Math.max(0, p.y - ground - 0.08);
+    const flight = T.MathUtils.smoothstep(gap, 0, 2.5);
+    m.scale.set(
+      ((1 + flight * 0.28) * side) / 0.85,
+      1,
+      ((1 + flight * 0.18) * axle) / 1.33,
+    );
     m.position.set(p.x, ground + 0.036, p.z);
-    m.material.opacity =
-      0.96 - Math.min(0.58, Math.max(0, p.y - ground - 0.08) * 0.21);
+    m.material.opacity = 0.96 - 0.7 * flight;
   }
 }

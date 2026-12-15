@@ -23,6 +23,7 @@ function bindWheel(model: T.Group, pivot: T.Object3D) {
     sign: Math.sign(e[0]),
     scaleY,
     rest: pivot.position.y,
+    travel: 0,
     base: pivot.quaternion.clone(),
     front: centre.z > 0,
     radius: centre.y,
@@ -179,6 +180,7 @@ export class RunningGear {
     this.body.rotation.set(0, 0, 0);
     this.body.position.y = 0;
     for (const w of this.wheels) {
+      w.travel = 0;
       w.pivot.position.y = w.rest;
       w.pivot.quaternion.copy(w.base);
       w.blur.value = 0;
@@ -235,6 +237,7 @@ export class RunningGear {
     hand: boolean,
     airborne: boolean,
     shoulder: boolean,
+    heights?: Float64Array,
   ) {
     if (dt <= 0 || this.model !== world.vehicle) return;
     this.updateGhost(world.ghostCar);
@@ -353,6 +356,8 @@ export class RunningGear {
         : playback
           ? rebound
           : (world.crest?.compression ?? 0);
+    const forwardGrade = -Math.tan(world.vehicle.rotation.x);
+    const sideGrade = Math.tan(world.vehicle.rotation.z);
     let lift = 0;
     for (const w of this.wheels) {
       // The inside front wheel turns more tightly than the outside one.
@@ -382,13 +387,30 @@ export class RunningGear {
         rough *
         (0.6 * Math.sin(2.21 * x + 1.84 * z) +
           0.4 * Math.sin(3.26 * z - 1.71 * x));
-      lift += bump;
-      w.pivot.position.y =
-        w.rest +
-        (bump + this.pitch * w.z - this.roll * w.x - this.heave - compression) /
-          w.scaleY;
+      // The chassis already follows the mean grade. Only spring the
+      // remaining difference at each corner, with bounded droop on takeoff.
+      const index = (w.front ? 0 : 2) + (w.x > 0 ? 1 : 0);
+      const residual =
+        heights && enabled
+          ? heights[index] + 0.04 - p.y - forwardGrade * w.z - sideGrade * w.x
+          : 0;
+      const target = T.MathUtils.clamp(residual + bump * 0.55, -0.135, 0.11);
+      w.travel = damp(w.travel, target, airborne ? 14 : 36, dt);
+      lift += w.travel;
     }
     this.heave = damp(this.heave, lift * 0.25, 14, dt);
+    for (const w of this.wheels) {
+      // Cancel sprung-body movement using this frame's heave so the
+      // tyres stay planted while the shell compresses and rebounds.
+      w.pivot.position.y =
+        w.rest +
+        (w.travel +
+          this.pitch * w.z -
+          this.roll * w.x -
+          this.heave -
+          compression) /
+          w.scaleY;
+    }
     this.body.position.y = this.heave + compression;
   }
 }

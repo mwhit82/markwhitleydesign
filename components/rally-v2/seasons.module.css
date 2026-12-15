@@ -1,7 +1,7 @@
 .preview [data-mode][data-quality] {
   --accent: #ffe000;
-  --panel: #0a0a0bf2;
-  --ink: #18181a;
+  --panel: #12131d91;
+  --ink: #1516216b;
   --cream: #fafafa;
   --orange: var(--accent);
   --gold: var(--accent);
@@ -75,9 +75,9 @@
 
 /* The race instruments only composite colour. Save backdrop sampling for pause. */
 .preview [data-mode] {
-  --smoke: linear-gradient(120deg, #171719f0, #060607d6 78%, #101012bb);
-  --rim: 1px solid #ffffff40;
-  --glint: inset 0 1px 0 #ffffff2b, 0 3px 12px #00000030;
+  --smoke: linear-gradient(135deg, #363748a6, #090a13a8 62%, #17142494);
+  --rim: 1px solid #ffffff52;
+  --glint: inset 0 1px 0 #ffffff44, inset 0 -1px 0 #ffffff14, 0 3px 12px #00000024;
   --readout: #ffffff;
 }
 .preview [data-mode] [aria-label="Game controls"],
@@ -266,8 +266,8 @@
   color: var(--readout);
   background: radial-gradient(
     ellipse 50% 55% at 50% 53%,
-    #080808f0 10%,
-    #050505bd 77%,
+    #11121cbb 10%,
+    #07081689 77%,
     transparent 100%
   );
   font-variant-numeric: tabular-nums;
@@ -566,7 +566,7 @@
   background: transparent;
 }
 .garageLoader[data-compact="true"] > div {
-  background: #080808e6;
+  background: var(--smoke);
   padding: 14px;
   gap: 8px;
   border-radius: 9px;
@@ -590,12 +590,12 @@
 
 /* V2 service park, timing and classification share the HUD's palette. */
 .preview [data-mode][data-quality] {
-  --rally-surface: linear-gradient(145deg, #1c1923c9, #060609b8 68%);
-  --rally-tile: #ffffff12;
-  --rally-edge: 1px solid #ffffff26;
+  --rally-surface: linear-gradient(145deg, #39384794, #0c0d19a3 64%, #201e3296);
+  --rally-tile: linear-gradient(140deg, #ffffff1a, #ffffff08);
+  --rally-edge: 1px solid #ffffff38;
   --rally-radius: 24px;
   --rally-control: 12px;
-  --rally-muted: #c2c2c8;
+  --rally-muted: #eeeef3;
   --rally-label: 750 11px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
 .preview
@@ -786,11 +786,11 @@
     [data-season-pause],
     [role="dialog"]:not([aria-label="Pause menu"])
   ) {
-  -webkit-backdrop-filter: blur(9px) saturate(132%);
-  backdrop-filter: var(--rally-lens, blur(9px) saturate(132%));
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: var(--rally-lens, blur(16px) saturate(145%));
   box-shadow:
-    0 18px 55px #0005,
-    inset 0 1px #ffffff32;
+    0 14px 38px #06071838,
+    inset 0 1px 1px #ffffff55, inset 0 -1px 1px #ffffff21;
 }
 .preview [data-mode][data-quality] [aria-label="Pause menu"] {
   background: #05050a26;
@@ -914,7 +914,7 @@
 @media (min-width: 701px) and (min-height: 551px) and (prefers-reduced-motion: no-preference) {
   @supports (backdrop-filter: url("#rally-pause-lens") blur(6px)) {
     .preview :is([data-quality="high"], [data-quality="ultra"]) {
-      --rally-lens: url("#rally-pause-lens") blur(7px) saturate(125%);
+      --rally-lens: url("#rally-pause-lens") blur(14px) saturate(145%);
     }
   }
 }
@@ -1070,7 +1070,7 @@
   aspect-ratio: 320/300;
   border: 1px solid #ffffff54;
   touch-action: manipulation;
-  background-color: #15151a;
+  background-color: var(--panel);
   background-image:
     linear-gradient(#ffffff12 1px, transparent 1px),
     linear-gradient(90deg, #ffffff12 1px, transparent 1px);
@@ -1201,7 +1201,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(0deg, #050407f5, #08070cbc 25%, transparent 76%),
+    linear-gradient(0deg, #050407c4, #08070c8e 25%, transparent 76%),
     linear-gradient(110deg, #0004, transparent);
 }
 .preview [data-mode][data-quality] [data-art] svg {
@@ -1282,7 +1282,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 30%, #0b0a0dbb 73%, #06050afb);
+  background: linear-gradient(transparent 30%, #0b0a0dbb 73%, #06050ac9);
 }
 .preview [data-mode] [data-conditions] button b {
   position: absolute;
@@ -1780,4 +1780,38 @@
 }
 @media (prefers-reduced-motion:reduce){
   .preview [data-replay-view] [data-camera-switch]{display:none}
+}
+
+
+.turnPanel {
+  position: absolute;
+  width: 68%;
+  aspect-ratio: 1;
+  right: 101%;
+  bottom: 4%;
+  border-radius: var(--rally-control);
+  background: linear-gradient(140deg, #ffffff12, #10132236 65%, #16192524);
+  box-shadow: var(--glint);
+  border: var(--rally-edge);
+  font-variant-numeric: tabular-nums;
+}
+.turnPanel text {
+  paint-order: stroke;
+  stroke: #090a14ab;
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  text-shadow: 0 1px 3px #000c;
+}
+@media (max-width: 700px), (max-height: 550px), (any-pointer: coarse) {
+  .turnPanel { width: 78%; right: 104%; }
+  .preview [data-mode] [data-call] {
+    left: var(--safe-left);
+    transform: none;
+    bottom: calc(var(--safe-bottom) + var(--drive-height) + 16px + var(--drive-gap));
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 184px);
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .turnPanel { background: #090909; }
+  .preview [data-mode][data-quality] { --panel: #090909; --ink: #141414; --rally-surface: #090909; }
 }

@@ -474,17 +474,17 @@
 .game[data-quality] :is(.optionPanel,.selectionCard,.result,.lapCard,.arrival,.preparationBar) {background:var(--panel);color:var(--cream);}
 .game[data-quality] :is(.stageChoices button,.secondaryTiles button,.carSelect button,.optionList button,.pauseCard button:not(.start)) {background:var(--ink);color:var(--cream);border-color:var(--edge);}
 .game[data-quality] .stageChoices button[aria-pressed=true] strong {color:var(--accent);}
-.game[data-quality] .optionList button[aria-pressed=true] {background:#222;color:var(--accent);border-color:var(--accent);}
+.game[data-quality] .optionList button[aria-pressed=true] {background:#ffe00017;color:var(--accent);border-color:var(--accent);}
 .game[data-quality] .start, .game[data-quality] .start span {color:#080808;background:var(--accent);}
 .game[data-quality] .controlRange input {accent-color:var(--accent);}
 .game[data-quality] .cardImage {background:#101010;}
-.game[data-quality] .garageCopy p {color:var(--accent);background:#080808;}
+.game[data-quality] .garageCopy p {color:var(--accent);background:var(--smoke);}
 .game[data-quality] .preparationBar {border-color:var(--edge);}
 
-.game[data-quality] .leaderboard {background:#0a0a0bf7;gap:10px;color:white;}
-.game[data-quality] .leaderboard :is(button,input,select) {background:#1b1b1f;border:1px solid var(--edge);border-radius:8px;color:white;}
+.game[data-quality] .leaderboard {background:var(--rally-surface);gap:10px;color:white;}
+.game[data-quality] .leaderboard :is(button,input,select) {background:var(--ink);border:1px solid var(--edge);border-radius:8px;color:white;}
 .game[data-quality] .leaderboard :is(form button,button[aria-pressed=true]) {background:var(--accent);color:#080808;}
-.game[data-quality] .leaderboard :is(.standingsFilterDialog,.boardRows li,.myRank) {background:#161619;}
+.game[data-quality] .leaderboard :is(.standingsFilterDialog,.boardRows li,.myRank) {background:var(--ink);}
 .game[data-quality] .leaderboard :is(small,p) {color:#d7d7d9;}
 .game[data-quality] .leaderboard .myRow {color:var(--accent);border-left:3px solid var(--accent);}
 .boardTabs{display:flex;gap:5px;flex-shrink:0;}
@@ -496,15 +496,15 @@
 .credits{display:inline-flex;align-items:center;color:var(--accent);min-height:44px;font-size:13px;}
 @media(max-height:550px){.song{top:calc(var(--safe-top) + 54px)}}
 
-.game[data-quality] :is(.standingsFilterScrim,.boardFilters) {background:#080809c9;}
+.game[data-quality] :is(.standingsFilterScrim,.boardFilters) {background:var(--panel);}
 .game[data-quality] .boardFilters label {color:#f7f7f7;}
 .game[data-quality] .boardFilters select {font-size:13px;width:100%;min-width:0;}
 .game[data-quality] .boardFilters > small {grid-column:1/-1;}
 .game[data-quality] .standingsFilterDialog footer button:last-child {background:var(--accent);color:#080808;}
 .game[data-quality] .leaderboard .myRank {color:var(--accent);}
-.game[data-quality] .diagnostics {min-height:44px;margin-right:16px;color:white;background:#151517;border:1px solid var(--edge);padding:8px 12px;}
+.game[data-quality] .diagnostics {min-height:44px;margin-right:16px;color:white;background:var(--ink);border:1px solid var(--edge);padding:8px 12px;}
 .game[data-quality] .diagnostics[aria-pressed=true]{color:var(--accent);}
-.game[data-quality] [data-performance] {position:absolute;left:var(--safe-left);top:calc(var(--safe-top) + 105px);z-index:3;font:10px ui-monospace,monospace;color:var(--accent);background:#070708e8;border-radius:6px;padding:5px 8px;pointer-events:none;}
+.game[data-quality] [data-performance] {position:absolute;left:var(--safe-left);top:calc(var(--safe-top) + 105px);z-index:3;font:10px ui-monospace,monospace;color:var(--accent);background:var(--smoke);border-radius:6px;padding:5px 8px;pointer-events:none;}
 .game[data-quality][data-mode=garage] [data-performance]{top:48%;left:var(--safe-left);}
 @media (max-width:699px) and (orientation:portrait){
 .game[data-quality] [data-performance]{top:calc(var(--safe-top) + 126px);}

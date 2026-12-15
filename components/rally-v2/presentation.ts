@@ -11,6 +11,8 @@ import {
   bakeLights,
   illuminate,
   floodlightRig,
+  lightCrowds,
+  reflectivity,
 } from "./floodlights";
 import { Shallows } from "./water";
 import { TrialWater } from "../rally/clay-trial-water";
@@ -238,6 +240,7 @@ export class SeasonalPresentation {
   private rearAxle = new T.Vector3();
   private lastReplayTime = -1;
   private air?: Air;
+  private surface?: (x: number, z: number) => number;
   private fireworks?: (time: number) => void;
   private wake?: WheelWake;
   private gear?: RunningGear;
@@ -280,6 +283,8 @@ export class SeasonalPresentation {
     );
   }
   recover() {
+    this.field?.resetTrail();
+    this.air?.resetScatter();
     this.shallows?.reset();
     this.tracks?.disconnect();
     this.wake?.reset();
@@ -524,9 +529,8 @@ export class SeasonalPresentation {
           }
         }
       }
-    this.tracks = new WheelTracks(w.selection, (x, z) => {
-      return Math.max(height(x, z), w.roadHeightAt(x, z));
-    });
+    this.surface = (x, z) => Math.max(height(x, z), w.roadHeightAt(x, z));
+    this.tracks = new WheelTracks(w.selection, this.surface);
     fx.tracks.visible = false;
     w.root.add(this.tracks.mesh);
     if (!w.atmosphere.reduced) {
@@ -671,6 +675,10 @@ export class SeasonalPresentation {
           towers,
           this.powder,
         );
+        if (lamps) {
+          lightCrowds(lamps, span, [...this.field.crowds, w.atmosphere.layout.center]);
+          w.atmosphere.supporters?.illuminate(lamps, span);
+        }
         const shade = (base.material as T.MeshStandardMaterial).aoMap;
         if (w.miniature.mobile && shade && light.shadow) {
           const extent = courseScale(w.selection);
@@ -793,7 +801,16 @@ export class SeasonalPresentation {
       w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),
     );
     this.clearSightline(p, camera);
-    if (w.selection.timeOfDay === "night") this.lampDriver.copy(p);
+    if (w.selection.timeOfDay === "night") {
+      this.lampDriver.copy(p);
+      const dx = Math.sin(w.angle), dz = Math.cos(w.angle);
+      for (const {post} of this.signs) {
+        if (post.material instanceof T.MeshStandardMaterial) {
+          const strength = reflectivity(post.position.x-p.x, post.position.z-p.z, dx,dz);
+          post.material.emissiveIntensity = .17 + 1.7*strength;
+        }
+      }
+    }
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
     for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
     if (this.sun) {
@@ -808,21 +825,13 @@ export class SeasonalPresentation {
       const wheel = this.gear?.wheels[0];
       // The service pad is level. In the race project the patch onto the hill.
       const level = w.mode === "garage";
-      const road = w.roadHeightAt(p.x, p.z);
-      this.contact.place(
-        w.vehicle,
-        Math.max(this.height?.(p.x, p.z) ?? road, road),
-        level
-          ? 0
-          : (w.roadHeightAt(p.x + 1, p.z) - w.roadHeightAt(p.x - 1, p.z)) * 0.5,
-        level
-          ? 0
-          : (w.roadHeightAt(p.x, p.z + 1) - w.roadHeightAt(p.x, p.z - 1)) * 0.5,
-        wheel ? Math.abs(wheel.x) : 0.85,
-        wheel ? Math.abs(wheel.z) : 1.33,
-      );
+      const side = Math.abs(wheel?.x || 0.85);
+      const axle = Math.abs(wheel?.z || 1.33);
+      if (level || !this.surface)
+        this.contact.place(w.vehicle, this.surface?.(p.x,p.z) ?? w.roadHeightAt(p.x,p.z), 0, 0, side, axle);
+      else this.contact.sample(w.vehicle, side, axle, this.surface);
     }
-    this.field?.update(p, low, reduced ? 0 : dt, camera);
+
     w.atmosphere.supporters?.update(
       camera,
       this.lightTime.value,
@@ -855,6 +864,14 @@ export class SeasonalPresentation {
       this.recover();
       this.finish?.film.reset();
     }
+    const groundMotion = driving && !airborne && !reduced;
+    this.field?.update(
+      p,
+      low,
+      reduced ? 0 : dt,
+      camera,
+      groundMotion || w.mode === "paused" ? w.velocity : undefined,
+    );
     const elapsed = replaying
       ? w.replayClock
       : w.mode === "garage"
@@ -886,7 +903,10 @@ export class SeasonalPresentation {
         p.y,
         p.z - Math.cos(w.angle) * offset,
       );
-      this.tracks.update(this.rearAxle, w.angle, slip);
+      const submerged = this.fx?.puddles.some((pool) =>
+        insidePuddle(pool, this.rearAxle.x, this.rearAxle.z),
+      );
+      this.tracks.update(this.rearAxle, w.angle, slip, submerged);
     }
     this.wake?.update(
       w,
@@ -898,7 +918,13 @@ export class SeasonalPresentation {
       airborne,
       roadDistance,
     );
-    this.air?.update(w, this.field, dt, this.height);
+    this.air?.update(
+      w,
+      this.field,
+      dt,
+      this.height,
+      groundMotion ? roadDistance : -1,
+    );
     let waterDistance = Infinity;
     const across = this.lastCamera
       .set(1, 0, 0)
@@ -936,7 +962,7 @@ export class SeasonalPresentation {
     if (w.audio)
       w.audio.crowdDistance = Math.min(w.audio.crowdDistance, nearest);
 
-    this.gear?.update(w, dt, steer, hand, airborne, sound.shoulder);
+    this.gear?.update(w, dt, steer, hand, airborne, sound.shoulder, this.contact?.heights);
     const ghost = w.ghostCar;
     if (ghost?.visible) {
       const opacity =
@@ -984,6 +1010,7 @@ export class SeasonalPresentation {
     this.water?.group.removeFromParent();
     this.water?.dispose();
     this.water = undefined;
+    this.surface = undefined;
     this.height = undefined;
     this.air = undefined;
     this.tracks = undefined;

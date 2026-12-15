@@ -47,6 +47,7 @@ export class Model {
     for (let i = 0; i < (index?.count ?? position.count); i++)
       this.indices.push(base + (index ? index.getX(i) : i));
   }
+  get vertexCount() { return this.pos.length / 3; }
   mesh(name: string) {
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(this.pos, 3));

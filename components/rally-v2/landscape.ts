@@ -1,3 +1,5 @@
+import { animal, graze, species } from "./wildlife";
+import { roadside } from "./roadside";
 import { windScale } from "./air";
 import { canyonLandmark, desertProp, sandstoneGrain, shadeCanyon } from "./badlands";
 import { spectatorRail } from "./park";
@@ -499,7 +501,12 @@ export class Field {
   readonly chimneys: T.Vector3[] = [];
   readonly bridges: T.Vector3[] = [];
   readonly foliage: Promise<void>[] = [];
-  private speed = { value: 0 };
+  // Short history in world space, shared by all verge instances. Timestamps
+  // keep the spring-back independent of frame rate, even if the car stops.
+  private trail = { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, -1, 0)) };
+  resetTrail() {
+    for (const sample of this.trail.value) sample.w = 0;
+  }
   private low = false;
   private readonly mobile: boolean;
   constructor(
@@ -523,10 +530,17 @@ export class Field {
       extent = courseScale(world.selection);
     const region = world.selection?.region;
     const snowy = stage === "alpine" || world.selection?.weather === "snow";
-    const tree = () => {
+    const blossom = region === "japan" && !snowy;
+    const night = world.selection.timeOfDay === "night";
+    const tree = (x: number, z: number) => {
       if (snowy) return "frost";
       if (region === "scotland") return "fir";
-      if (region === "japan") return random() < 0.7 ? "fir" : "maple";
+      if (blossom) {
+        // Plant in groves with more blossom beside the racing line.
+        const near = index.nearest(x, z).distance < 18;
+        const chance = (near ? .64 : .28) + .21 * Math.sin(x*.12 + z*.09);
+        return random() < chance ? "maple" : "fir";
+      }
       if (region === "namibia") return "yucca";
       if (stage === "desert") return "saguaro";
       if (random() < 0.36) return "fir";
@@ -638,7 +652,7 @@ export class Field {
       if (radius > 6) continue;
       occupied.push({ x, z, r: 1.6 });
       if (stage === "mountain") add(rock, x, z, 1.55);
-      else add(tree(), x, z, 0.64 + random() * 0.55);
+      else add(tree(x, z), x, z, 0.64 + random() * 0.55);
     }
     if (!yard) {
       const verge = world.selection?.tour ? new T.Group() : this.group;
@@ -767,6 +781,68 @@ export class Field {
           add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
       }
     }
+    // Reserve small groups before planting trees. Keep placement and tint
+    // independent of the random stream for race obstacles and spectators.
+    if (world.selection.tour && !yard) {
+      const wall = region === "scotland";
+      const village = stage === "mountain" && !region;
+      const radius = village ? 3.5 : wall ? 1.94 : 2.45;
+      const items: Placement[] = [];
+      for (let i = 22; i < 632; i += wall ? 36 : 28) {
+        const a = world.points[i-2], b = world.points[i+2], p = world.points[i];
+        const yaw = Math.atan2(b.x-a.x,b.z-a.z);
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const first = Math.sin(i*2.31)>0 ? 1 : -1;
+        for (const side of [first,-first]) {
+          const start = items.length;
+          const distance = side * (8.35 + radius + .36*Math.sin(i));
+          for(let j=0;j<(wall?4:village?2:1);j++){
+            const offset = j*(wall?3.96:7.26);
+            const x=p.x+c*distance+s*offset,z=p.z-s*distance+c*offset;
+            const y=height(x,z);
+            const slope=Math.max(
+              Math.abs(height(x+1.9*s,z+1.9*c)-y),
+              Math.abs(height(x-1.9*s,z-1.9*c)-y));
+            if(slope>(wall?.48:.75) || !clear(x,z,radius))break;
+            const angle=yaw-side*Math.PI/2;
+            items.push({x,y,z,angle,size:wall?1:.9+.09*Math.cos(i+j),tint:.94+.16*Math.sin(i+j)});
+            contact("footing",x,z,angle,radius,.68);
+            if(village)cast("lodge",x,z,.79,angle);
+          }
+          if(items.length>start)break;
+        }
+      }
+      if(items.length)buckets.set("roadside",{key:"roadside",items});
+
+      const herd: Placement[] = [];
+      const kind = species(world.selection);
+      const scale = kind === "moose" ? 1.21 : kind === "mouflon" || kind === "bighorn" ? .81 : 1;
+      // Pockets of open ground away from spectators, streams and road furniture.
+      for (let i = 39; i < 630; i += 79) {
+        const p = world.points[i], q = world.points[i + 1];
+        const yaw = Math.atan2(q.x - p.x, q.z - p.z);
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const bank = Math.sin(i) > 0 ? 1 : -1;
+        const count = kind === "moose" ? 1 : 2 + i % 2;
+        for (const side of [bank, -bank]) {
+          const start = herd.length;
+          for (let j = 0; j < count; j++) {
+            const along = j * 3.9, offset = side * (12.4 + 2 * Math.sin(i + j * 2));
+            const x = p.x + offset * c + along * s, z = p.z - offset * s + along * c;
+            const y = height(x, z);
+            if (Math.abs(height(x+.75,z)-height(x-.75,z)) > .22 ||
+                Math.abs(height(x,z+.75)-height(x,z-.75)) > .22 ||
+                !clear(x,z,1.65)) continue;
+            const size = scale * (1.05 - .105 * j);
+            const angle = yaw + .63 * Math.sin(i + j) + (j === 1 ? Math.PI : 0);
+            herd.push({ x,y,z,angle,size,tint:.94+.12*Math.sin(x) });
+            contact("footing",x,z,angle,.85*size,.54);
+          }
+          if (herd.length > start) break;
+        }
+      }
+      if (herd.length) buckets.set("wildlife", {key:"wildlife", items:herd});
+    }
     for (let i = 0; i < (yard ? yard.features * 200 : 1760); i++) {
       const x = (random() * 244 - 122) * (yard ? 1.6 : 1),
         z = (random() * 244 - 122) * (yard ? 1.6 : 1);
@@ -784,7 +860,7 @@ export class Field {
               : "mesa" + (i % 3)
             : stage === "desert"
               ? ["pear", "yucca", "saguaro", "pear", "saguaro"][i % 5]
-              : tree();
+              : tree(x, z);
       add(kind, x, z, cliff ? 1.8 + random() * 2.7 : 0.73 + random() * 0.65 + .27*grove(x*.077,z*.077));
     }
     for (
@@ -829,7 +905,7 @@ export class Field {
         if (i % 3 === 0) add("grit", x, z, 0.09 + random() ** 3 * 0.62);
       } else {
         const type =
-          stage === "forest"
+          blossom ? "grass" : stage === "forest"
             ? i % 8
               ? "grass"
               : "flowers"
@@ -840,7 +916,7 @@ export class Field {
                 : "agave";
         const cover =
           i % 11 === 0 && stage !== "desert"
-            ? stage === "mountain"
+            ? stage === "mountain" && !blossom
               ? "bracken"
               : "fern"
             : type;
@@ -916,10 +992,10 @@ export class Field {
     leaf.onBeforeCompile = (shader) => {
       shader.uniforms.windPower = windPower;
       shader.uniforms.breeze = wind;
-      shader.uniforms.velocity = this.speed;
+      shader.uniforms.trail = this.trail;
       shader.uniforms.driver = driver;
       shader.vertexShader =
-        gustShader + "uniform vec3 driver; uniform float breeze; uniform float velocity;\n" +
+        gustShader + "uniform vec3 driver; uniform float breeze; uniform vec4 trail[4];\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
@@ -927,8 +1003,31 @@ export class Field {
         // The garage and race use different orthographic camera angles.
         vec3 delta=mat3(viewMatrix)*(rel+vec3(0.,3.,0.));
         if(position.y>1.6&&delta.z>0.) transformed*=smoothstep(2.8,6.5,length(delta.xy));
-        float wake=(1.-smoothstep(1.,5.,length(rel.xz)))*velocity*max(position.y,0.);
-        transformed.xz+=rel.xz*wake*.19;
+        // Bend in the direction of travel and outwards from the wheel line.
+        // Project back through the rotated instance axes so neighbouring tufts
+        // planted at different angles all part in the same world direction.
+        if(dot(rel.xz,rel.xz)<400. && position.y>0.){
+          float strongest=0.;
+          vec2 push=vec2(0.);
+          for(int i=0;i<3;i++){
+            vec4 a=trail[i], b=trail[i+1];
+            if(b.w<=0.) continue;
+            vec2 path=a.xy-b.xy;
+            float len2=max(.001,dot(path,path));
+            float u=clamp(dot(instanceMatrix[3].xz-b.xy,path)/len2,0.,1.);
+            vec2 away=instanceMatrix[3].xz-mix(b.xy,a.xy,u);
+            float age=breeze-mix(b.z,a.z,u);
+            float force=b.w*(1.-smoothstep(.64,10.,dot(away,away)))*(1.-smoothstep(.04,.37,age));
+            if(force>strongest){
+              strongest=force;
+              vec2 dir=path*inversesqrt(len2);
+              push=(dir*.78+away*.63)*force*cos(age*12.);
+            }
+          }
+          float stem=min(position.y,.85);
+          transformed.xz+=vec2(dot(instanceMatrix[0].xz,push),dot(instanceMatrix[2].xz,push))*stem;
+          transformed.y-=stem*strongest*.56;
+        }
         float gust=gustAt(instanceMatrix[3].xz,breeze);
         float blade=max(position.y,0.);
         vec2 bend=vec2(gust,.31*gust+.16*sin(breeze*2.6+instanceMatrix[3].z)*windPower);
@@ -960,6 +1059,26 @@ export class Field {
         }`,
         );
     };
+    // The Blender cabin mesh has separate glass panels and timber mullions.
+    // Keep the existing instance batches, varying the occupied rooms per lodge.
+    const cabin = night ? matte(.81) : still;
+    if (night) {
+      cabin.onBeforeCompile = (shader, renderer) => {
+        still.onBeforeCompile(shader,renderer);
+        shader.vertexShader = "varying float room;\n" + shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          vec3 a=abs(position);
+          bool pane=abs(a.z-2.155)<.002 || abs(a.x-2.78)<.002 ||
+            (abs(a.x-2.79)<.002 && a.y>3.) || abs(a.z-2.16)<.002;
+          float seed=dot(instanceMatrix[3].xz,vec2(.31,.63))+
+            floor(position.x+.5)*.35+floor(position.z+.5)*.61;
+          room=pane ? .15+.85*smoothstep(-.85,.42,sin(seed)) : 0.;`);
+        shader.fragmentShader = "varying float room;\n" + shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.4,.61,.19)*room;");
+      };
+    }
     const moving = matte(0.79);
     moving.onBeforeCompile = (shader) => {
       shader.uniforms.driver = driver;
@@ -1049,8 +1168,9 @@ export class Field {
             ready = resolve;
           }),
         );
+        const sakura = blossom && key === "maple";
         const map = new T.TextureLoader().load(
-          "/rally-v2/" + key + ".webp",
+          "/rally-v2/" + (sakura ? "sakura" : key) + ".webp",
           () => {
             this.lastX = Infinity;
             ready();
@@ -1060,7 +1180,7 @@ export class Field {
         );
         map.colorSpace = T.SRGBColorSpace;
         map.anisotropy = 2;
-        const color = light.canopy;
+        const color = sakura && night ? 0x9c859f : light.canopy;
         material = new T.MeshBasicMaterial({
           map,
           alphaTest: 0.33,
@@ -1125,7 +1245,8 @@ export class Field {
       );
       const mesh = new T.InstancedMesh(geo, material, items.length);
       mesh.customDepthMaterial = shadows.get(key);
-      mesh.name = "canopy-" + key;
+      const sakura = blossom && key === "maple";
+      mesh.name = "canopy-" + (sakura ? "sakura" : key);
       mesh.visible = false;
       items.forEach(({ x, y, z, size, tint }, i) => {
         temp.position.set(x, y + size * 4, z);
@@ -1135,7 +1256,9 @@ export class Field {
         mesh.setMatrixAt(i, temp.matrix);
         mesh.setColorAt(
           i,
-          snowy
+          sakura
+            ? tone.setRGB(tint, tint * (.86 + .19 * Math.cos(x)), tint * (.96 + .07 * Math.sin(z)))
+            : snowy
             ? tone.setRGB(tint * 0.87, tint * 0.94, tint)
             : tone.setRGB(
                 tint * (0.86 + 0.15 * Math.sin(x)),
@@ -1169,7 +1292,7 @@ export class Field {
         sandstone.map = grain ?? null;
         sandstone.onBeforeCompile = still.onBeforeCompile;
       }
-      const geometry = key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
+      const geometry = key === "wildlife" ? animal(world.selection) : key === "roadside" ? roadside(world.selection) : key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
         key === "grit"
           ? pebble
           : source instanceof T.Mesh
@@ -1179,7 +1302,7 @@ export class Field {
       const detail = groundCover.test(key);
       const mesh = new T.InstancedMesh(
         geometry,
-        eroded && sandstone
+        key === "lodge" || key === "chalet" ? cabin : eroded && sandstone
           ? sandstone
           : /^(marshalFlag|windsock)/.test(key)
             ? moving
@@ -1188,6 +1311,21 @@ export class Field {
               : still,
         items.length,
       );
+      if (key === "wildlife" && !world.atmosphere.reduced) {
+        mesh.material = matte(.94);
+        graze(mesh.material, wind, driver);
+      }
+      if (key === "roadside" && night && region === "japan") {
+        const paper = matte(.86);
+        paper.onBeforeCompile = (shader, renderer) => {
+          still.onBeforeCompile(shader,renderer);
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <emissivemap_fragment>",
+            `#include <emissivemap_fragment>
+            if(vColor.r>.73 && vColor.g<.32) totalEmissiveRadiance+=vec3(2.,.54,.12);`);
+        };
+        mesh.material = paper;
+      }
       mesh.name = "season-" + key;
       items.forEach(({ x, y, z, angle, size, tint }, i) => {
         temp.position.set(x, y - 0.016, z);
@@ -1211,7 +1349,7 @@ export class Field {
       const canopy = crown(key, items);
       let scatter: Scatter | undefined;
       if (detail) scatter = new Scatter(mesh);
-      else if (this.mobile && !canopy) {
+      else if ((this.mobile || key === "roadside" || key === "wildlife") && !canopy) {
         scatter = new Scatter(mesh, true);
       }
       this.cells.push({
@@ -1241,10 +1379,22 @@ export class Field {
     low: boolean,
     dt: number,
     camera?: T.Camera,
+    velocity?: T.Vector3,
   ) {
     this.wind.value += dt;
-    this.speed.value =
-      dt > 0 ? Math.min(1, this.driver.value.distanceTo(car) / dt / 15) : 0;
+    const samples = this.trail.value;
+    if (!velocity) this.resetTrail();
+    else if (dt > 0) {
+      const now = this.wind.value;
+      if (this.driver.value.distanceToSquared(car) > 64) this.resetTrail();
+      if (now - samples[1].z >= 0.12) {
+        samples[3].copy(samples[2]);
+        samples[2].copy(samples[1]);
+        samples[1].copy(samples[0]);
+      }
+      const force = Math.min(1, velocity.length() / 14);
+      samples[0].set(car.x, car.z, now, force);
+    }
     this.traffic?.(this.wind.value, car.x);
     this.driver.value.copy(car);
     if (camera) {

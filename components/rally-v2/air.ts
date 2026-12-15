@@ -33,6 +33,75 @@ export class Air {
   private readonly pipe = new T.Vector3();
   private time = 0;
   private gear = 0;
+  private readonly litter = Array.from({ length: 12 }, () => ({
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    lift: 0,
+    born: -2,
+  }));
+  private nextLeaf = 0;
+  private distance = 0;
+  resetScatter() {
+    this.distance = this.nextLeaf = 0;
+    for (const leaf of this.litter) leaf.born = -2;
+  }
+
+  private scatter(
+    w: RallyWorld,
+    dt: number,
+    margin: number,
+    speed: number,
+    height?: (x: number, z: number) => number,
+  ) {
+    const petals = w.selection.region === "japan";
+    const limit =
+      w.miniature.low || w.miniature.lean ? 3 : w.miniature.mobile ? 7 : 12;
+    const p = w.vehicle.position;
+    // Loose leaves collect at the verges. Emit by distance, even in a slide.
+    if (margin >= 0 && speed > 5 && dt > 0) {
+      this.distance +=
+        speed * dt * (0.1 + 0.58 * T.MathUtils.smoothstep(margin, 2, 5));
+      const dx = w.velocity.x / speed,
+        dz = w.velocity.z / speed;
+      while (this.distance >= 1) {
+        this.distance--;
+        const n = this.nextLeaf++;
+        const leaf = this.litter[n % limit];
+        const side = (n % 2 ? 1 : -1) * (1 + 0.35 * Math.sin(n * 2.4));
+        const kick = Math.min(speed / 22, 1.4);
+        leaf.born = this.time;
+        leaf.x = p.x - dx * 1.6 + dz * side;
+        leaf.z = p.z - dz * 1.6 - dx * side;
+        leaf.vx = (dz * side * 3.8 + dx * 1.8) * kick;
+        leaf.vz = (-dx * side * 3.8 + dz * 1.8) * kick;
+        leaf.lift = (1.2 + 0.52 * Math.cos(n * 3.81)) * kick;
+      }
+    }
+    for (let i = 0; i < limit; i++) {
+      const leaf = this.litter[i];
+      const age = (this.time - leaf.born) / 0.86;
+      if (age >= 1) continue;
+      const travel = age * (1.5 - age * 0.65);
+      const phase = i * 2.4 + age * 11;
+      const x = leaf.x + leaf.vx * travel + age * (0.6 + 0.3 * Math.sin(phase));
+      const z = leaf.z + leaf.vz * travel;
+      const y = (height?.(x, z) ?? 0) + 0.14 + leaf.lift * 4 * age * (1 - age);
+      this.add(
+        x,
+        y,
+        z,
+        petals ? 0.31 : 0.44,
+        petals ? 0.26 : 0.27,
+        petals ? (i % 2 ? 0xffaccc : 0xffe6ee) : i % 2 ? 0xe88723 : 0xffbf47,
+        (w.selection.timeOfDay === "night" ? 0.42 : 0.93) *
+          (1 - T.MathUtils.smoothstep(age, 0.65, 1)),
+        petals ? 3 : 2,
+        phase,
+      );
+    }
+  }
   private puff = 0;
   private count = 0;
   readonly mesh: T.InstancedMesh;
@@ -53,7 +122,16 @@ export class Air {
         vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
         flow=motion;
         vec2 local=vec2(instanceMatrix[0].x,instanceMatrix[1].y)*position.xy;
-        if(motion.x>1.5){
+        if(motion.x>3.5){
+          // Use chassis yaw and pitch to scatter headlight beams in wet air.
+          vec3 axis=vec3(sin(motion.y),instanceMatrix[2].y,cos(motion.y));
+          // Left cross forward faces up toward the overhead race camera.
+          vec3 left=vec3(-axis.z,0.,axis.x);
+          float progress=position.y+.5;
+          center.xyz+=mat3(viewMatrix)*(axis*progress*instanceMatrix[1].y+
+            left*local.x*(.22+.78*progress));
+          local=vec2(0.);
+        }else if(motion.x>1.5){
           float a=motion.y;
           local.y*=.27+.73*abs(cos(1.61*a));
           local=mat2(cos(a),sin(a),-sin(a),cos(a))*local;
@@ -73,9 +151,17 @@ export class Air {
       void main(){
         vec2 q=point;
         float alpha;
-        if(flow.x>1.5){
+        if(flow.x>3.5){
+          float reach=q.y*.5+.5;
+          float haze=(1.-smoothstep(.0,1.,abs(q.x)))*(1.-smoothstep(.05,1.,reach));
+          gl_FragColor=vec4(tint.rgb,tint.a*haze*smoothstep(0.,.09,reach));
+        }else if(flow.x>1.5){
           // Taper the blade at each end and catch light along the folded spine.
           float edge=abs(q.y-.13*q.x*q.x)+q.x*q.x;
+          if(flow.x>2.5){
+            // Rounded petal with a shallow notch at the outer tip.
+            edge=dot(q,q)+.28*q.x+.34*smoothstep(.48,.8,q.x)*(1.-smoothstep(0.,.22,abs(q.y)));
+          }
           alpha=1.-smoothstep(.59,.94,edge);
           gl_FragColor=vec4(tint.rgb*(.74+.42*step(0.,q.y)),tint.a*alpha);
         }else{
@@ -111,9 +197,11 @@ export class Air {
     alpha: number,
     kind = 0,
     phase = 0,
+    incline = 0,
   ) {
     if (this.count >= capacity || alpha < 0.004) return;
     this.transform.makeScale(width, height, 1).setPosition(x, y, z);
+    this.transform.elements[9] = incline;
     this.mesh.setMatrixAt(this.count, this.transform);
     this.mesh.setColorAt(this.count, this.color.setHex(color));
     this.motion.setXY(this.count, kind, phase);
@@ -124,8 +212,11 @@ export class Air {
     field: Field | undefined,
     dt: number,
     height?: (x: number, z: number) => number,
+    roadDistance = -1,
   ) {
+    if (w.mode === "paused") return;
     this.time += dt;
+    const speed = w.velocity.length();
     const p = w.vehicle.position,
       t = this.time,
       night = w.selection.timeOfDay === "night",
@@ -136,7 +227,34 @@ export class Air {
     const wind = windScale(w.selection.weather);
     const desert = w.selection.stage === "desert";
     const autumn = w.selection.stage === "mountain" && !snow;
+    const petals = autumn && w.selection.region === "japan";
+    if (autumn) this.scatter(w, dt, roadDistance, speed, height);
     const fog = w.selection.weather === "fog";
+    if (
+      night &&
+      (fog || snow || w.selection.weather === "rain") &&
+      w.mode !== "garage" &&
+      Number.isFinite(w.angle)
+    ) {
+      const s = Math.sin(w.angle),
+        c = Math.cos(w.angle);
+      const slope = -Math.sin(w.vehicle.rotation.x) - 0.045;
+      const length = fog ? 12 : 9;
+      for (const side of [-0.65, 0.65]) {
+        this.add(
+          p.x + s * 2.1 + c * side,
+          p.y + 1.04 + 2.1 * slope,
+          p.z + c * 2.1 - s * side,
+          fog ? 6 : 4.6,
+          length,
+          0xfff3d9,
+          fog ? 0.23 : 0.13,
+          4,
+          w.angle,
+          slope,
+        );
+      }
+    }
     const mist =
       fog ||
       w.selection.region === "scotland" ||
@@ -227,7 +345,7 @@ export class Air {
           seed = i * 13.925;
         const travel =
           drift *
-          (autumn ? 2.5 : desert || snow ? 7 : 1.3) *
+          (petals ? 1.8 : autumn ? 2.5 : desert || snow ? 7 : 1.3) *
           (1 + (i % 5) * 0.077);
         const dx = wrap(
           seed + travel + 1.1 * Math.sin(t * 1.7 + phase) - p.x,
@@ -248,18 +366,22 @@ export class Air {
         const q = wrap(phase - t * (0.14 + 0.017 * (i % 4)), 1) + 0.5;
         const lift =
           (1 - T.MathUtils.smoothstep(d, 4, 46)) *
-          Math.min(1, w.velocity.length() * 0.042);
+          Math.min(1, (roadDistance >= 0 ? speed : 0) * 0.042);
         const y =
           (height?.(x, z) ?? 0) + 0.17 + q * (autumn ? 6.5 : 1.6) + lift * 1.22;
-        const tint = autumn
-          ? i % 3 === 0
-            ? 0xbd5925
-            : i % 3 === 1
-              ? 0xe69232
-              : 0xf9c461
-          : snow
-            ? 0xfafcff
-            : 0xffd199;
+        const tint = petals
+          ? i % 3
+            ? 0xffb6ce
+            : 0xfff2f5
+          : autumn
+            ? i % 3 === 0
+              ? 0xbd5925
+              : i % 3 === 1
+                ? 0xe69232
+                : 0xf9c461
+            : snow
+              ? 0xfafcff
+              : 0xffd199;
         const opacity =
           fade *
           Math.min(1, q * 8, (1 - q) * 8) *
@@ -268,18 +390,18 @@ export class Air {
           x,
           y,
           z,
-          autumn ? 0.38 : 0.18,
+          petals ? 0.3 : autumn ? 0.38 : 0.18,
           autumn ? 0.23 : 0.084,
           tint,
           opacity,
-          2,
+          petals ? 3 : 2,
           autumn
             ? phase + t * (2.1 + (i % 3)) + lift * 2
             : Math.sin(phase + t) * 0.34,
         );
       }
     }
-    const gear = Math.min(3, Math.floor(w.velocity.length() / 7));
+    const gear = Math.min(3, Math.floor(speed / 7));
     if (
       w.mode === "race" &&
       gear > this.gear &&
@@ -293,7 +415,7 @@ export class Air {
         .add(p);
     }
     this.gear = gear;
-    if (w.mode !== "race" && w.mode !== "paused") this.puff = 0;
+    if (w.mode !== "race") this.puff = 0;
     this.puff = Math.max(0, this.puff - dt);
     if (this.puff > 0) {
       const a = this.puff / 0.38;

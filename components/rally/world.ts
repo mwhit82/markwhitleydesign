@@ -1,3 +1,4 @@
+import { stageCalls, nextTurn, type Turn } from "../rally-v2/navigation";
 import {ReplayDirector,shower} from "../rally-v2/director";
 import {specialVehicle,addHoverLights} from './special-vehicle';
 import {mountainStage,courseScale,stageVehicle} from './stages';
@@ -40,6 +41,7 @@ type Callbacks = {
   preparation?: (text:string)=>void;
   subtitle?: (text:string)=>void;
   stats: (s: {
+    turn?:Turn;
     delta?:number;
     time: number;
     speed: number;
@@ -935,7 +937,10 @@ export class RallyWorld {
     }
     this.setMode("countdown",true);
     this.clearFeedback();
-    this.pace=new PaceScheduler(paceNotes(this.selection));this.routeDistances=[0];for(let i=1;i<this.points.length;i++)this.routeDistances.push(this.routeDistances[i-1]+this.points[i].distanceTo(this.points[i-1]));
+    this.routeDistances=[0];for(let i=1;i<this.points.length;i++)this.routeDistances.push(this.routeDistances[i-1]+this.points[i].distanceTo(this.points[i-1]));
+    this.pace=new PaceScheduler(this.selection.tour && !this.selection.yard
+      ? stageCalls(this.points,this.routeDistances,this.ramps)
+      : paceNotes(this.selection));
     this.checkpoint = 0;
     this.time = 0;this.recoveryPenalty=0;this.lap=1;this.lapTimes=[];this.circuitFinishArmed=false;
     this.countdown = this.selection.stage==='nyc'?6:3;
@@ -1474,6 +1479,8 @@ export class RallyWorld {
     if (now - this.report > 70 || (this.watchingReplay && this.replayClock<=dt)) {
       this.report = now;
       this.callbacks.stats({
+        turn:this.presentation && this.mode==="race" && this.pace && !this.selection.yard
+          ? nextTurn(this.pace.notes,this.paceDistance()) : undefined,
         delta:this.liveDelta(),
         time: this.time,
         speed: Math.round((recordedSpeed??this.velocity.length()) * 4),

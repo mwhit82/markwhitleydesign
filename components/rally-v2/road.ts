@@ -345,8 +345,10 @@ export function seasonalRoad(
       p.stroke();
     }
   }
-  const palette =
-    stage === "alpine"
+  const petals = selection.region === "japan" && stage === "mountain";
+  const palette = petals
+    ? ["#fff0ee", "#f799b8", "#f9c7d6"]
+    : stage === "alpine"
       ? ["#fafcff", "#7792af", "#c0e2ff"]
       : stage === "desert"
         ? ["#7e3923", "#e69b60", "#ffe3b8"]
@@ -382,6 +384,12 @@ export function seasonalRoad(
       // tiny grit above as simple stamps to keep stage preparation cheap.
       const skew = (random() - 0.5) * r;
       const rise = r * (0.52 + random() * 0.46);
+      if (petals) {
+        p.beginPath();
+        p.ellipse(x, z, r * 0.58, r * 0.34, skew * 12, 0, Math.PI * 2);
+        p.fill();
+        continue;
+      }
       p.beginPath();
       p.moveTo(x, z);
       p.lineTo(x + 0.72 * r, z - 0.21 * rise);

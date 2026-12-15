@@ -214,6 +214,26 @@ export class Supporters {
     this.mesh.customDepthMaterial = depth;
     this.mesh.addEventListener("dispose", () => depth.dispose());
   }
+  illuminate(map: T.DataTexture, span: number) {
+    // Spectators stay at fixed positions. Sample the pool once per coat and
+    // face, avoiding an extra texture fetch in the animated crowd shader.
+    const { data, width } = map.image;
+    if (!data) return;
+    const pixel = (v: number) =>
+      T.MathUtils.clamp(Math.floor((0.5 + v / span) * width), 0, width - 1);
+    const fill = new T.Color();
+    for (const person of this.people) {
+      const e = person.matrix.elements;
+      const i = 4 * (pixel(e[12]) + width * pixel(e[14]));
+      fill.setRGB(
+        1 + data[i] / 61,
+        1 + data[i + 1] / 79,
+        1 + data[i + 2] / 108,
+      );
+      person.coat.multiply(fill);
+      person.face = person.face.clone().multiply(fill);
+    }
+  }
   add(
     x: number,
     y: number,

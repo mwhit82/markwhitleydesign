@@ -1,0 +1,220 @@
+import * as T from "three";
+import type { StageSelection } from "../rally/stages";
+import { Model } from "./park";
+
+// One shared prototype per stage. The local +Z face looks toward the road.
+const pole = new T.CylinderGeometry(0.5, 0.5, 1, 8);
+const endGrain = new T.CircleGeometry(0.5, 8);
+const lantern = new T.SphereGeometry(0.5, 8, 5);
+const bark = 0x634431,
+  iron = 0x303744,
+  cream = 0xffedce;
+export function roadside(s: StageSelection) {
+  const m = new Model();
+  if (s.region === "japan") {
+    // Lacquered cedar frame, ribbed paper lanterns and a blue route shield.
+    for (const side of [-1, 1]) {
+      const x = side * 1.24;
+      m.part(0x514845, x, 0.06, 0, 0.47, 0.8, 0.46);
+      m.part(0x9e301c, x, 1.6, 0, 0.2, 2.8, 0.2);
+      m.part(iron, x, 2.94, 0, 0.28, 0.14, 0.28);
+      m.part(
+        0xff733a,
+        x * 0.78,
+        2.03,
+        0.24,
+        0.62,
+        0.95,
+        0.62,
+        0,
+        0,
+        0,
+        lantern,
+      );
+      for (const y of [1.55, 2.51])
+        m.part(iron, x * 0.78, y, 0.24, 0.34, 0.12, 0.34);
+      for (const y of [1.87, 2.19])
+        m.part(0xbe3321, x * 0.78, y, 0.24, 0.6, 0.035, 0.6, 0, 0, 0, pole);
+    }
+    m.part(0xb44421, 0, 2.63, 0, 3.56, 0.18, 0.45);
+    m.part(iron, 0, 2.79, 0, 3.78, 0.14, 0.66);
+    m.part(cream, 0, 2, 0.05, 1.13, 1, 0.14);
+    m.part(0x14599d, 0, 2, 0.14, 1.01, 0.88, 0.08);
+    for (const side of [-1, 1])
+      m.part(cream, side * 0.17, 2, 0.21, 0.12, 0.58, 0.05, 0, 0, side * 0.62);
+  } else if (s.region === "scotland") {
+    // Staggered fieldstone courses and upright mossy coping stones.
+    m.part(0x42413c, 0, 0.1, 0, 3.92, 1.52, 0.58);
+    for (let row = 0; row < 3; row++)
+      for (let k = 0; k < 5 + row; k++) {
+        const width = 4 / (5 + row),
+          a = Math.sin(k * 23 + row * 5);
+        m.part(
+          [0x847f70, 0x696858, 0xa09682, 0x606458][(k + row) % 4],
+          -2 + width * (k + 0.5),
+          0.16 + row * 0.34 + a * 0.034,
+          0,
+          width - 0.024,
+          0.328,
+          0.84 - row * 0.07,
+          0.055 * a,
+          0.08 * a,
+          0.05 * a,
+        );
+      }
+    for (let k = 0; k < 9; k++)
+      m.part(
+        k % 3 ? 0x848573 : 0x686e40,
+        -1.8 + 0.45 * k,
+        1.23,
+        0,
+        0.41,
+        0.53 + 0.09 * Math.sin(k),
+        0.56,
+        0.12,
+        0,
+        0.1 * Math.cos(k),
+      );
+  } else if (s.stage === "mountain") {
+    // Ochre plaster, terracotta tiles, louvred shutters and striped awning.
+    m.part(0x897866, 0, -0.42, 0, 4.52, 2.12, 3.5);
+    m.part(0xf2c187, 0, 2.14, 0, 4.4, 3.48, 3.38);
+    for (const side of [-1, 1]) {
+      m.part(0xb95432, 0, 4.22, side * 0.93, 4.96, 0.24, 2.17, side * 0.43);
+      for (let k = -5; k <= 5; k++)
+        m.part(
+          0xd47a4a,
+          k * 0.44,
+          4.34,
+          side * 0.93,
+          0.075,
+          0.052,
+          2.16,
+          side * 0.43,
+        );
+      for (const x of [-1.12, 1.12]) {
+        m.part(0x2c3842, x, 2.87, side * 1.7, 0.74, 1.16, 0.12);
+        for (const d of [-1, 1])
+          m.part(0x38706c, x + d * 0.58, 2.87, side * 1.74, 0.36, 1.16, 0.13);
+        m.part(cream, x, 2.24, side * 1.77, 1.04, 0.11, 0.28);
+      }
+    }
+    m.part(0x6d4029, -1.25, 1.1, 1.72, 1.02, 2.2, 0.11);
+    m.part(0x304044, 0.78, 1.05, 1.72, 1.97, 1.7, 0.11);
+    for (let i = 0; i < 7; i++)
+      m.part(
+        i % 2 ? cream : 0x9a402c,
+        -0.42 + i * 0.39,
+        1.96,
+        2.17,
+        0.39,
+        0.1,
+        1.13,
+        0.32,
+      );
+    m.part(0xecc496, 1.36, 4.62, -0.43, 0.46, 1.63, 0.5);
+    m.part(0x753425, 1.36, 5.48, -0.43, 0.67, 0.16, 0.71);
+  } else if (s.stage === "alpine") {
+    // Red timber warming shelter with white corner boards and snow cap.
+    m.part(0x932f29, 0, 0.91, 0, 3.42, 2.67, 2.04);
+    for (const side of [-1, 1]) {
+      m.part(0xf1f7ff, 0, 2.55, 0.65 * side, 4.04, 0.32, 1.58, side * 0.44);
+      for (const x of [-1.63, 1.63])
+        m.part(cream, x, 1, side, 0.14, 2.52, 0.15);
+      m.part(iron, 0, 1.22, side * 1.04, 2.17, 1.68, 0.1);
+      m.part(bark, 0, 0.52, side * 1.23, 2.4, 0.22, 0.66);
+    }
+    for (const x of [1.11, 1.38])
+      m.part(0xffb021, x, 0.97, 1.47, 0.14, 2.28, 0.09, -0.16, 0, -0.24);
+  } else if (s.stage === "forest") {
+    // Fresh-cut birch and pine stacks, ends facing the course.
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < 6 - row; i++) {
+        const x = (i - (5 - row) / 2) * 0.58,
+          y = 0.24 + 0.49 * row;
+        const length = 3 + 0.27 * Math.sin(13 * i + row);
+        m.part(
+          i % 3 ? bark : 0xbaa790,
+          x,
+          y,
+          0,
+          0.58,
+          length,
+          0.58,
+          Math.PI / 2,
+          0,
+          0,
+          pole,
+        );
+        m.part(
+          0xe1b474,
+          x,
+          y,
+          length * 0.5 + 0.015,
+          0.46,
+          0.46,
+          1,
+          0,
+          0,
+          0,
+          endGrain,
+        );
+      }
+  } else if (s.region === "namibia") {
+    // A timber shade stop with reed roof, windbreak and water drums.
+    for (const x of [-1.64, 1.64])
+      for (const z of [-1, 1]) m.part(bark, x, 1, z, 0.17, 3.42, 0.17);
+    for (let i = 0; i < 16; i++)
+      m.part(
+        i % 3 ? 0xbd8d50 : 0xd6a563,
+        -2.1 + i * 0.28,
+        2.68,
+        0,
+        0.27,
+        0.16,
+        2.97,
+        0.075,
+      );
+    for (let i = 0; i < 4; i++)
+      m.part(bark, 0, 0.37 + i * 0.36, -1, 3.34, 0.28, 0.12);
+    for (const x of [-1.14, -0.38]) {
+      m.part(0x427979, x, 0.5, 0.46, 0.72, 1.12, 0.72, 0, 0, 0, pole);
+      for (const y of [0.23, 0.84])
+        m.part(iron, x, y, 0.46, 0.75, 0.08, 0.75, 0, 0, 0, pole);
+    }
+  } else {
+    // Timber trailhead board and a sandstone cairn.
+    for (const x of [-1.15, 1.15]) m.part(bark, x, 0.86, 0, 0.23, 2.95, 0.23);
+    m.part(0x5b3726, 0, 1.66, 0, 2.96, 1.46, 0.19);
+    m.part(0x301f19, 0, 2.46, 0, 3.26, 0.18, 0.61);
+    for (const side of [-1, 1])
+      m.part(
+        cream,
+        side * 0.39,
+        1.68,
+        0.13,
+        1.02,
+        0.15,
+        0.08,
+        0,
+        0,
+        -side * 0.63,
+      );
+    for (let i = 0; i < 4; i++)
+      m.part(
+        i % 2 ? 0xba603b : 0xe0975e,
+        2,
+        0.08 + i * 0.3,
+        0.12,
+        1.2 - i * 0.23,
+        0.34,
+        1 - i * 0.18,
+        0.05,
+        i * 0.7,
+        0.07,
+      );
+  }
+  const mesh = m.mesh("roadside");
+  mesh.material.dispose();
+  return mesh.geometry;
+}

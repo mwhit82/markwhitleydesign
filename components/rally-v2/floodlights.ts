@@ -65,6 +65,11 @@ export function planLights(
   return towers;
 }
 
+// The mast foot is buried 18 cm. The lamp optical axis, shaft and
+// baked pool all point at the same spot on the road.
+const drop = 8.4 - 0.18;
+const throwDistance = 8.6;
+const tilt = Math.atan2(drop, throwDistance);
 const size = 384;
 // One shared irradiance map, generated only during night stage preparation.
 // All road strips, embankments and the finish chute use world coordinates.
@@ -74,8 +79,8 @@ export function bakeLights(towers: Tower[], span: number) {
   for (const t of towers) {
     const dx = Math.sin(t.angle),
       dz = Math.cos(t.angle);
-    const cx = (t.x + dx * 7.2) * scale + size * 0.5 - 0.5,
-      cy = (t.z + dz * 7.2) * scale + size * 0.5 - 0.5;
+    const cx = (t.x + dx * throwDistance) * scale + size * 0.5 - 0.5,
+      cy = (t.z + dz * throwDistance) * scale + size * 0.5 - 0.5;
     const range = Math.ceil(16 * scale);
     for (
       let j = Math.max(0, Math.floor(cy - range));
@@ -146,22 +151,28 @@ export function floodlightRig(
   model.part(0xf5ad24, 0, 0.78, 0, 0.74, 0.16, 0.74);
   model.part(steel, 0, 4, 0, 0.18, 8, 0.18);
   model.part(steel, 0, 7.57, 0, 2.56, 0.13, 0.2);
+  const lens = new T.PlaneGeometry();
   for (const side of [-1, 1]) {
     model.part(steel, 0.52 * side, 7.12, 0, 0.09, 1.4, 0.09, 0, 0, -side * 0.8);
-    model.part(0x1d2936, 0.65 * side, 8, 0, 1.24, 0.87, 0.26, 0.68);
+    model.part(0x1d2936, 0.65 * side, 8, 0, 1.24, 0.87, 0.26, tilt);
     for (const row of [-1, 1])
       model.part(
         0xffffff,
         0.65 * side,
-        8 + row * 0.146 - 0.108,
-        0.135 + row * 0.118,
+        8 + row * 0.185 * Math.cos(tilt) - 0.14 * Math.sin(tilt),
+        0.14 * Math.cos(tilt) + row * 0.185 * Math.sin(tilt),
         1.07,
         0.29,
-        0.04,
-        0.68,
+        1,
+        tilt,
+        0,
+        0,
+        lens,
       );
   }
   const source = model.mesh("floodlight");
+  lens.dispose();
+  source.material.side = T.FrontSide;
   // Keep the car readable when the camera crosses a foreground mast.
   const sightline = `uniform vec3 driver;
     vec3 relativeToCar(vec4 point){
@@ -172,10 +183,17 @@ export function floodlightRig(
     shader.vertexShader =
       sightline +
       "varying vec3 toCar;\n" +
-      shader.vertexShader.replace(
-        "#include <project_vertex>",
-        "#include <project_vertex>\n toCar=relativeToCar(mvPosition);",
-      );
+      shader.vertexShader
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+         // Stretch only the mast. Preserve the lens normal on steep banks.
+         if(position.y>6.) transformed.y=8.+(position.y-8.)/length(instanceMatrix[1].xyz);`,
+        )
+        .replace(
+          "#include <project_vertex>",
+          "#include <project_vertex>\n toCar=relativeToCar(mvPosition);",
+        );
     shader.fragmentShader =
       "varying vec3 toCar;\n" +
       shader.fragmentShader.replace(
@@ -189,7 +207,7 @@ export function floodlightRig(
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       `#include <emissivemap_fragment>
-    if(vColor.r>.98) totalEmissiveRadiance+=vec3(4.,4.1,4.2);`,
+    if(vColor.r>.98 && vColor.g>.98) totalEmissiveRadiance+=vec3(4.,4.1,4.2);`,
     );
   };
   const heads = new T.InstancedMesh(
@@ -215,6 +233,8 @@ export function floodlightRig(
   const glow = new T.ShaderMaterial({
     transparent: true,
     blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     uniforms: {
       driver: { value: driver },
@@ -232,17 +252,20 @@ export function floodlightRig(
       fade=1.-smoothstep(48.,87.,-p.z);
       vec3 offset=relativeToCar(p);
       if(offset.z>0.)fade*=smoothstep(2.65,4.8,length(offset.xy));
+      vec3 ray=mat3(lamp)*vec3(0.,-${drop.toFixed(3)},${throwDistance.toFixed(3)});
+      vec3 axis=normalize(ray);
+      p.xyz+=axis*.15;
       if(v.z>.5){
-        vec3 ray=mat3(lamp)*vec3(0.,-8.2,7.2);
-        float len=length(ray.xy);
-        vec2 across=vec2(ray.y,-ray.x)/max(.01,len);
-        p.xyz+=v.y*ray;
+        // Keep the shaft in front of the glass, including rear views.
+        vec3 across=normalize(lamp[0].xyz);
+        p.xyz+=v.y*(ray-axis*.15);
         v.x*=1.25+5.5*v.y;
-        p.xy+=across*v.x;
-        fade*=scattering*smoothstep(.8,5.,len);
+        p.xyz+=across*v.x;
+        fade*=scattering*smoothstep(.8,5.,length(ray.xy));
       }else{
+        vec3 eye=isOrthographic ? vec3(0.,0.,1.) : normalize(-p.xyz);
+        fade*=smoothstep(0.,.45,dot(axis,eye));
         p.xy+=v.xy*radius;
-        p.z+=.48;
       }
       gl_Position=projectionMatrix*p;
     }`,
@@ -277,4 +300,58 @@ export function floodlightRig(
     halos.setColorAt(i, new T.Color(t.warm ? 0xffd395 : 0xc0e4ff));
   });
   return [heads, halos];
+}
+
+// The service lights share the floodlight map. Paint only once when spectator
+// placement is complete, without scene lights or per-frame texture uploads.
+export function lightCrowds(map: T.DataTexture, span: number, groups: Point[]) {
+  const { data, width } = map.image;
+  if (!data) return;
+  const scale = width / span;
+  for (const p of groups) {
+    const cx = width * 0.5 + p.x * scale - 0.5;
+    const cz = width * 0.5 + p.z * scale - 0.5;
+    const radius = 5.4 * scale;
+    for (
+      let z = Math.max(0, Math.ceil(cz - radius));
+      z <= Math.min(width - 1, cz + radius);
+      z++
+    )
+      for (
+        let x = Math.max(0, Math.ceil(cx - radius));
+        x <= Math.min(width - 1, cx + radius);
+        x++
+      ) {
+        const a =
+          Math.max(
+            0,
+            1 - ((x - cx) ** 2 + (z - cz) ** 2) / (radius * radius),
+          ) ** 2;
+        if (!a) continue;
+        const i = 4 * (z * width + x);
+        data[i] = Math.min(255, data[i] + 96 * a);
+        data[i + 1] = Math.min(255, data[i + 1] + 65 * a);
+        data[i + 2] = Math.min(255, data[i + 2] + 35 * a);
+        data[i + 3] = 255;
+      }
+  }
+  map.needsUpdate = true;
+}
+
+// Evaluate once per checkpoint post. The reflective post catches the car's
+// lamps only as it passes through the forward cone.
+export function reflectivity(
+  x: number,
+  z: number,
+  forwardX: number,
+  forwardZ: number,
+) {
+  const ahead = x * forwardX + z * forwardZ;
+  if (ahead <= 0 || ahead >= 30) return 0;
+  const side = Math.abs(x * forwardZ - z * forwardX);
+  const width = 1.4 + ahead * 0.46;
+  return (
+    (1 - T.MathUtils.smoothstep(side, width * 0.55, width)) *
+    (1 - T.MathUtils.smoothstep(ahead, 16, 30))
+  );
 }

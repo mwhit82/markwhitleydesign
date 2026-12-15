@@ -150,6 +150,16 @@ test("Garage contact patches match all four wheels through a full rotation and s
   assert.ok(
     normal.distanceTo(new T.Vector3(-0.12, 1, 0.32).normalize()) < 1e-6,
   );
+  car.rotation.set(0, 1.1, 0, "YXZ");
+  const surface = (x, z) => (x + 64) * .12 - (z - 55) * .32;
+  shadow.sample(car, .837, 1.33, surface);
+  const incline = new T.Vector3(0, 1, 0).applyQuaternion(shadow.mesh.quaternion);
+  assert.ok(incline.distanceTo(normal) < 1e-6);
+  const planted = shadow.mesh.material.opacity;
+  car.position.y += 2;
+  shadow.sample(car, .837, 1.33, surface);
+  assert.ok(shadow.mesh.material.opacity < planted && shadow.mesh.scale.z > 1);
+  assert.ok(Math.abs(shadow.mesh.position.y - .036) < 1e-6);
   w.mode = "garage";
   gear.update(w, 1 / 30, 0, false, false, false);
   assert.equal(shell.castShadow, false);
@@ -459,4 +469,116 @@ test("Mobile wind effects stay within budget across quality and weather changes"
       }
     }
   }
+});
+
+test("Sliding through autumn verges scatters leaves across the path and resets on recovery", () => {
+  const air = new Air();
+  const w = {
+    vehicle: new T.Group(),
+    miniature: { mobile: true, low: true },
+    mode: "race",
+    velocity: new T.Vector3(21, 0, 0),
+    selection: { stage: "mountain", weather: "clear" },
+  };
+  const step = (distance) => {
+    w.vehicle.position.x += 0.35;
+    air.update(w, undefined, 1 / 60, () => 8, distance);
+  };
+  for (let i = 0; i < 20; i++) step(5);
+  const count = () => {
+    const m = air.mesh.instanceMatrix;
+    let leaves = 0;
+    for (let i = 0; i < air.mesh.count; i++)
+      if (Math.abs(m.array[i * 16] - 0.44) < 0.001) leaves++;
+    return leaves;
+  };
+  assert.equal(count(), 3);
+  const m = air.mesh.instanceMatrix.array;
+  const sides = [m[14], m[30], m[46]];
+  assert.ok(m[13] > 8 && Math.min(...sides) < 0 && Math.max(...sides) > 0);
+  for (let i = 0; i < 60; i++) step(-1);
+  assert.equal(count(), 0);
+  for (let i = 0; i < 20; i++) step(5);
+  air.resetScatter();
+  step(5);
+  assert.equal(count(), 0);
+  w.selection.weather = "snow";
+  for (let i = 0; i < 20; i++) step(5);
+  assert.equal(count(), 0);
+});
+
+test("Wheel travel follows a single raised corner, releases in flight and settles after landing", () => {
+  const car = new T.Group(), model = new T.Group();
+  car.add(model);
+  const pivots = [];
+  for (const z of [1.33,-1.33]) for (const x of [-.85,.85]) {
+    const pivot = new T.Group();
+    pivot.position.set(x,.37,z);
+    model.add(pivot);
+    pivots.push(pivot);
+  }
+  const gear = new RunningGear(car,pivots,true);
+  const world = { mode:"race", vehicle:car, atmosphere:{reduced:false},
+    angle:0, velocity:new T.Vector3(), selection:{stage:"forest"} };
+  car.position.y = .08;
+  const heights = new Float64Array([.12,.04,.04,.04]);
+  const step = (flying=false) => gear.update(world,1/60,0,false,flying,false,heights);
+  for (let i=0;i<12;i++) step();
+  const y = (i) => pivots[i].getWorldPosition(new T.Vector3()).y;
+  assert.ok(Math.abs(y(0)-y(1)-.08)<.001);
+  assert.ok(Math.abs(y(1)-y(3))<.001);
+  for (let i=0;i<24;i++) step(true);
+  assert.ok(Math.abs(y(0)-y(1))<.001);
+  heights.fill(.04);
+  world.crest = {compression:-.075};
+  step();
+  assert.ok(gear.body.position.y < -.07);
+  world.crest.compression = 0;
+  for (let i=0;i<45;i++) step();
+  assert.ok(Math.abs(gear.body.position.y)<.001);
+  gear.reset();
+  assert.ok(pivots.every(p=>p.position.y===.37));
+});
+
+test("Japan scatters petals in spring, preserves snow and leaves Corsica autumnal", () => {
+  const w = {
+    vehicle: new T.Group(),
+    miniature: { mobile: true, low: false },
+    mode: "race",
+    velocity: new T.Vector3(0, 0, 18),
+    angle: 0,
+    selection: { stage: "mountain", region: "japan", weather: "rain", timeOfDay: "night" },
+  };
+  function kinds() {
+    const air = new Air();
+    for (let i = 0; i < 15; i++) air.update(w, undefined, 1/60, () => 1, 5);
+    const mesh = air.mesh;
+    const flow = mesh.geometry.attributes.motion;
+    return Array.from({ length: mesh.count }, (_, i) => flow.getX(i));
+  }
+  const japan = kinds();
+  assert.ok(japan.includes(3) && !japan.includes(2));
+  assert.equal(japan.filter(k => k === 4).length, 2);
+  w.selection.timeOfDay = "midday";
+  w.selection.weather = "snow";
+  assert.ok(kinds().every(k => k < 3));
+  w.selection.weather = "clear";
+  w.selection.region = undefined;
+  assert.ok(kinds().includes(2) && !kinds().includes(3));
+});
+
+test("Night service lights stay local and reflectors respond to the forward cone", async () => {
+  const { bakeLights, lightCrowds, reflectivity } = await load("floodlights");
+  const map = bakeLights([], 192);
+  lightCrowds(map, 192, [{ x: 0, z: 0 }, { x: -96, z: -96 }]);
+  const { data, width } = map.image;
+  const center = 4 * (width + 1) * width / 2;
+  assert.ok(data[center] > data[center+1] && data[center+1] > data[center+2]);
+  assert.equal(data[center + 4 * 20], 0);
+  assert.equal(data[4 * (width - 1)], 0);
+  assert.ok(reflectivity(0, 12, 0, 1) > .9);
+  assert.equal(reflectivity(0, 12, 0, -1), 0);
+  assert.equal(reflectivity(9, 4, 0, 1), 0);
+  assert.equal(reflectivity(32, 0, 1, 0), 0);
+  map.dispose();
 });

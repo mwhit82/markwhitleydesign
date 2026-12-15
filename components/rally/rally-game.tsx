@@ -440,10 +440,20 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     wasWatching.current = watchingReplay;
     const opener = returning ? menu?.querySelector<HTMLElement>('[data-watch-replay]') : null;
     if(!setupPanel && !events && setupReturn.current?.isConnected && mode==="garage"){
-      setupReturn.current.focus();setupReturn.current=null;return;
+      // Wait until the dialog observer has removed inert from the garage.
+      const trigger=setupReturn.current;
+      const frame=requestAnimationFrame(()=>{
+        trigger.focus({preventScroll:true});
+        setupReturn.current=null;
+      });
+      return ()=>cancelAnimationFrame(frame);
     }
     (opener || menu?.querySelector<HTMLElement>('[data-menu-default]') || menu?.querySelector<HTMLElement>('button'))?.focus();
   },[mode,watchingReplay,optionPanel,setupPanel,leaderboard,installHelp,ready,garageShown,events,allBoards,settingsPanel]);
+  // The turn panel stays on the nearest apex even during a compound voice call.
+  const cue = edition && /left|right/i.test(subtitle)
+    ? /crest/i.test(subtitle) ? "Crest" : /finish/i.test(subtitle) ? "To finish" : ""
+    : subtitle;
   const checkpointHud=<div className={styles.checkpointStack} data-paused={mode==='paused'} aria-live="polite" aria-atomic="false">
           {checkpointNotices.map(n=><div key={n.id} data-mobile-visible={n.id===mobileCheckpoint?.id} className={`${styles.checkpointToast} ${n.outcome==='missed'?styles.missedToast:''}`} style={{animationDuration:`${n.duration}s`}}>
             <span className={styles.checkpointSymbol}>{n.outcome==='missed'?'!':'✓'}</span>
@@ -737,7 +747,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
           </div>
         </div>}
         {!edition&&(mode==='paused'||mode==='celebrating')&&checkpointHud}
-        {<div className={styles.codriverSubtitle} data-call={edition?"true":undefined} role="status" style={{visibility:mode==='race'&&subtitle?'visible':'hidden'}}><small><HudIcon name="headset"/> {label("Co-driver")}</small>{subtitle}</div>}
+        {<div className={styles.codriverSubtitle} data-call={edition?"true":undefined} role="status" style={{visibility:mode==='race'&&cue?'visible':'hidden'}}><small><HudIcon name="headset"/> {label("Co-driver")}</small>{cue}</div>}
         {setupPanel&&<div className={styles.optionScrim}><section className={styles.optionPanel} role="dialog" aria-modal="true" aria-label={yard?"Sandbox setup":"Race setup"} data-rally-menu="true"><header><h2>{yard?"Sandbox setup":"Race setup"}</h2><button aria-label={yard?"Close sandbox setup":"Close race setup"} onClick={closeSetup}>×</button></header>
               <div data-visual-setup={edition?"":undefined} className={styles.stageChoices}>
                 {editingPractice?<button onClick={closeSetup} data-apply-practice=""><small>Free play</small><strong>{selection===practiceOriginal.current?"Resume":"Apply & drive"}</strong><HudIcon name="right"/></button>:<button onClick={e=>openOptions('stage',e.currentTarget)}>{edition&&<SetupArt kind="stage" selection={selection}/>}<small>{edition?"Destination":"ENVIRONMENT"}</small><strong>{placeLabel}</strong><span><HudIcon name="next"/></span></button>}
