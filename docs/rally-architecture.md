@@ -52,6 +52,8 @@ The frame loop uses instance-owned simulation, input and camera objects. Keep st
 
 Stage selection builds a temporary group of props in `stage-scenery.ts`. Keep its materials independent of shared stage textures so the entire group can be released after detailed scenery loads on either device class. A failed load leaves the group in place. The field library shares the download across selections and checks that the stage is still current before and after parsing.
 
+`terrain.ts` generates the ground mesh, road paint and contact shading. Its height sampler and jump colours interpolate the same triangles, including the stretched outer terrain. `field-materials.ts` builds the weather, foliage, building and canopy shaders. Keep uniform objects shared with the field so changes to wind, snow, cloud drift and tyre trails reach existing materials.
+
 `landscape.ts` builds the field and advances wind, traffic and tyre trails. `field-visibility.ts` handles the terrain window, camera margins, speed-dependent density and partial instance uploads. Call `invalidate()` when a canopy atlas becomes available, even if the camera is stationary.
 
 When profiling destination changes, compare the same stage after a full rotation through all seven locations. Check scene object counts, geometry and texture counts, and first-race frame times separately. Desktop browser touch emulation does not measure physical iOS GPU performance.

@@ -1,3 +1,10 @@
+export function randomSource(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
 // Periodic value noise. Both the road bake and the particle texture run only at setup.
 export function valueNoise(seed: number) {
   const grid = new Float32Array(256 * 256);

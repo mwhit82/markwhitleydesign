@@ -22,14 +22,8 @@ import type { StageSelection } from "../rally-core/stages";
 import type { SurfaceEffects } from "../rally-core/surface-effects";
 import type { CheckpointEffects } from "../rally-core/checkpoint-effects";
 import type { RallyWorld } from "./world";
-import {
-  Field,
-  discardField,
-  fieldLibrary,
-  isScenic,
-  paintRoad,
-  terrain,
-} from "./landscape";
+import { Field, discardField, fieldLibrary } from "./landscape";
+import { isScenic, paintRoad, terrain } from "./terrain";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
 import { saturation } from "./driving";

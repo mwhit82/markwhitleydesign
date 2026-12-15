@@ -16,7 +16,8 @@ globalThis.createImageBitmap = async () => ({
 });
 const load = async (name) =>
   import(await moduleUrl(resolve("components/" + name + ".ts")));
-const { Field, terrain, isScenic } = await load("rally-v2/landscape");
+const { Field } = await load("rally-v2/landscape");
+const { terrain, isScenic } = await load("rally-v2/terrain");
 const { surface, SeasonalSound } = await load("rally-v2/sound");
 const { SeasonalPresentation, Gantry } = await load("rally-v2/presentation");
 const { StageProgress } = await load("rally-v2/stage-progress");
