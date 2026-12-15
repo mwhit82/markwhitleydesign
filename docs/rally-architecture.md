@@ -42,3 +42,12 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 - `replay-playback.ts` controls replay timing, camera direction, seeking, engine telemetry and ghost poses. Explicit viewing preserves the background replay preference. Recorded poses use their saved height and rotation, with terrain sampling for older recordings.
 - `stage-effects.ts` coordinates scenery, airborne state, surface effects, weather and the fallback plume for one stage. Rain and snow follow the replay clock during playback. The visual particle budget can change independently of the sound mix.
 - `menu-navigation.ts` owns open panels, focus restoration and keyboard and gamepad navigation. Its stable action ref lets the running world call current menu handlers without recreating the renderer.
+- `result-session.ts` owns one attempt's token, result, medal report and upload status. A retry uses the original attempt and leaves local statistics alone. An earlier response cannot overwrite the next attempt. `score.ts` owns the V2 start and leaderboard requests.
+- `preferences.ts` scopes settings to V2 and handles unavailable storage. `use-preferences.ts` connects driver edits, controls and screen weather to React. Graphics, audio, ghost selection and the sandbox use the same storage helpers. Keep the existing key names and control version when moving settings.
+- `personal-best.ts` reads and writes the best time and replay for a board and car. The world reuses a validated personal ghost for live deltas and checkpoint splits. Rival and leader ghosts supply their own checkpoint comparisons.
+
+## Performance review
+
+The frame loop uses instance-owned simulation, input and camera objects. Keep storage reads, score requests and result updates outside the per-frame work. The HUD subscribes to its own store. Preserve this boundary when changing the menu.
+
+For the next profiling pass, measure repeated destination changes on physical iOS devices. Stage selection builds fallback scenery, then installs a detailed field once the library loads. Mobile releases the fallback objects while desktop hides them. Compare peak GPU resources and first-race frame times before changing either path. In `landscape.ts`, isolate field construction from the visibility and detail updates so each can be measured separately.

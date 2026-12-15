@@ -5,11 +5,11 @@ import {
   useModalIsolation,
 } from "../rally-core/modal-viewport";
 import { ReplayTools } from "./replay-tools";
-import { RaceResults, type ScoreSave } from "./race-results";
+import { RaceResults } from "./race-results";
 import { PauseMenu } from "./pause-menu";
 import { Events } from "./events";
 import { FinishBanner } from "./podium";
-import { recordFinish } from "./competition";
+import { ResultSession, type ResultsState } from "./result-session";
 import { locations, destination, presets } from "../rally-core/destinations";
 import { quotes } from "./setup";
 import { SetupOptions } from "./setup-options";
@@ -19,12 +19,9 @@ import { PreparationBar } from "../rally-core/preparation-bar";
 import { HudStore, HudRead } from "./hud-store";
 import { useEffect, useRef, useState } from "react";
 import {
-  defaultControls,
-  readControls,
   currentHaptics,
   testHaptics,
   type HapticCapability,
-  type ControlSettings,
 } from "../rally-core/controls";
 import { Standings } from "./standings";
 import { cars, type Mode } from "../rally-core/data";
@@ -38,8 +35,9 @@ import {
   timeOfDay,
   type StageSelection,
 } from "../rally-core/stages";
-import { driverAlias, recordTime, validAlias } from "./score";
-import { Leaderboard, type RaceResult } from "./leaderboard";
+import { seasonalDefaults } from "./preferences";
+import { usePreferences } from "./use-preferences";
+import { Leaderboard } from "./leaderboard";
 import { HudIcon } from "../rally-core/ui";
 import {
   type CheckpointNotice,
@@ -52,7 +50,6 @@ import { SeasonalPresentation } from "./presentation";
 import { GarageLoader, preview } from "./garage";
 import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
-const prefix = "rally2:";
 export function PocketRallyV2() {
   return (
     <div className={seasonStyles.preview}>
@@ -60,10 +57,6 @@ export function PocketRallyV2() {
     </div>
   );
 }
-const seasonalDefaults: ControlSettings = {
-  ...defaultControls,
-  sensitivity: 1.05,
-};
 function RallyGame() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<HTMLDivElement>(null);
@@ -125,47 +118,21 @@ function RallyGame() {
     ...presets.Finland,
   });
   const championship = useRef(false);
-  const [report, setReport] = useState<ReturnType<typeof recordFinish>>();
-  const defaults = seasonalDefaults;
-  const [controls, setControls] = useState<ControlSettings>(defaults);
-  const [loadedControls, setLoadedControls] = useState(false);
-  useEffect(() => {
-    try {
-      setControls(loadControls());
-    } catch {}
-    setLoadedControls(true);
-  }, []);
-  useEffect(() => {
-    if (!loadedControls) return;
-    if (api.current) api.current.controls = controls;
-    const saved = { ...controls, version: 2 };
-    try {
-      localStorage.setItem(prefix + "rally-controls", JSON.stringify(saved));
-    } catch {}
-  }, [controls, loadedControls]);
-  const alias = useRef("");
-  const [driver, setDriver] = useState("");
-  useEffect(() => {
-    alias.current = driverAlias();
-    setDriver(alias.current);
-  }, []);
-  const [save, setSave] = useState<ScoreSave>();
-  const publishTime = (attempt: RaceResult) => {
-    setSave({ attempt, status: "saving" });
-    void recordTime(attempt, alias.current).then(async (saved) => {
-      const retryable = await attempt.run;
-      setSave((current) =>
-        current?.attempt === attempt
-          ? {
-              attempt,
-              status: saved ? "saved" : retryable ? "failed" : "offline",
-            }
-          : current,
-      );
-    });
-  };
-  const [result, setResult] = useState<RaceResult | null>(null);
-  const run = useRef<Promise<string | null>>(Promise.resolve(null));
+  const {
+    controls,
+    setControls,
+    liveControls,
+    screenWeather,
+    toggleScreenWeather,
+    alias,
+    driver,
+    setDriver,
+    saveDriver,
+  } = usePreferences(api);
+  const [{ report, result, save }, setResults] = useState<ResultsState>({
+    result: null,
+  });
+  const [results] = useState(() => new ResultSession(setResults));
   const [mode, setMode] = useState<Mode>("garage");
   const [ghostSource, setGhostSource] = useState<GhostSource>("personal");
   const [ghostStatus, setGhostStatus] = useState("");
@@ -199,30 +166,11 @@ function RallyGame() {
     setGraphics(next);
     api.current?.setGraphics(next);
   };
-  const [screenWeather, setScreenWeather] = useState(true);
-  useEffect(() => {
-    try {
-      setScreenWeather(
-        localStorage.getItem(prefix + "rally-screen-weather") !== "off",
-      );
-    } catch {}
-  }, []);
-  const toggleScreenWeather = () => {
-    setScreenWeather((on) => {
-      try {
-        localStorage.setItem(
-          prefix + "rally-screen-weather",
-          on ? "off" : "on",
-        );
-      } catch {}
-      return !on;
-    });
-  };
   const [checkpointNotices, setCheckpointNotices] = useState<
     CheckpointNotice[]
   >([]);
   const [practice, setPractice] = useState<RunReason[]>([]);
-  const hud = useRef(new HudStore()).current;
+  const [hud] = useState(() => new HudStore());
   const stats = hud.value;
   const [best, setBest] = useState<number | null>(null);
   useEffect(() => {
@@ -267,42 +215,11 @@ function RallyGame() {
             stats: hud.set,
             start: () => {
               setLeaderboard(false);
-              setResult(null);
-              setReport(undefined);
-              setSave(undefined);
-              const world = api.current;
-              run.current = fetch("/api/rally/start", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  edition: "v2",
-                  selection: world?.selection,
-                  car: world?.selected,
-                  ...(championship.current ? { championship: true } : {}),
-                }),
-              })
-                .then(async (response) =>
-                  response.ok ? (await response.json()).run : null,
-                )
-                .catch(() => null);
+              if (api.current) results.start(api.current, championship.current);
             },
-            finish: (time, trace, replay, eligibility) => {
-              const attempt = {
-                time,
-                trace,
-                replay,
-                ...eligibility,
-                penalty: api.current?.recoveryPenalty ?? 0,
-                run: run.current,
-              };
-              const w = api.current;
-              setReport(
-                w && eligibility.eligible && trace.length
-                  ? recordFinish(w, time, trace, championship.current)
-                  : undefined,
-              );
-              setResult(attempt);
-              if (eligibility.eligible && trace.length) publishTime(attempt);
+            finish: (...args) => {
+              if (api.current)
+                results.finish(api.current, alias.current, ...args);
             },
             checkpoints: setCheckpointNotices,
             practice: setPractice,
@@ -323,9 +240,7 @@ function RallyGame() {
           },
           new SeasonalPresentation(presets.Finland),
         );
-        try {
-          api.current.controls = loadControls();
-        } catch {}
+        api.current.controls = liveControls.current;
         setGhostSource(api.current.ghostSource);
         setSelection({ ...api.current.selection });
         setCodriver(api.current.codriverEnabled);
@@ -346,7 +261,7 @@ function RallyGame() {
       api.current?.dispose();
       api.current = null;
     };
-  }, [hud, menuAction, setLeaderboard]);
+  }, [hud, menuAction, setLeaderboard, alias, liveControls, results]);
   useEffect(() => {
     const installed =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -503,7 +418,7 @@ function RallyGame() {
     const change = ++selectionChange.current;
     setPreparing("Preparing scene…");
     setSelection(next);
-    setResult(null);
+    results.reset();
     requestAnimationFrame(() =>
       setTimeout(() => {
         if (change !== selectionChange.current || !api.current) return;
@@ -514,9 +429,6 @@ function RallyGame() {
         } else void api.current.prepareRace();
       }, 0),
     );
-    try {
-      localStorage.setItem(prefix + "rally-time-of-day", timeOfDay(next));
-    } catch {}
   };
   const mainMenu = () => {
     if (api.current) {
@@ -525,9 +437,7 @@ function RallyGame() {
     }
     championship.current = false;
     resetMenus();
-    setResult(null);
-    setSave(undefined);
-    run.current = Promise.resolve(null);
+    results.reset();
     api.current?.garage();
   };
   const onMenuKey = useMenuNavigation(
@@ -841,15 +751,7 @@ function RallyGame() {
             loadingCar={loadingCar}
             choose={(index) => api.current?.choose(index)}
             setDriver={setDriver}
-            saveDriver={(value) => {
-              if (validAlias(value)) {
-                alias.current = value;
-                try {
-                  localStorage.setItem("rally2:name", value);
-                } catch {}
-              }
-              setDriver(alias.current);
-            }}
+            saveDriver={saveDriver}
             openSetup={(button) => {
               setupReturn.current = button;
               setSetupPanel(true);
@@ -994,7 +896,7 @@ function RallyGame() {
             watchReplay={() => showReplay(true)}
             openBoard={() => setLeaderboard(true)}
             mainMenu={mainMenu}
-            publishTime={publishTime}
+            publishTime={results.publish}
           />
         )}
 
@@ -1240,7 +1142,7 @@ function RallyGame() {
                   </a>
                 }
                 <div className={styles.controlReset}>
-                  <button onClick={() => setControls({ ...defaults })}>
+                  <button onClick={() => setControls({ ...seasonalDefaults })}>
                     Reset controls
                   </button>
                   <small>
@@ -1325,14 +1227,4 @@ function RallyGame() {
       </div>
     </div>
   );
-}
-function loadControls() {
-  const saved = JSON.parse(
-    localStorage.getItem(prefix + "rally-controls") || "null",
-  );
-  const controls = readControls(saved);
-  // Migrate the old default once. Choosing 1.00 manually now sticks.
-  if (!saved?.version && controls.sensitivity === 1)
-    controls.sensitivity = seasonalDefaults.sensitivity;
-  return controls;
 }

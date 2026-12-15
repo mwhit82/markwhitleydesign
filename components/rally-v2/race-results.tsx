@@ -9,16 +9,12 @@ import {
 import { HudIcon } from "../rally-core/ui";
 import styles from "../rally-core/rally.module.css";
 import { reasonText } from "../rally-core/checkpoints";
-import type { RaceResult } from "./leaderboard";
+import type { RaceResult, ScoreSave } from "./score";
 import type { recordFinish } from "./competition";
 import type { RallyWorld } from "./world";
 import { Podium } from "./podium";
 import { ShareResult } from "./replay-tools";
 
-export type ScoreSave = {
-  attempt: RaceResult;
-  status: "saving" | "saved" | "failed" | "offline";
-};
 type ResultsProps = {
   world: RallyWorld | null;
   result: RaceResult | null;

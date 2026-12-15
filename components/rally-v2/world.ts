@@ -1,4 +1,7 @@
+import { readBest, saveBest, personalReplay } from "./personal-best";
+import { readPreference, savePreference } from "./preferences";
 import { ControlSampler } from "./control-sampler";
+
 import { WorldLoop } from "./world-loop";
 import { RenderPipeline } from "./render-pipeline";
 import { stageCalls, rejoin, nextTurn, type Turn } from "./navigation";
@@ -44,7 +47,6 @@ import {
   initialStage,
   stagePoints,
   checkpointIndices,
-  boardKey,
   timeOfDay,
   type StageSelection,
 } from "../rally-core/stages";
@@ -52,8 +54,6 @@ import type { Atmosphere } from "./atmosphere";
 import {
   type Replay,
   type GhostSource,
-  matchingReplay,
-  replayKey,
   checkpointSplits,
 } from "../rally-core/replay";
 type SampledControls = ReturnType<ControlSampler["sample"]>;
@@ -164,12 +164,7 @@ export class RallyWorld {
   }
   toggleCodriver() {
     this.codriverEnabled = !this.codriverEnabled;
-    try {
-      localStorage.setItem(
-        this.prefix + "rally-codriver",
-        String(this.codriverEnabled),
-      );
-    } catch {}
+    savePreference("rally-codriver", String(this.codriverEnabled));
     this.audio?.stopVoice();
     this.showSubtitle("");
     this.pace?.resync(this.paceDistance());
@@ -338,9 +333,6 @@ export class RallyWorld {
     this.ghosts.visible = value;
   }
   private recording = new RunRecording();
-  private get prefix() {
-    return "rally2:";
-  }
   constructor(
     public host: HTMLDivElement,
     public callbacks: Callbacks,
@@ -381,10 +373,7 @@ export class RallyWorld {
     this.choose(0);
     this.miniature.set(this.miniature.graphics);
     this.loop = new WorldLoop(this, this.updateFrame);
-    try {
-      this.codriverEnabled =
-        localStorage.getItem(this.prefix + "rally-codriver") !== "false";
-    } catch {}
+    this.codriverEnabled = readPreference("rally-codriver") !== "false";
     this.session.start();
     this.loop.start();
   }
@@ -503,17 +492,7 @@ export class RallyWorld {
     this.simulation.wheelOffset = 0.89;
 
     this.root.add(this.vehicle);
-    try {
-      const value = Number(
-        localStorage.getItem(
-          this.prefix +
-            `pocket-rally-best-${boardKey(this.selection)}-${this.selected}`,
-        ),
-      );
-      this.best = Number.isFinite(value) && value > 0 ? value : null;
-    } catch {
-      this.best = null;
-    }
+    this.best = readBest(this);
     this.callbacks.best(this.best);
     this.resetPosition();
     this.modelPending = this.installVehicle(
@@ -586,18 +565,7 @@ export class RallyWorld {
     this.audio?.finishResult(this.cleanRun, Boolean(personalBest));
     if (personalBest) {
       this.best = this.time;
-      try {
-        localStorage.setItem(
-          this.prefix +
-            `pocket-rally-best-${boardKey(this.selection)}-${this.selected}`,
-          String(this.best),
-        );
-        if (replay)
-          localStorage.setItem(
-            this.prefix + replayKey(this.selection, this.selected),
-            JSON.stringify(replay),
-          );
-      } catch {}
+      saveBest(this, this.best, replay);
       this.callbacks.best(this.best);
     }
     this.callbacks.finish?.(
@@ -659,33 +627,24 @@ export class RallyWorld {
   flightTime = 0;
   startBest: number | null = null;
   private referenceTimes: number[] = [];
-  private buildReference() {
+  private buildReference(replay: Replay | null) {
     this.startBest = this.best;
     this.referenceTimes = [];
-    if (!this.best) return;
-    try {
-      const replay = JSON.parse(
-        localStorage.getItem(
-          this.prefix + replayKey(this.selection, this.selected),
-        ) || "null",
-      );
-      if (!matchingReplay(replay, this.selection, this.selected, this.best))
-        return;
-      // Resample the PB by distance just once, even when racing another ghost.
-      let last = 0,
-        t = 0;
-      this.referenceTimes[0] = 0;
-      for (const [time, x, z] of replay.samples) {
-        const p = this.routeProgress({ x, z });
-        if (p <= last) continue;
-        for (let i = Math.floor(last) + 1; i <= p; i++)
-          this.referenceTimes[i] = t + ((time - t) * (i - last)) / (p - last);
-        last = p;
-        t = time;
-      }
-      for (let i = this.referenceTimes.length; i <= 650; i++)
-        this.referenceTimes[i] = this.best;
-    } catch {}
+    if (!this.best || !replay) return;
+    // Resample the PB by distance just once, even when racing another ghost.
+    let last = 0,
+      t = 0;
+    this.referenceTimes[0] = 0;
+    for (const [time, x, z] of replay.samples) {
+      const p = this.routeProgress({ x, z });
+      if (p <= last) continue;
+      for (let i = Math.floor(last) + 1; i <= p; i++)
+        this.referenceTimes[i] = t + ((time - t) * (i - last)) / (p - last);
+      last = p;
+      t = time;
+    }
+    for (let i = this.referenceTimes.length; i <= 650; i++)
+      this.referenceTimes[i] = this.best;
   }
   private liveDelta() {
     if (!this.referenceTimes.length || !this.cleanRun || this.mode !== "race")
@@ -776,8 +735,14 @@ export class RallyWorld {
     this.recoveryPenalty = 0;
     this.countdown = retry ? 1 : 3;
     this.atmosphere.reset();
-    this.buildReference();
-    const reference = this.ghosts.reference();
+    const personal =
+      this.ghostSource === "personal" && !this.challenge && this.ghostReplay
+        ? this.ghostReplay
+        : this.best || (this.ghostSource === "off" && !this.challenge)
+          ? personalReplay(this)
+          : null;
+    this.buildReference(personal);
+    const reference = this.ghosts.reference(personal);
     this.progress.splitReference = reference ? checkpointSplits(reference) : [];
 
     this.ghosts.cancelPending();

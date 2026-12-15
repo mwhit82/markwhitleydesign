@@ -1,7 +1,8 @@
+import { readPreference, savePreference } from "./preferences";
 import { RallyAudio } from "./audio";
 import type { RallyWorld } from "./world";
 import type { SeasonalSound } from "./sound";
-const muteKey = "rally2:rally-muted";
+const muteKey = "rally-muted";
 export class AudioSession {
   audio: RallyAudio | null = null;
   muted = false;
@@ -13,9 +14,7 @@ export class AudioSession {
     >,
     private soundBank: SeasonalSound,
   ) {
-    try {
-      this.muted = localStorage.getItem(muteKey) === "true";
-    } catch {}
+    this.muted = readPreference(muteKey) === "true";
   }
   start() {
     this.prepareAudio();
@@ -27,9 +26,7 @@ export class AudioSession {
   async sound(muted: boolean) {
     if (!muted) this.unlocked = true;
     this.muted = muted;
-    try {
-      localStorage.setItem(muteKey, String(muted));
-    } catch {}
+    savePreference(muteKey, String(muted));
     if (muted) {
       this.audio?.pause();
       return;

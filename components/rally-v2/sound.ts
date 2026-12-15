@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./preferences";
 import {character} from "./driving";
 import type { DriveSound, soundMix } from "./audio";
 import type { Mode } from "../rally-core/data";
@@ -84,9 +85,7 @@ export class SeasonalSound {
   private mode: Mode = "garage";
   setVolume(value: number) {
     this.volume = Math.min(1, Math.max(0, value));
-    try {
-      localStorage.setItem("rally2:volume", String(this.volume));
-    } catch {}
+    savePreference("volume", String(this.volume));
   }
   changeMode(mode: Mode, freshRun = false) {
     const prior = this.mode;
@@ -173,9 +172,7 @@ export class SeasonalSound {
   private master?: GainNode;
   setMusic(enabled: boolean) {
     this.musicEnabled = enabled;
-    try {
-      localStorage.setItem("rally2:music", enabled ? "on" : "off");
-    } catch {}
+    savePreference("music", enabled ? "on" : "off");
     if (enabled) void this.loadMusic();
   }
 
@@ -239,12 +236,10 @@ export class SeasonalSound {
   }
   constructor(initial: StageSelection) {
     this.selection = initial;
-    try {
-      const volume = Number(localStorage.getItem("rally2:volume") ?? 0.8);
-      if (Number.isFinite(volume))
-        this.volume = Math.max(0, Math.min(volume, 1));
-      this.musicEnabled = localStorage.getItem("rally2:music") !== "off";
-    } catch {}
+    const volume = Number(readPreference("volume") ?? 0.8);
+    if (Number.isFinite(volume))
+      this.volume = Math.max(0, Math.min(volume, 1));
+    this.musicEnabled = readPreference("music") !== "off";
   }
 
   connect(ctx: AudioContext, master: GainNode) {

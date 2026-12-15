@@ -1,3 +1,8 @@
+import {
+  readPreference,
+  savePreference,
+  removePreference,
+} from "./preferences";
 import { MobileBudget, renderRatio } from "./mobile";
 import * as T from "three";
 export type Graphics = "auto" | "high" | "low" | "balanced" | "ultra";
@@ -13,7 +18,6 @@ export function initialGraphics(
 }
 export class MiniatureRenderer {
   private budget = new MobileBudget();
-  private readonly prefix = "rally2:";
   private bufferRatio = 0;
   get lean() {
     return this.tier >= 3 || (this.graphics === "auto" && this.budget.lean);
@@ -29,18 +33,15 @@ export class MiniatureRenderer {
     private camera: T.Camera,
     readonly mobile = false,
   ) {
-    if (mobile) this.graphics = "auto";
-    try {
-      const g = localStorage.getItem(this.prefix + "rally-graphics"),
-        migrated = localStorage.getItem(this.prefix + "rally-graphics-v43");
-      this.graphics =
-        g === null || g === "balanced" || g === "ultra"
-          ? (g ?? "auto")
-          : initialGraphics(g, Boolean(migrated));
-      localStorage.setItem(this.prefix + "rally-graphics", this.graphics);
-      localStorage.setItem(this.prefix + "rally-graphics-v43", "1");
-      localStorage.removeItem(this.prefix + "rally-miniature-focus");
-    } catch {}
+    const g = readPreference("rally-graphics"),
+      migrated = readPreference("rally-graphics-v43");
+    this.graphics =
+      g === null || g === "balanced" || g === "ultra"
+        ? (g ?? "auto")
+        : initialGraphics(g, Boolean(migrated));
+    savePreference("rally-graphics", this.graphics);
+    savePreference("rally-graphics-v43", "1");
+    removePreference("rally-miniature-focus");
     this.resetTier();
     this.apply();
   }
@@ -122,9 +123,7 @@ export class MiniatureRenderer {
       this.graphics = graphics;
       this.resetTier();
     }
-    try {
-      localStorage.setItem(this.prefix + "rally-graphics", graphics);
-    } catch {}
+    savePreference("rally-graphics", graphics);
     this.apply();
   }
   resize(w: number, h: number) {

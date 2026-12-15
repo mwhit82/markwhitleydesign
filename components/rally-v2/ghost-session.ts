@@ -1,15 +1,17 @@
+import { readPreference, savePreference } from "./preferences";
+import { personalReplay } from "./personal-best";
 import type * as T from "three";
+
 import type { RallyWorld } from "./world";
 import {
   matchingReplay,
-  replayKey,
   type GhostSource,
   type Replay,
 } from "../rally-core/replay";
 import { timeOfDay } from "../rally-core/stages";
 import { cloneGhost } from "../rally-core/visual-resources";
 
-const sourceKey = "rally2:rally-ghost-source";
+const sourceKey = "rally-ghost-source";
 type GhostHost = Pick<
   RallyWorld,
   | "callbacks"
@@ -32,16 +34,14 @@ export class GhostSession {
   private controller: AbortController | null = null;
 
   constructor(private world: GhostHost) {
-    try {
-      const stored = localStorage.getItem(sourceKey);
-      if (
-        stored === "off" ||
-        stored === "personal" ||
-        stored === "leader" ||
-        stored === "rival"
-      )
-        this.source = stored;
-    } catch {}
+    const stored = readPreference(sourceKey);
+    if (
+      stored === "off" ||
+      stored === "personal" ||
+      stored === "leader" ||
+      stored === "rival"
+    )
+      this.source = stored;
   }
   cancelPending() {
     this.generation++;
@@ -68,9 +68,7 @@ export class GhostSession {
     this.source = source;
     this.visible = true;
     this.world.callbacks.ghostVisibility?.(true);
-    try {
-      localStorage.setItem(sourceKey, source);
-    } catch {}
+    savePreference(sourceKey, source);
   }
   async prepare() {
     this.clear();
@@ -94,19 +92,8 @@ export class GhostSession {
         replay = this.world.challenge.run;
         label = "Racing " + this.world.challenge.name;
       } else if (this.source === "personal") {
-        replay = JSON.parse(
-          localStorage.getItem(
-            "rally2:" + replayKey(this.world.selection, this.world.selected),
-          ) || "null",
-        );
-        if (
-          !matchingReplay(
-            replay,
-            this.world.selection,
-            this.world.selected,
-            this.world.best ?? undefined,
-          )
-        ) {
+        replay = personalReplay(this.world);
+        if (!replay) {
           this.world.callbacks.ghost?.(
             this.world.best
               ? "Set a new best to record your ghost"
@@ -178,26 +165,9 @@ export class GhostSession {
     }
   }
 
-  reference() {
-    let reference = this.replay;
-    if (!this.world.challenge && this.source === "off") {
-      try {
-        const personal = JSON.parse(
-          localStorage.getItem(
-            "rally2:" + replayKey(this.world.selection, this.world.selected),
-          ) || "null",
-        );
-        if (
-          matchingReplay(
-            personal,
-            this.world.selection,
-            this.world.selected,
-            this.world.best ?? undefined,
-          )
-        )
-          reference = personal;
-      } catch {}
-    }
-    return reference;
+  reference(personal: Replay | null = null) {
+    return !this.world.challenge && this.source === "off"
+      ? personal
+      : this.replay;
   }
 }

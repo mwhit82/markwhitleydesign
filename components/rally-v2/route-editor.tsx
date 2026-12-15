@@ -1,4 +1,5 @@
 "use client";
+import { savePreference } from "./preferences";
 import { useMemo, useState, useRef, type PointerEvent } from "react";
 import { stageCurve, stagePoints, type StageSelection } from "../rally-core/stages";
 import { yardPath } from "./setup";
@@ -263,9 +264,7 @@ export function RouteEditor({
         disabled={path.length < 3}
         onClick={() => {
           const yard = { path, features };
-          try {
-            localStorage.setItem("rally2:yard", JSON.stringify(yard));
-          } catch {}
+          savePreference("yard", JSON.stringify(yard));
           save({ ...selection, yard });
         }}
       >

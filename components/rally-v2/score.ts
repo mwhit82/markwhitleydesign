@@ -1,18 +1,43 @@
-import type { RaceResult } from "./leaderboard";
+import type { Eligibility } from "../rally-core/checkpoints";
+import type { Replay } from "../rally-core/replay";
+import type { StageSelection } from "../rally-core/stages";
+import { validAlias } from "./preferences";
+export type RaceResult = Eligibility & {
+  time: number;
+  penalty?: number;
+  trace: number[][];
+  replay?: Replay;
+  run: Promise<string | null>;
+};
+export type ScoreSave = {
+  attempt: RaceResult;
+  status: "saving" | "saved" | "failed" | "offline";
+};
 
-export function validAlias(name: string) {
-  return /^[\p{L}\p{N} _.-]{2,20}$/u.test(name.trim());
-}
-export function driverAlias() {
+export async function startRun(
+  selection: StageSelection,
+  car: number,
+  championship: boolean,
+): Promise<string | null> {
+  if (selection.yard) return null;
   try {
-    const saved = localStorage.getItem("rally2:name")?.trim();
-    if (saved && validAlias(saved)) return saved;
-  } catch {}
-  const generated = "Driver " + Math.floor(10000 + Math.random() * 90000);
-  try {
-    localStorage.setItem("rally2:name", generated);
-  } catch {}
-  return generated;
+    const response = await fetch("/api/rally/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        edition: "v2",
+        selection,
+        car,
+        ...(championship ? { championship: true } : {}),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) return null;
+    const { run } = await response.json();
+    return typeof run === "string" && run.length ? run : null;
+  } catch {
+    return null;
+  }
 }
 
 // One job per recorded attempt. Opening the board or looping a replay must

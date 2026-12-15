@@ -1,3 +1,4 @@
+import { readPreference } from "./preferences";
 import type { StageSelection, Weather } from "../rally-core/stages";
 import type { Yard } from "../rally-core/destinations";
 export const weatherDetail: Record<Weather, string> = {
@@ -24,7 +25,7 @@ export const yardPath: [number, number][] = [
 export function sandbox(): StageSelection {
   let yard: Yard = { path: yardPath, features: 2 };
   try {
-    const value = JSON.parse(localStorage.getItem("rally2:yard") || "null");
+    const value = JSON.parse(readPreference("yard") || "null");
     if (
       value &&
       Array.isArray(value.path) &&

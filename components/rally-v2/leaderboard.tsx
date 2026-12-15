@@ -4,17 +4,9 @@ import { compatibleCar } from "../rally-core/stages";
 import { useEffect, useRef, useState } from "react";
 import { cars } from "../rally-core/data";
 import { boardKey, timeOfDay, type StageSelection } from "../rally-core/stages";
-import { type Eligibility } from "../rally-core/checkpoints";
 import { matchingReplay } from "../rally-core/replay";
 import type { Replay } from "../rally-core/replay";
 import { useBoardPeriod } from "../rally-core/board-period";
-export type RaceResult = Eligibility & {
-  time: number;
-  penalty?: number;
-  trace: number[][];
-  replay?: Replay;
-  run: Promise<string | null>;
-};
 type Entry = {
   rank: number;
   name: string;
