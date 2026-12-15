@@ -183,14 +183,16 @@ const highlights = `
   vec3 sky=mix(horizonTint,skyTint,smoothstep(.0,.82,ray.y));
   sky=mix(sky,horizonTint*1.36,cloud*.76);
   sky=mix(sky,treeTint*(.55+.75*cover.g),crowns);
-  float solarGlint=pow(max(.0,dot(solarAxis,ray)),75.);
+  float alignment=max(.0,dot(solarAxis,ray));
+  float solarGlint=.8*pow(alignment,115.)+.2*pow(alignment,16.);
+  sky+=horizonTint*.18*pow(max(0.,1.-abs(ray.y)),6.)*(1.-crowns);
   vec3 reflected=mix(soilTint*.55,sky,above)+horizonTint*solarGlint*1.85;
   float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
   float fresnel=edge*edge*edge;
   #ifdef RALLY_GLASS
     float strength=.22+.47*fresnel;
   #else
-    float strength=.041+.21*fresnel;
+    float strength=.059+.28*fresnel;
   #endif
   outgoingLight+=reflected*strength*daylight*(1.+waterFilm*.53)*(1.-coverage);
   #ifdef RALLY_GLASS

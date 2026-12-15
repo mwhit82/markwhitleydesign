@@ -118,14 +118,105 @@ export function brakeForce(speed: number, throttle: number) {
 // Steering rack, rear traction, damper response and engine harmonic.
 // Impreza, Escort, Celica, Delta, Sierra, Golf, 205, Clio.
 const cars = [
-  [1,1,1,.94],[1.035,.96,1.08,1.06],[.97,1.06,.93,.99],[1.05,.98,1.12,1.1],
-  [.98,.9,.87,.91],[1.02,1.08,1.03,1.18],[1.075,.95,1.16,1.23],[1.04,1.045,1.1,1.14]
-].map(([rack,rear,damping,harmonic])=>({rack,rear,damping,harmonic}));
-export const character=(index:number)=>cars[index]??cars[0];
+  [1, 1, 1, 0.94],
+  [1.035, 0.96, 1.08, 1.06],
+  [0.97, 1.06, 0.93, 0.99],
+  [1.05, 0.98, 1.12, 1.1],
+  [0.98, 0.9, 0.87, 0.91],
+  [1.02, 1.08, 1.03, 1.18],
+  [1.075, 0.95, 1.16, 1.23],
+  [1.04, 1.045, 1.1, 1.14],
+].map(([rack, rear, damping, harmonic]) => ({ rack, rear, damping, harmonic }));
+export const character = (index: number) => cars[index] ?? cars[0];
 
-export function tyreResponse(car:number,stage:string,weather:string,speed:number,lateral:number,steer:number){
- const loose=weather==="snow"||stage==="alpine"?.91:stage==="forest"&&weather==="rain"?.94:stage==="desert"?.96:stage==="mountain"?1.045:1;
- const slip=Math.min(1,Math.abs(lateral)/Math.max(5,Math.abs(speed)));
- const counter=Math.max(0,-Math.sign(lateral)*steer);
- return character(car).rear*loose*(1+slip*slip*(.16+counter*.34));
+export function tyreResponse(
+  car: number,
+  stage: string,
+  weather: string,
+  speed: number,
+  lateral: number,
+  steer: number,
+) {
+  const loose =
+    weather === "snow" || stage === "alpine"
+      ? 0.91
+      : stage === "forest" && weather === "rain"
+        ? 0.94
+        : stage === "desert"
+          ? 0.96
+          : stage === "mountain"
+            ? 1.045
+            : 1;
+  const slip = Math.min(1, Math.abs(lateral) / Math.max(5, Math.abs(speed)));
+  const counter = Math.max(0, -Math.sign(lateral) * steer);
+  return (
+    character(car).rear * loose * (1 + slip * slip * (0.16 + counter * 0.34))
+  );
+}
+
+// A short steering history stores the loaded outside axle. Only a deliberate
+// change of direction while moving releases that load into the next corner.
+export class AxleLoad {
+  private lean = 0;
+  private pedal = 0;
+  grip = 1;
+  yaw = 1;
+  bite = 1;
+  reset() {
+    this.lean = this.pedal = 0;
+    this.grip = this.yaw = this.bite = 1;
+  }
+  update(
+    dt: number,
+    car: number,
+    speed: number,
+    lateral: number,
+    steer: number,
+    gas: number,
+    brake: number,
+    grounded: boolean,
+  ) {
+    if (!grounded || speed < 4) {
+      this.reset();
+      return;
+    }
+    const front = car >= 5,
+      rear = car === 4;
+    const speedWeight = Math.min(1, (speed - 4) / 10);
+    const catchSlide = Math.max(
+      0,
+      1 - Math.abs(lateral) / Math.max(6, speed * 0.84),
+    );
+    const flick = Math.max(0, -this.lean * steer) * speedWeight * catchSlide;
+    const transfer =
+      (Math.max(0, this.pedal - gas) * 0.72 + brake * 0.65) *
+      speedWeight *
+      catchSlide;
+    const drive = gas * Math.abs(steer) * speedWeight;
+    this.lean += (steer - this.lean) * (1 - Math.exp(-dt * 6));
+    this.pedal += (gas - this.pedal) * (1 - Math.exp(-dt * 8));
+    this.grip =
+      (1 + drive * (front ? (car === 6 ? 1.15 : 1.8) : rear ? -0.3 : 0.05)) *
+      (1 - 0.24 * transfer - 0.2 * flick);
+    this.yaw =
+      1 +
+      flick * (front ? 0.39 : rear ? 0.59 : 0.48) +
+      transfer * (front ? 0.19 : 0.13) +
+      drive * (front ? -0.06 : rear ? 0.12 : 0.012) * catchSlide;
+    this.bite =
+      1 +
+      drive * (front ? (car === 6 ? 0.9 : 1.12) : rear ? -0.36 : 0.12) -
+      transfer * 0.16;
+  }
+}
+
+export function saturation(seconds: number) {
+  return 1 - Math.exp(-Math.max(0, seconds) / 16);
+}
+export function roadGrip(weather: string, seconds: number, error: number) {
+  const packed = Math.max(0, 1 - (error * error) / 6.25);
+  const wet = weather === "rain",
+    snow = weather === "snow";
+  const depth = wet || snow ? saturation(seconds) : 0;
+  return 1 + 0.056 * packed - depth * (1 - 0.8 * packed) * (wet ? 0.115 : 0.15);
 }

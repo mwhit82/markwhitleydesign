@@ -684,7 +684,7 @@ export function landmark(s: StageSelection, variant: number) {
   // Bake contact darkening into the single building batch. Night windows
   // use a colour mask rather than adding real-time lights to the course.
   const { position, color } = mesh.geometry.attributes;
-  const night = s.timeOfDay === "night";
+  const night = s.timeOfDay === "night" || s.timeOfDay==="sunset";
   const windows = new Set([0xffd586, 0xf6cb74, 0xffc679]);
   const tint = new T.Color();
   const lit = new Float32Array(position.count);

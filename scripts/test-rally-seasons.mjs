@@ -2017,3 +2017,37 @@ test("Performance report captures stalls and quality shifts, excludes pauses and
   assert.match(lines[0], /^Run 13 .*46 fps .*p95 17 ms .*1 stall .*peak 320 ms .*High → Balanced/);
   assert.match(lines.at(-1), /^Run 2 /);
 });
+
+test("V2 axle loads distinguish powered slides, lift-off, flicks and a neutral reset", async () => {
+  const { AxleLoad } = await load("rally-v2/driving");
+  for (const hz of [30, 60, 120]) {
+    const input = (car, steer, gas, brake, active=true) => {
+      const rig = new AxleLoad();
+      for (let i=0;i<hz/2;i++) rig.update(1/hz, car, 20, 0, -1, 1, 0, true);
+      rig.update(1/hz, car, 20, 0, steer, gas, brake, active);
+      return rig;
+    };
+    for (let i=0;i<8;i++) {
+      const power=input(i,-1,1,0);
+      assert.ok(input(i,1,1,0).yaw>power.yaw);
+      assert.ok(input(i,-1,0,.55).grip<input(i,-1,0,0).grip);
+      assert.equal(input(i,-1,1,0,false).yaw,1);
+      power.reset();
+      assert.equal(power.grip,1);
+    }
+    assert.ok(input(4,-1,1,0).grip<input(0,-1,1,0).grip);
+    assert.ok(input(0,-1,1,0).grip<input(5,-1,1,0).grip);
+  }
+});
+
+test("Surface grip depends on the drawn line and elapsed conditions", async () => {
+  const { roadGrip, saturation } = await load("rally-v2/driving");
+  for(const weather of ["rain","snow"]){
+    assert.ok(roadGrip(weather,25,3)<roadGrip(weather,2,3));
+    assert.ok(roadGrip(weather,25,0)>roadGrip(weather,25,3));
+    assert.ok(roadGrip(weather,600,4)>=.85);
+  }
+  assert.equal(roadGrip("clear",1,0),roadGrip("clear",60,0));
+  assert.equal(saturation(0),0);
+  assert.ok(saturation(20)<saturation(40));
+});

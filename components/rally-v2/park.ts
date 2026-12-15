@@ -174,7 +174,7 @@ function teamMark(stand: T.Group) {
   }
 }
 const roof = new T.CylinderGeometry(0.085, 0.707, 1, 4, 1, false, Math.PI / 4);
-export function servicePark(a: Atmosphere) {
+export function servicePark(a: Atmosphere,lit=false) {
   const { center, angle } = a.layout,
     stand = new T.Group();
   stand.name = "service-park";
@@ -401,7 +401,21 @@ export function servicePark(a: Atmosphere) {
       0,
       -0.45,
     );
-  stand.add(m.mesh("service-bays"));
+  if(lit) for(const side of [-1,1])for(const z of [-3.9,0,3.9]){
+    m.part(0xffefb6,side*3.06,3.49,z,.12,.14,1.95);
+    m.part(0xffefb6,side*5.5,3.52,z,3.8,.14,.11);
+  }
+  const bays=m.mesh("service-bays");
+  if(lit)bays.material.onBeforeCompile=shader=>{
+    shader.vertexShader="varying float workLight;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      vec2 d=vec2(abs(position.x)-4.25,mod(position.z+1.95,3.9)-1.95);
+      workLight=(1.-smoothstep(.1,3.4,length(d)))*(1.-smoothstep(2.,4.,position.y));
+      if(abs(position.y-3.5)<.1 && color.r>.95 && color.g>.75) workLight=4.;
+    `);
+    shader.fragmentShader="varying float workLight;\n"+shader.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+      totalEmissiveRadiance+=vec3(1.,.78,.49)*workLight*(.08+diffuseColor.rgb*.86);`);
+  };
+  stand.add(bays);
   return stand;
 }
 

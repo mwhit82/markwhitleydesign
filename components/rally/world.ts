@@ -9,7 +9,7 @@ import {RouteIndex} from './route-index';
 import {gradeHeight} from "./jumps";
 import {sitesFor,climbs,type Site} from "../rally-v2/landmarks";
 import {DriveInput} from "../rally-v2/drive-input";
-import {character, tyreResponse, carrySlide, cornerGrip, frontBite, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
+import {AxleLoad,roadGrip,character, tyreResponse, carrySlide, cornerGrip, frontBite, brakeForce, pace, powerGain, turnGain, vergeDrag, steeringAuthority, edgeTurn, deflect} from '../rally-v2/driving';
 import {Crest,Relief} from '../rally-v2/crest';
 import {mobileRendering,raceZoom} from '../rally-v2/mobile';
 import {RenderMetrics} from './render-metrics';
@@ -151,6 +151,7 @@ export class RallyWorld {
   private subtitleUntil=0;
   private subtitleText="";
   private showSubtitle(text:string){if(text!==this.subtitleText){this.subtitleText=text;this.callbacks.subtitle?.(text);}}
+  private readonly load=new AxleLoad();
   private returning=false;
   private guidance():Turn|undefined{
     if(!this.pace)return;
@@ -257,6 +258,7 @@ export class RallyWorld {
   lapTimes:number[]=[];
   resultReplay:Replay|null=null;
   replayClock=0;
+  captureFrame?:()=>void;
   cinematic=true;
   private director=new ReplayDirector();
   get directing(){return this.cinematic && this.watchingReplay && !!this.presentation && !this.atmosphere.reduced;}
@@ -949,6 +951,7 @@ export class RallyWorld {
   resetPosition() {
     this.followReady=false;
     this.crest?.reset();
+    this.load?.reset();
     this.presentation?.recover();
     this.visual?.resetPods();
     this.surfaceEffects?.drag.reset();
@@ -1223,6 +1226,9 @@ export class RallyWorld {
       const paceScale = seasonal ? pace : 1;
       const lateral=this.velocity.x*forward.z-this.velocity.z*forward.x;
       if(seasonal){
+        this.load.update(dt,this.selected,speed,lateral,steer,throttle,brake,!hand&&!this.crest.airborne);
+        const guide=this.presentation?.guide?.[road.index];
+        if(guide && !hand && road.distance<5.6)tuning.grip*=this.load.grip*roadGrip(this.selection.weather,this.time,Math.hypot(guide.x-this.vehicle.position.x,guide.z-this.vehicle.position.z));
         tuning.drag = vergeDrag(this.selection.yard?Math.min(7,road.distance):road.distance,hand);
         if (!hand) tuning.grip = cornerGrip(tuning.grip, speed, lateral, steer, throttle, brake)*tyreResponse(this.selected,this.selection.stage,this.selection.weather,speed,lateral,steer);
       }
@@ -1230,13 +1236,13 @@ export class RallyWorld {
       this.rpm = motor.rpm;
       this.limited = motor.limited;
       const yaw = -steer *
-        c.steer * (seasonal?Math.max(1,sensitivity)*turnGain*character(this.selected).rack*(steer*lateral<0?1.06:1):1) * (seasonal&&this.crest.airborne?.16:1) *
+        c.steer * (seasonal?Math.max(1,sensitivity)*turnGain*this.load.yaw*character(this.selected).rack*(steer*lateral<0?1.06:1):1) * (seasonal&&this.crest.airborne?.16:1) *
         (seasonal ? steeringAuthority(speed, throttle, brake, road.distance>5.6) : Math.min(Math.abs(speed) / 7, 1) * Math.sign(speed || 1)) *
         dt;
       this.angle += yaw;
       // Front axle bite redirects momentum immediately while leaving the rear free.
       if(seasonal && !hand && !this.crest.airborne && speed>3 && yaw){
-        const bite=yaw*frontBite(speed,lateral,steer,throttle)*Math.min(1,(speed-3)/10);
+        const bite=yaw*this.load.bite*frontBite(speed,lateral,steer,throttle)*Math.min(1,(speed-3)/10);
         const {x,z}=this.velocity;
         this.velocity.x=x*Math.cos(bite)+z*Math.sin(bite);
         this.velocity.z=z*Math.cos(bite)-x*Math.sin(bite);
@@ -1552,6 +1558,7 @@ export class RallyWorld {
       }
     }
     this.metrics.begin();this.presentation?.update(this,activeCamera,effectDt,braking||hand,steer,hand);this.miniature.render(activeCamera,frameDt,this.mode==='race'||!!this.presentation&&(this.mode==='countdown'||replaying),this.metrics.gpuMs);this.metrics.end(frameDt,this.mode==='race',this.presentation?this.miniature.profile:'');
+    this.captureFrame?.();
     if(this.waitingForCarFrame){
       this.waitingForCarFrame=false;
       this.callbacks.vehicleLoading?.(false);

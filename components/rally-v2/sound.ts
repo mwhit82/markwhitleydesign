@@ -51,6 +51,7 @@ export class SeasonalSound {
   stream = 0;
   traffic = 0;
   waterPan = 0;
+  doppler=1;
   private echo?:DelayNode;
   private reflection?:GainNode;
   private gearbox?:BiquadFilterNode;
@@ -281,7 +282,7 @@ export class SeasonalSound {
       source
         .connect(filter)
         .connect(level)
-        .connect(i === 5 ? this.creek : master);
+        .connect(i === 5 ? this.creek : i===4?this.engine:master);
       source.start(0, (i * 0.53) % 3);
       this.layers.push({ source, filter, level });
     }
@@ -346,10 +347,11 @@ export class SeasonalSound {
       target(this.gearbox.frequency,390+speed*42+gear*58,.035);
       target(this.whine.gain,speedFactor*(.077+.066*(1-pedal)),.054);
     }
-    m.rate*=1+(harmonic-1)*.34;
+    m.rate*=(1+(harmonic-1)*.73)*this.doppler;
+    if(race && car<5 && lift)m.lift*=1.6;
     target(
       this.motor.frequency,
-      (r * 0.62 + 29 * m.rate) * harmonic,
+      (r * 0.62 + 29 * m.rate) * harmonic*this.doppler,
       0.045,
     );
     target(
@@ -457,6 +459,9 @@ export class SeasonalSound {
           a.exponentialRampToValueAtTime(.004,t+.094);
           a.linearRampToValueAtTime(.039*duck,t+.115);
           l.filter.frequency.setValueAtTime(1370,t+.118);
+          a.exponentialRampToValueAtTime(.003,t+.143);
+          a.linearRampToValueAtTime(.027*speedFactor,t+.155);
+          l.filter.frequency.setValueAtTime(940,t+.155);
         }
       }
       a.exponentialRampToValueAtTime(

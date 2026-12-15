@@ -1,3 +1,4 @@
+import {coverage} from "./coverage";
 import { createRange } from "./range-sky";
 import { Supporters } from "./supporters";
 import { daylight, followHaze } from "./daylight";
@@ -31,6 +32,7 @@ import {
 } from "./landscape";
 import { Air } from "./air";
 import { WheelTracks } from "./tracks";
+import { saturation } from "./driving";
 import { seasonalRoad, surfaces } from "./road";
 import { valueNoise } from "./noise";
 import { RunningGear } from "./running-gear";
@@ -232,6 +234,10 @@ export class SeasonalPresentation {
   createSupporters() {
     return new Supporters();
   }
+  guide?: T.Vector3[];
+  private readonly moisture={value:0};
+  private pools:{face:T.Mesh;rx:number;rz:number}[]=[];
+  private crew?:ReturnType<typeof coverage>;
   private generation = 0;
   private field?: Field;
   private fx?: SurfaceEffects;
@@ -322,7 +328,7 @@ export class SeasonalPresentation {
     s: StageSelection,
   ) {
     if (!isScenic(s.stage)) return false;
-    seasonalRoad(ctx, points, s, s.stage);
+    this.guide=seasonalRoad(ctx, points, s, s.stage);
     return true;
   }
   get hasWake() {
@@ -375,34 +381,41 @@ export class SeasonalPresentation {
     const stage = w.selection.stage;
     const wet = w.selection.weather === "rain",
       night = w.selection.timeOfDay === "night";
+    if(!w.selection.yard && !w.atmosphere.reduced && !night && (mountainStage(w.selection)||stage==="desert"&&!w.selection.region)){
+      this.crew=coverage();w.root.add(this.crew.body);
+    }
     this.fx = fx;
     this.sound.selection = w.selection;
     this.clock = 0;
 
     roadFinish(road, wet, w.miniature.mobile);
-    this.powder.value = 0;
+
+    this.moisture.value=this.powder.value = 0;
     if (isScenic(stage)) {
       const layer = road.material as T.MeshStandardMaterial;
       const mobile=w.miniature.mobile;
+      const extent={value:courseScale(w.selection)};
       layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course")+(mobile?"-mobile":"");
       layer.onBeforeCompile = (shader) => {
         shader.uniforms.elapsed = this.lightTime;
+        shader.uniforms.rainDepth=this.moisture;shader.uniforms.courseExtent=extent;
         // The base plane has only four vertices. Evaluate the same moving
         // cloud cover as the terrain using continuous world-space road UVs.
         shader.fragmentShader =
-          "uniform float elapsed;\n" +
+          "uniform float elapsed,rainDepth,courseExtent;\n" +
           shader.fragmentShader.replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-            vec2 ground=(vMapUv-.5)*vec2(170.,-160.);
+            vec2 ground=(vMapUv-.5)*vec2(170.,-160.)*courseExtent;
             float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
+            shade*=1.-rainDepth*(.12+.065*sin(ground.x*.44+ground.y*.36));
             diffuseColor.rgb*=shade;`,
           );
         if(wet&&mobile)shader.fragmentShader=shader.fragmentShader.replace(
           "diffuseColor.rgb*=shade;",
           `diffuseColor.rgb*=shade;
            float rainFilm=(1.-smoothstep(.025,.114,diffuseColor.g))*(.52+.48*sin(ground.y*1.3+sin(ground.x*.8)+elapsed*.86));
-           diffuseColor.rgb+=vec3(.038,.062,.091)*rainFilm*rainFilm;`);
+           diffuseColor.rgb+=vec3(.038,.062,.091)*rainFilm*rainFilm*(.45+rainDepth);`);
         if (wet&&!mobile)
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <roughnessmap_fragment>",
@@ -410,7 +423,7 @@ export class SeasonalPresentation {
             // Darker pockets in the baked gravel catch a broken sky reflection.
             float film=1.-smoothstep(.031,.095,diffuseColor.g+.055*(texelRoughness.r-.49));
             float ripple=.87+.13*sin(ground.y*2.3+sin(ground.x*1.4)+elapsed*1.12);
-            film*=ripple;
+            film*=ripple*(.55+.45*rainDepth);
             roughnessFactor=mix(.69,roughnessFactor*.56,film);
             totalEmissiveRadiance+=vec3(.068,.093,.129)*film*film*shade;`,
           );
@@ -492,7 +505,7 @@ export class SeasonalPresentation {
     const snowy = stage === "alpine" || w.selection.weather === "snow";
     finishSurface(w.atmosphere.finishLane, snowy ? "alpine" : stage, wet);
     if (w.selection.tour) {
-      const park = servicePark(w.atmosphere);
+      const park = servicePark(w.atmosphere,night||w.selection.timeOfDay==="sunset");
       if (!w.atmosphere.reduced)
         this.fireworks = fireworks(park, w.miniature.mobile);
     }
@@ -657,6 +670,7 @@ export class SeasonalPresentation {
       );
       const mirror = this.water?.group.children[0] as
         T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined;
+      this.pools=faces.map((face,i)=>({face,rx:fx.puddles[i].rx,rz:fx.puddles[i].rz}));
       this.shallows = new Shallows(faces, night, mirror?.material);
       fx.useWheelSpray = !w.atmosphere.reduced;
       w.root.add(this.shallows.sheets);
@@ -746,6 +760,7 @@ export class SeasonalPresentation {
       for (const o of effects) o.visible = true;
       tracks.setDrawRange(0, 12);
       this.range?.update(camera, 17);
+      if(this.crew){this.crew.body.position.copy(focus);this.crew.body.visible=true;}
       // Stage the start and upcoming scenery batches while the loading UI is up.
       for (const index of this.field ? [35, 105, 175, 325, 510] : [35]) {
         const point = w.points[index];
@@ -755,6 +770,7 @@ export class SeasonalPresentation {
         checkpoints.preview(() => r.render(w.scene, camera));
       }
     } finally {
+      if(this.crew)this.crew.body.visible=false;
       restoreRims?.();
       r.shadowMap.autoUpdate = shadows;
       r.setScissor(scissor);
@@ -795,19 +811,33 @@ export class SeasonalPresentation {
       reduced = w.atmosphere.reduced;
     const speed = w.velocity.length();
     this.clock += dt;
-    this.lightTime.value = reduced ? 0 : this.clock;
+    const raceTime=w.mode==="finished"&&w.replayEnabled?w.replayClock:w.mode==="garage"?0:w.time;
+    this.lightTime.value = reduced ? 0 : raceTime;
+    if(this.field)this.field.cloudTime.value=this.lightTime.value;
+    this.moisture.value=w.selection.weather==="rain"?saturation(raceTime):0;
+    if(this.fx)for(let i=0;i<this.pools.length;i++){
+      const {face,rx,rz}=this.pools[i],pool=this.fx.puddles[i];
+      const spread=.73+.27*this.moisture.value;
+      pool.rx=rx*spread;pool.radius=pool.rz=rz*spread;
+      face.scale.set(pool.rx,pool.rz,1);
+    }
     if (this.haze) {
       const { fog, near, far } = this.haze;
       if (w.mode === "garage") {
         fog.near = near;
         fog.far = far;
-      } else followHaze(fog, camera, p, near, far);
+      } else {
+        const mist=/rain|fog|snow/.test(w.selection.weather);
+        const bank=reduced?0:(.5+.5*Math.sin(raceTime*.39+p.z*.023))*(mist?.19:.045);
+        followHaze(fog,camera,p,near-bank*9,far-(far-near)*bank);
+      }
     }
     this.sky?.position.copy(camera.position);
     this.range?.update(
       camera,
-      w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),
+      w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),this.lightTime.value,
     );
+    this.crew?.update(camera,p,raceTime,!low&&!reduced&&(w.mode==="race"||w.mode==="finished"&&w.replayEnabled&&!w.directing));
     this.clearSightline(p, camera);
     if (w.selection.timeOfDay === "night") {
       this.lampDriver.copy(p);
@@ -824,7 +854,7 @@ export class SeasonalPresentation {
     if (this.sun) {
       this.sun.intensity =
         this.sunlight *
-        (reduced ? 1 : 0.94 + 0.06 * Math.cos(this.clock * 0.38));
+        (reduced ? 1 : 0.94 + 0.06 * Math.cos(this.lightTime.value * 0.38));
       const target = this.sun.target;
       target.position.set(Math.round(p.x / 3) * 3, 0, Math.round(p.z / 3) * 3);
       this.sun.position.copy(target.position).add(this.sunDirection);
@@ -842,17 +872,22 @@ export class SeasonalPresentation {
 
     w.atmosphere.supporters?.update(
       camera,
-      this.lightTime.value,
+      reduced?0:this.clock,
       !reduced &&
         (w.mode === "race" || w.mode === "celebrating" || w.mode === "finished")
         ? p
-        : undefined,
+        : undefined, w.inFlight ? 1 : Math.min(1,speed/24)*.6,
     );
     const racing = w.mode === "race",
       sound = this.sound;
     const slip = Math.abs(
       w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle),
     );
+    if(w.directing){
+      const eye=camera.position;
+      const radial=((eye.x-p.x)*w.velocity.x+(eye.z-p.z)*w.velocity.z)/Math.max(1,eye.distanceTo(p));
+      sound.doppler=343/(343-T.MathUtils.clamp(radial,-30,30));
+    }else sound.doppler=1;
     sound.slip = slip / 7;
     const driving =
       racing || (w.mode === "finished" && w.replayEnabled && !!w.resultReplay);
@@ -880,12 +915,7 @@ export class SeasonalPresentation {
       camera,
       groundMotion || w.mode === "paused" ? w.velocity : undefined,
     );
-    const elapsed = replaying
-      ? w.replayClock
-      : w.mode === "garage"
-        ? 0
-        : w.time;
-    this.powder.value = reduced ? 0 : 1 - Math.exp(-elapsed / 22);
+    this.powder.value = saturation(raceTime);
     const bladeTime = replaying
       ? w.replayClock
       : racing || w.mode === "paused"
@@ -1013,6 +1043,7 @@ export class SeasonalPresentation {
     }
   }
   clearStage() {
+    this.crew=undefined;this.pools=[];this.guide=undefined;
     this.generation++;
     this.ready = Promise.resolve();
     this.water?.group.removeFromParent();

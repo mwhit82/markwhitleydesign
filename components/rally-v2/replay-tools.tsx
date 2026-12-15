@@ -101,6 +101,7 @@ export function ReplayTools({
   useEffect(() => {
     if (slider.current) slider.current.value = String(world.replayClock);
   }, [clock, world]);
+  const release = useRef<(() => void) | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false),
     [paused, setPaused] = useState(false),
@@ -111,7 +112,7 @@ export function ReplayTools({
       if (rec) {
         rec.onstop = null;
         if (rec.state !== "inactive") rec.stop();
-        rec.stream?.getTracks().forEach((t) => t.stop());
+        release.current?.();
       }
     },
     [],
@@ -127,7 +128,41 @@ export function ReplayTools({
     if (!type || !run) return;
     let stream: MediaStream | undefined;
     try {
-      stream = canvas.captureStream(30);
+      // Copy synchronously after WebGL draws, while the back buffer is valid.
+      // The orthographic replay always centres the vehicle.
+      const portrait = document.createElement("canvas");
+      portrait.width = world.miniature.mobile ? 540 : 720;
+      portrait.height = (portrait.width * 16) / 9;
+      const ctx = portrait.getContext("2d", { alpha: false });
+      if (!ctx) throw Error("Canvas unavailable");
+      stream = portrait.captureStream(30);
+      const engine = world.muted ? undefined : world.audio?.clipAudio();
+      release.current = () => {
+        world.captureFrame = undefined;
+        engine?.disconnect();
+        stream?.getTracks().forEach((t) => t.stop());
+        release.current = null;
+      };
+      if (engine?.track) stream.addTrack(engine.track);
+      let next = performance.now();
+      world.captureFrame = () => {
+        const now = performance.now();
+        if (now < next - 1) return;
+        next = Math.max(now, next + 1000 / 30);
+        const width = Math.min(canvas.width, (canvas.height * 9) / 16);
+        const height = (width * 16) / 9;
+        ctx.drawImage(
+          canvas,
+          (canvas.width - width) / 2,
+          (canvas.height - height) / 2,
+          width,
+          height,
+          0,
+          0,
+          portrait.width,
+          portrait.height,
+        );
+      };
       const rec = new MediaRecorder(stream, {
         mimeType: type,
         videoBitsPerSecond: 4200000,
@@ -137,7 +172,7 @@ export function ReplayTools({
         if (e.data.size) parts.push(e.data);
       };
       rec.onstop = () => {
-        stream?.getTracks().forEach((t) => t.stop());
+        release.current?.();
         recorder.current = null;
         setRecording(false);
         if (parts.length)
@@ -157,6 +192,7 @@ export function ReplayTools({
         if (rec.state === "recording") rec.stop();
       }, 5500);
     } catch {
+      release.current?.();
       stream?.getTracks().forEach((t) => t.stop());
       setError(true);
     }
@@ -182,7 +218,7 @@ export function ReplayTools({
         <button
           disabled={recording}
           onClick={clip}
-          title="Download a silent 5.5 second highlight"
+          title="Save a vertical highlight with engine audio when sound is on"
         >
           {recording ? "Recording…" : error ? "Retry clip" : "Save clip"}
         </button>

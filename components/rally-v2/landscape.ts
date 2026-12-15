@@ -3,7 +3,7 @@ import { stageCalls } from "./navigation";
 import { roadside, chevrons } from "./roadside";
 import { windScale } from "./air";
 import { canyonLandmark, desertProp, sandstoneGrain, shadeCanyon } from "./badlands";
-import { spectatorRail } from "./park";
+import { Model,spectatorRail } from "./park";
 import { groundContacts, shadeDirect, sunlightShadows, tuft } from "./undergrowth";
 import { TerrainWindow } from "./terrain-window";
 import { valueNoise } from "./noise";
@@ -492,6 +492,7 @@ export class Field {
   cells: Cell[] = [];
   crowds: T.Vector3[] = [];
   wind = { value: 0 };
+  readonly cloudTime={value:0};
   private driver = { value: new T.Vector3() };
   private projection = new T.Matrix4();
   private currentProjection = new T.Matrix4();
@@ -982,7 +983,7 @@ export class Field {
           vColor.rgb=mix(vColor.rgb,vec3(.79,.85,.92),.36*powder*smoothstep(.2,.72,vColor.b));`);
       }
       if (this.mobile) shader.fragmentShader = shadeDirect(shader.fragmentShader);
-      shader.uniforms.drift = wind;
+      shader.uniforms.drift = this.cloudTime;
       shader.vertexShader =
         "uniform float drift;\n" +
         shader.vertexShader.replace(
@@ -1082,8 +1083,8 @@ export class Field {
     };
     // The Blender cabin mesh has separate glass panels and timber mullions.
     // Keep the existing instance batches, varying the occupied rooms per lodge.
-    const cabin = night ? matte(.81) : still;
-    if (night) {
+    const cabin = night || world.selection.timeOfDay==="sunset" ? matte(.81) : still;
+    if (cabin!==still) {
       cabin.onBeforeCompile = (shader, renderer) => {
         still.onBeforeCompile(shader,renderer);
         shader.vertexShader = "varying float room;\n" + shader.vertexShader.replace(
@@ -1097,10 +1098,23 @@ export class Field {
           room=pane ? .15+.85*smoothstep(-.85,.42,sin(seed)) : 0.;`);
         shader.fragmentShader = "varying float room;\n" + shader.fragmentShader.replace(
           "#include <emissivemap_fragment>",
-          "#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.4,.61,.19)*room;");
+          "#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.55,.71,.24)*room;");
       };
     }
     const moving = matte(0.79);
+    const marshal=matte(.75);
+    marshal.onBeforeCompile=shader=>{
+      shader.uniforms.driver=driver;shader.uniforms.clock=wind;
+      shader.vertexShader="uniform vec3 driver;uniform float clock;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      vec3 at=instanceMatrix[3].xyz;
+      float nearby=1.-smoothstep(9.,30.,distance(driver.xz,at.xz));
+      float phase=clock*5.6+at.x+.73*at.z;
+      if(position.x>=-.04&&position.y>1.1){
+        float angle=-.23+nearby*.43*sin(phase);
+        transformed.xy=vec2(0.,1.23)+mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(position.xy-vec2(0.,1.23));
+        transformed.z+=max(0.,position.x)*(.12+.18*nearby)*sin(phase*1.7-position.x*3.);
+      }`);
+    };
     moving.onBeforeCompile = (shader) => {
       shader.uniforms.driver = driver;
       shader.uniforms.clock = wind;
@@ -1116,6 +1130,7 @@ export class Field {
        if(position.y>2.){
          transformed.z+=position.x*(.19*gust*sin(phase+position.x*3.)+.27*proximity);
          transformed.y+=position.x*.12*cos(phase*.76);
+
        }else if(position.y<1.98){
          vec2 look=normalize((driver-p).xz+vec2(.001));
          float a=dot(look,normalize(instanceMatrix[0].xz))*.94*proximity;
@@ -1314,19 +1329,40 @@ export class Field {
         sandstone.map = grain ?? null;
         sandstone.onBeforeCompile = still.onBeforeCompile;
       }
-      const geometry = key === "bend" ? chevrons() : key === "wildlife" ? animal(world.selection) : key === "roadside" ? roadside(world.selection) : key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
+      let geometry = key === "bend" ? chevrons() : key === "wildlife" ? animal(world.selection) : key === "roadside" ? roadside(world.selection) : key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
         key === "grit"
           ? pebble
           : source instanceof T.Mesh
             ? source.geometry
             : undefined);
       if (!geometry) continue;
+      if(key==="marshalFlag"){
+        // One batch per sector, including the sleeve, hand and chequered cloth.
+        const m=new Model(),navy=0x17212d,orange=0xf3651a;
+        const ball=new T.SphereGeometry(.5,7,5);
+        for(const k of [-1,1]){
+          m.part(navy,-.37+k*.14,.51,0,.21,1,.24,0,0,k*.09);
+          m.part(navy,-.37+k*.18,.1,.06,.22,.18,.39);
+          m.part(orange,-.37+k*.29,1.32,0,.17,.6,.22,0,0,k*.26);
+        }
+        m.part(orange,-.37,1.27,0,.56,.8,.39);
+        for(const y of [1.06,1.42])m.part(0xfaf2bc,-.37,y,0,.57,.075,.402);
+        m.part(0xb67452,-.37,1.82,0,.36,.45,.36,0,0,0,ball);
+        m.part(navy,-.37,1.99,.06,.42,.17,.47,0,0,0,ball);
+        m.part(navy,-.015,1.27,0,.15,.41,.15);
+        m.part(0xf8eed9,0,1.95,0,.06,1.72,.06);
+        for(let col=0;col<6;col++)for(let row=0;row<3;row++)
+          m.part((col+row)%2?navy:0xfff8ed,.125+col*.25,2.68-row*.25,0,.25,.028,.25);
+        ball.dispose();
+        const official=m.mesh("official");
+        official.material.dispose();geometry=official.geometry;
+      }
       const detail = groundCover.test(key);
       const mesh = new T.InstancedMesh(
         geometry,
         key === "lodge" || key === "chalet" || key==="workshop" ? cabin : eroded && sandstone
           ? sandstone
-          : /^(marshalFlag|windsock)/.test(key)
+          : key==="marshalFlag"?marshal:key==="windsock"
             ? moving
             : botanical.test(key)
               ? leaf
@@ -1441,6 +1477,8 @@ export class Field {
       if (
         Math.abs(a[12] - b[12]) > Math.min(.12, 2.6 * Math.hypot(a[0],a[4],a[8])) ||
         Math.abs(a[13] - b[13]) > Math.min(.1, 2.6 * Math.hypot(a[1],a[5],a[9])) ||
+        Math.abs(a[8] - b[8]) > .0005 ||
+        Math.abs(a[9] - b[9]) > .0005 ||
         Math.abs(a[0] - b[0]) > 0.0005 ||
         Math.abs(a[5] - b[5]) > 0.0005
       )

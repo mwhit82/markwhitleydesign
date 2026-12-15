@@ -406,4 +406,5 @@ export function seasonalRoad(
     }
   }
   p.restore();
+  return guide;
 }

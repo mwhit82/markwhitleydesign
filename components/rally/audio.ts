@@ -50,6 +50,14 @@ export class RallyAudio {
   private ambience = new Audio("/rally/forest-birds.wav");
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  // A separate tap ahead of the music and voice mix. No microphone access.
+  clipAudio(){
+    const engine=this.sound?.engine,ctx=this.context;
+    if(!engine||!ctx||ctx.state!=="running"||!ctx.createMediaStreamDestination)return;
+    const output=ctx.createMediaStreamDestination();
+    engine.connect(output);
+    return {track:output.stream.getAudioTracks()[0],disconnect:()=>engine.disconnect(output)};
+  }
   private buffers = new Map<string, AudioBuffer>();
   private preload: Promise<Map<string, ArrayBuffer> | null>;
   private decoding: Promise<void> | null = null;
@@ -226,7 +234,14 @@ export class RallyAudio {
       source.loop = true;
       const gain = context.createGain();
       gain.gain.value = 0;
-      source.connect(gain);
+      if(this.sound && name.endsWith("-load") && context.createBiquadFilter){
+        const exhaust=context.createBiquadFilter();
+        exhaust.type="peaking";
+        exhaust.frequency.value=[125,330,190,460,98,620,810,545][this.modelIndex]??260;
+        exhaust.gain.value=this.modelIndex===4?5:3.6;
+        exhaust.Q.value=1.35;
+        source.connect(exhaust).connect(gain);
+      }else source.connect(gain);
       gain.connect(this.sound?.engine??this.master!);
       source.start();
       return { source, gain };

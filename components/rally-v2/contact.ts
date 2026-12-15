@@ -63,11 +63,11 @@ export class ContactShadow {
       ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
     };
-    spot(64, 64, 54, 62, 0.65);
+    spot(64, 64, 59, 63, 0.67);
     for (const side of [-1, 1]) {
       spot(64, 64 + side * 21, 42, 34, 0.97);
       for (const axle of [-1, 1])
-        spot(64 + side * 27.2, 64 + axle * 26.6, 9.5, 8.5, 1);
+        spot(64 + side * 27.2, 64 + axle * 26.6, 11, 9.5, 1);
     }
     this.mesh = new T.Mesh(
       new T.PlaneGeometry(4, 6.4).rotateX(-Math.PI / 2),
