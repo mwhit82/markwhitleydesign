@@ -316,12 +316,12 @@ export class RunningGear {
       ? T.MathUtils.clamp((v.x * c - v.z * s) * 0.0028, -0.032, 0.032)
       : 0;
     const response=character(world.selected).damping;
-    this.roll = damp(this.roll, (lateral - drift)/response, 12*response, dt);
+    this.roll = damp(this.roll, (lateral * 1.17 - drift)/response, 12*response, dt);
     const noseDip =
       this.touchdown > 0 && this.touchdown < 0.28
         ? 0.046 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
         : 0;
-    this.pitch = damp(this.pitch, pitch * (pitch>0?1.16:1) + (enabled ? noseDip*1.25 : 0), 14*response, dt);
+    this.pitch = damp(this.pitch, pitch * (pitch>0?1.31:1.12) + (enabled ? noseDip*1.25 : 0), 14*response, dt);
     const demand = playback
       ? Math.atan2(yaw * 2.6, Math.max(4, Math.abs(speed)))
       : -steer * 0.46 +
@@ -356,8 +356,8 @@ export class RunningGear {
       : airborne
         ? 0.085
         : playback
-          ? rebound
-          : (world.crest?.compression ?? 0);
+          ? rebound*1.18
+          : (world.crest?.compression ?? 0)*1.18;
     const forwardGrade = -Math.tan(world.vehicle.rotation.x);
     const sideGrade = Math.tan(world.vehicle.rotation.z);
     let lift = 0;

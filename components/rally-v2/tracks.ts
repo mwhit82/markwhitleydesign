@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { StageSelection } from "../rally/stages";
+import { courseScale, type StageSelection } from "../rally/stages";
 
 // One continuous pair of tyre ribbons per stage. Only upload the newly driven
 // segment. On very long excursions the oldest section is reused in place.
@@ -7,6 +7,14 @@ import type { StageSelection } from "../rally/stages";
 const capacity = 320;
 const life = 5;
 export class WheelTracks {
+  // Low-frequency darkening is independent of the short-lived tread.
+  // One byte per cell, uploaded at most eight times per second.
+  private bed = new Uint8Array(256 * 256);
+  readonly wear = new T.DataTexture(this.bed, 256, 256, T.RedFormat);
+  private dirty = false;
+  private nextUpload = 0;
+  private extent = 1;
+  private muddy = false;
   private positions = new T.BufferAttribute(
     new Float32Array(capacity * 8 * 3),
     3,
@@ -44,6 +52,10 @@ export class WheelTracks {
     selection: StageSelection,
     private height: (x: number, z: number) => number,
   ) {
+    this.wear.minFilter = this.wear.magFilter = T.LinearFilter;
+    this.wear.needsUpdate = true;
+    this.extent = courseScale(selection);
+    this.muddy = selection.weather === "rain";
     const snow = selection.stage === "alpine" || selection.weather === "snow",
       sand = selection.stage === "desert",
       wet = selection.weather === "rain";
@@ -156,6 +168,10 @@ export class WheelTracks {
   }
   reset() {
     this.clock.value = 0;
+    this.bed.fill(0);
+    this.dirty = false;
+    this.nextUpload = 0;
+    this.wear.needsUpdate = true;
     this.contacts.clear();
     this.nextPrune = 0;
     this.clearMarks();
@@ -169,6 +185,11 @@ export class WheelTracks {
   }
   advance(dt: number) {
     this.clock.value += dt;
+    if (this.dirty && this.clock.value >= this.nextUpload) {
+      this.nextUpload = this.clock.value + 0.125;
+      this.wear.needsUpdate = true;
+      this.dirty = false;
+    }
     if (this.count && this.clock.value - this.lastMark >= life)
       this.clearMarks();
     if (this.clock.value >= this.nextPrune) {
@@ -179,6 +200,22 @@ export class WheelTracks {
   }
   disconnect() {
     this.connected = false;
+  }
+  private compact(x: number, z: number, churn: number, edge: number) {
+    const col = Math.floor(128 + (256 * x) / (170 * this.extent));
+    const row = Math.floor(128 - (256 * z) / (160 * this.extent));
+    if (col < 1 || row < 1 || col > 254 || row > 254) return;
+    const i = row * 256 + col;
+    const load = 17 + 32 * churn + (this.muddy ? 16 + 60 * edge : 0);
+    this.bed[i] = Math.min(255, this.bed[i] + load);
+    for (let j = -1; j <= 1; j += 2) {
+      this.bed[i + j] = Math.min(255, this.bed[i + j] + load * 0.24);
+      this.bed[i + j * 256] = Math.min(
+        255,
+        this.bed[i + j * 256] + load * 0.24,
+      );
+    }
+    this.dirty = true;
   }
   private pass(x: number, z: number) {
     const key = Math.floor(x) * 65536 + Math.floor(z);
@@ -196,7 +233,13 @@ export class WheelTracks {
     cell.time = now;
     return cell.strength;
   }
-  update(p: T.Vector3, angle: number, slip: number, submerged = false) {
+  update(
+    p: T.Vector3,
+    angle: number,
+    slip: number,
+    submerged = false,
+    edge = 0,
+  ) {
     if (submerged) {
       this.disconnect();
       return;
@@ -211,6 +254,8 @@ export class WheelTracks {
       const alpha = Math.min(0.59, this.opacity + Math.min(0.31, slip * 0.052));
       const dx = Math.cos(angle),
         dz = -Math.sin(angle);
+      this.compact(p.x - dx, p.z - dz, churn, edge);
+      this.compact(p.x + dx, p.z + dz, churn, edge);
       const left = this.pass(p.x - dx, p.z - dz);
       const right = this.pass(p.x + dx, p.z + dz);
       for (let j = 0; j < 8; j++) {

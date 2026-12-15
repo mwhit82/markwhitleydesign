@@ -5,6 +5,9 @@ import { replayPose, type Replay } from "../rally/replay";
 // Choose the outside of each bend from the recorded path.
 export class ReplayDirector {
   private shot = -1;
+  private aerial = false;
+  private bearing = 0;
+  private clearance?: (x: number, z: number) => number;
   private station = new Vector3();
   private apex = new Vector3();
   private highlights: number[] = [];
@@ -12,11 +15,18 @@ export class ReplayDirector {
   private low = new Set<number>();
   private floor?: (x: number, z: number) => number;
 
-  prepare(run: Replay, floor: (x: number, z: number) => number) {
+  prepare(
+    run: Replay,
+    floor: (x: number, z: number) => number,
+    clearance?: (x: number, z: number) => number,
+  ) {
+    this.clearance = clearance;
     this.shot = -1;
     this.highlights = [];
     this.floor = floor;
     this.low.clear();
+    let flying = false,
+      lastJump = -4;
     let last = -4,
       peak = 0;
     this.best = run.time * 0.55;
@@ -30,6 +40,13 @@ export class ReplayDirector {
         Math.max(0.05, t - t0);
       const air = h === undefined ? 0 : Math.max(0, h - floor(x, z));
       const score = Math.max(slip, air * 7);
+      // Reuse the ground sample for slow motion at takeoff and landing.
+      if (air > 0.58 && t - lastJump >= 3) {
+        this.highlights.push(t + 0.15);
+        lastJump = t;
+      }
+      if (flying && air <= 0.35) this.highlights.push(t);
+      flying = air > 0.35;
       const turn =
         Math.abs(Math.sin(yaw - run.samples[i - 1][3])) /
         Math.max(0.05, t - t0);
@@ -44,18 +61,12 @@ export class ReplayDirector {
         last = t;
       }
     }
-    last = -4;
-    for (const [t, x, z, , height] of run.samples) {
-      if (t - last < 3 || !(height > 0.65) || height - floor(x, z) < 0.58)
-        continue;
-      this.highlights.push(t + 0.15);
-      last = t;
-    }
   }
 
   rate(t: number, end: number) {
-    const jump = this.highlights.find((time) => Math.abs(t - time) < 0.8);
-    const distance = jump === undefined ? end - t : Math.abs(t - jump);
+    let distance = end - t;
+    for (const time of this.highlights)
+      distance = Math.min(distance, Math.abs(t - time));
     return 0.52 + 0.48 * MathUtils.smoothstep(distance, 0.24, 0.8);
   }
 
@@ -69,6 +80,10 @@ export class ReplayDirector {
       const m = replayPose(run, middle)!;
       const angle = Math.atan2(b.x - a.x, b.z - a.z);
       const side = Math.sin(b.angle - a.angle) > 0 ? -1 : 1;
+      this.aerial =
+        !!run.selection &&
+        (shot === 0 || (shot % 4 === 3 && !this.low.has(shot)));
+      this.bearing = angle;
       this.apex.set(m.x, m.y ?? 0, m.z);
       this.station
         .set(
@@ -79,30 +94,82 @@ export class ReplayDirector {
             (shot % 3 === 2 ? 13 * Math.cos(angle) : 0),
         )
         .add(this.apex);
+      // Compare both banks once per cut. Do not jerk the camera upwards
+      // every time a branch crosses the line of sight.
+      if (this.clearance && !this.aerial) {
+        const dx = this.station.x - m.x,
+          dz = this.station.z - m.z;
+        const score = (sign: number) => {
+          let top = 0;
+          for (let i = 2; i <= 10; i++) {
+            const u = i / 10;
+            const h = this.clearance!(m.x + sign * dx * u, m.z + sign * dz * u);
+            top = Math.max(top, (h - this.apex.y + 0.7) / u);
+          }
+          return top;
+        };
+        const first = score(1),
+          opposite = score(-1);
+        if (first > 9 && opposite + 3 < first) {
+          this.station.x = m.x - dx;
+          this.station.z = m.z - dz;
+        }
+        if (run.selection && Math.min(first, opposite) > 16) this.aerial = true;
+      }
     }
     // Keep the sight line above roadside trees on steep uphill approaches.
     const position = this.station.clone();
     const close = this.low.has(shot);
+    if (this.aerial) {
+      const s = run.selection;
+      const [azimuth, altitude] =
+        s.region === "scotland"
+          ? [-1.08, 38]
+          : s.region === "japan"
+            ? [0.55, 28]
+            : s.region === "namibia"
+              ? [-0.66, 31]
+              : s.stage === "mountain"
+                ? [1.22, 29]
+                : s.stage === "desert"
+                  ? [-1.32, 33]
+                  : s.stage === "alpine"
+                    ? [0.78, 40]
+                    : [-0.38, 34];
+      const u = (t - 2.8 * shot) / 2.8;
+      const orbit = this.bearing + azimuth + 0.54 * (u - 0.5);
+      position.set(
+        target.x - 27 * Math.sin(orbit),
+        target.y + altitude - 7 * u,
+        target.z - 27 * Math.cos(orbit),
+      );
+      return {
+        position,
+        zoom:
+          (1.18 + 0.58 * MathUtils.smoothstep(u, 0, 1)) *
+          Math.min(1, aspect * 1.95),
+      };
+    }
     if (close) {
       position.lerp(this.apex, 0.29);
       position.y =
         Math.max(this.apex.y + 6.4, target.y + 5.3) +
         11 * MathUtils.smoothstep(target.distanceTo(this.apex), 10, 32);
-      // Lift the lens on uphill sight lines, including terrain between the
-      // fixed roadside station and the subject.
-      if (this.floor)
-        for (let i = 1; i <= 5; i++) {
-          const u = i / 5;
-          const floor = this.floor(
-            target.x + (position.x - target.x) * u,
-            target.z + (position.z - target.z) * u,
-          );
-          position.y = Math.max(
-            position.y,
-            target.y + (floor + 0.45 - target.y) / u,
-          );
-        }
     } else position.y = Math.max(position.y, target.y + 14);
+    // Orthographic sight lines continue beyond the nominal lens. Sample
+    // terrain along the ray and use the scenery mask for nearby branches.
+    if (this.floor) {
+      for (let i = 1; i <= 10; i++) {
+        const u = i / 10;
+        const x = target.x + (position.x - target.x) * u,
+          z = target.z + (position.z - target.z) * u;
+        const ground = this.floor(x, z);
+        position.y = Math.max(
+          position.y,
+          target.y + (ground + 0.45 - target.y) / u,
+        );
+      }
+    }
     const distance = target.distanceTo(this.apex);
     const zoom =
       (3.95 - 1.65 * MathUtils.smoothstep(distance, 0, 37)) *

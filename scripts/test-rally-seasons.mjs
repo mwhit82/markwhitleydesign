@@ -2051,3 +2051,40 @@ test("Surface grip depends on the drawn line and elapsed conditions", async () =
   assert.equal(saturation(0),0);
   assert.ok(saturation(20)<saturation(40));
 });
+
+test("Rain churns up the verge, stage wear survives tread fade and resets on replay", async () => {
+  const { WheelTracks } = await load("rally-v2/tracks");
+  const tr = new WheelTracks({...selection,weather:"rain",tour:2},()=>0);
+  const drive = (edge,water=false) => {
+    tr.update(new T.Vector3(0,0,0),0,4,water,edge);
+    tr.update(new T.Vector3(0,0,1),0,4,water,edge);
+    return tr.wear.image.data.reduce((total,x)=>total+x,0);
+  };
+  const road = drive(0);
+  assert.ok(road>0);
+  tr.advance(6);
+  assert.equal(tr.mesh.geometry.drawRange.count,0);
+  assert.ok(tr.wear.image.data.some(v=>v>0));
+  tr.reset();
+  assert.equal(drive(1,true),0);
+  assert.ok(drive(1)>road);
+  tr.wear.dispose();
+  releaseVisual(tr.mesh);
+});
+
+test("Aerial shots follow the car, vary by location and avoid a blocked bank", async () => {
+  const { ReplayDirector } = await load("rally-v2/director");
+  const run = {selection:{stage:"forest"},time:12,version:2,
+    samples:Array.from({length:49},(_,i)=>[i/4,0,i*3,0,i===16?2:0,0,0])};
+  const director=new ReplayDirector();
+  const view=t=>director.frame(run,t,new T.Vector3(0,0,t*12),.48);
+  director.prepare(run,()=>0);
+  const finland=view(.5);
+  assert.ok(view(2).zoom>finland.zoom);
+  run.selection.region="scotland";
+  director.prepare(run,()=>0,(x)=>x<0?22:0);
+  assert.notDeepEqual(view(.5).position,finland.position);
+  assert.ok(view(4).position.x>0);
+  assert.ok(director.rate(4.25,12)<.6);
+  assert.equal(director.rate(6,12),1);
+});

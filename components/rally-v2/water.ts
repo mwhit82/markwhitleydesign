@@ -158,6 +158,10 @@ export class Shallows {
             float crest=1.-smoothstep(.0,.37,abs(front));
             float trough=1.-smoothstep(.0,.45,abs(front+.43));
             float energy=hit.w*(1.-hit.z*.89);
+            // A temporarily exposed strip behind each displaced wave.
+            float cut=(1.-smoothstep(.05,.5,dist))*energy;
+            pool*=1.-.68*cut;
+            tilt+=cut*vec2(gravel,shore)*2.;
             tilt+=d/max(.1,dist)*(crest-trough*.55)*energy;
             foam+=energy*(crest*.53+trough*.12);
           }
@@ -235,7 +239,9 @@ export class Shallows {
             const x = car.x + fx * axle + fz * side * 0.94;
             const z = car.z + fz * axle - fx * side * 0.94;
             if (!pools.some((pool) => insidePuddle(pool, x, z))) continue;
-            const strength = energy * (axle > 0 ? 1 : 0.71);
+            const across = (velocity.x*fz-velocity.z*fx)*side;
+            const strength = Math.min(1,energy * (axle > 0 ? 1 : 0.71) *
+              T.MathUtils.clamp(1+.035*across,.67,1.35));
             const fan =
               (0.8 + strength * 12.7) * side * (0.8 + 0.4 * Math.random());
             const up = (0.7 + strength * 10.9) * (0.76 + 0.44 * Math.random());
@@ -272,7 +278,7 @@ export class Shallows {
             Math.min(1, speed / 19),
           );
         }
-        this.delay = 0.084;
+        this.delay = .1-.055*Math.min(1,speed/25);
       }
     }
     this.uniforms.clock.value += dt;

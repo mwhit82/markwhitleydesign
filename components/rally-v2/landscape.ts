@@ -435,7 +435,7 @@ class Scatter {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   }
-  select(projection: T.Matrix4, stride: number) {
+  select(projection: T.Matrix4, stride: number, leadX=0, leadY=0) {
     const m = projection.elements,
       src = this.transforms,
       dst = this.mesh.instanceMatrix;
@@ -447,8 +447,8 @@ class Scatter {
     for (let k = 0; k < bounds.length; k += stride * 4) {
       const x = bounds[k], y = bounds[k + 1], z = bounds[k + 2], margin = bounds[k + 3];
       if (
-        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]) > 1 + margin * scaleX ||
-        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]) > 1 + margin * scaleY
+        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]-leadX) > 1 + Math.abs(leadX) + margin * scaleX ||
+        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]-leadY) > 1 + Math.abs(leadY) + margin * scaleY
       )
         continue;
       // Static placements keep the same matrix and tint until a different
@@ -510,6 +510,26 @@ export class Field {
     for (const sample of this.trail.value) sample.w = 0;
   }
   private low = false;
+  // Static sightline and passing-audio proxies. Only nearby props participate.
+  private readonly markers: {x:number;z:number;roof:number;r:number}[]=[];
+  clearance(x:number,z:number) {
+    let top = -Infinity;
+    for(const m of this.markers)
+      if(Math.abs(x-m.x)<m.r && Math.abs(z-m.z)<m.r) top=Math.max(top,m.roof);
+    return top;
+  }
+  passBy(p:T.Vector3, right:T.Vector3) {
+    let closest=144, pan=0;
+    for (const m of this.markers) {
+      const x=m.x-p.x,z=m.z-p.z,d=x*x+z*z;
+      if(d>=closest) continue;
+      closest=d;
+      pan=(x*right.x+z*right.z)/Math.max(1,Math.sqrt(d));
+    }
+    return (1-Math.sqrt(closest)/12)*pan;
+  }
+  private readonly exposure={value:new T.Vector3()};
+  private detailStep=1;
   private readonly mobile: boolean;
   constructor(
     world: RallyWorld,
@@ -520,6 +540,7 @@ export class Field {
     finish?: import("./finish").StageFinish,
     towers: { x: number; z: number }[] = [],
     powder = {value:0},
+    wear?: T.DataTexture,
   ) {
     this.mobile = !!world.miniature?.mobile;
     if (this.mobile && base.geometry instanceof T.PlaneGeometry)
@@ -588,7 +609,15 @@ export class Field {
         const radius=key==="power"?.62:key==="fence"?.84:3.35;
         contact("footing",x,z,angle,size*radius,.73);
       }
+      if (/^(granite|snowrock|sandstone)$/.test(key))
+        contact("footing", x, z, angle, size * 1.18, .66);
       if (!groundCover.test(key)) cast(key, x, z, size, angle);
+      if (/^(fir|beech|maple|frost|chalet|lodge|workshop|granite|sandstone|snowrock|saguaro)$/.test(key)
+          && index.nearest(x,z).distance<24) {
+        const house=/^(chalet|lodge|workshop)$/.test(key);
+        const h=house?6:botanical.test(key)?7:2;
+        this.markers.push({x,z,roof:height(x,z)+h*size,r:(house?3:1.45)*size});
+      }
       const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
       if (key === "footbridge")
         this.bridges.push(new T.Vector3(x, height(x, z), z));
@@ -617,10 +646,10 @@ export class Field {
       bucket.items.push({
         x,
         z,
-        y: height(x, z),
-        size,
+        y: height(x, z) - (/^(granite|snowrock|sandstone)$/.test(key) ? size*.13 : 0),
+        size: botanical.test(key) ? size*(1+.19*grove(x*.074,z*.074)) : size,
         angle,
-        tint: 0.72 + random() * 0.51,
+        tint: 0.72 + random() * 0.51 + (botanical.test(key) ? .16*grove(x*.12,z*.12) : 0),
       });
     };
     const clear = (x: number, z: number, r: number) => {
@@ -650,6 +679,14 @@ export class Field {
       if (grain) shadeCanyon(i, model, this.mobile ? desertSun : null, contact);
       if (!grain || model.name === "landmark-outcrop")
         cast("site", x, z, 1, model.rotation.y);
+      if (!grain && model.name==="landmark-outcrop") {
+        const c=Math.cos(model.rotation.y),s=Math.sin(model.rotation.y);
+        for(let k=0;k<4;k++){
+          const dx=Math.sin(k*1.6)*4,dz=Math.cos(k*1.6)*3;
+          contact("footing",x+c*dx+s*dz,z+c*dz-s*dx,0,3.5,.83);
+        }
+      }
+      if (!grain) this.markers.push({x,z,roof:model.position.y+8,r:5});
       model.userData.anchor = site.anchor;
       this.group.add(model);
       occupied.push({ x, z, r: 10 });
@@ -829,6 +866,11 @@ export class Field {
             const angle=yaw-side*Math.PI/2;
             items.push({x,y,z,angle,size:wall?1:.9+.09*Math.cos(i+j),tint:.94+.16*Math.sin(i+j)});
             contact("footing",x,z,angle,radius,.68);
+            if(village) {
+              this.markers.push({x,z,roof:y+4.9,r:2.8});
+              for (const end of [-1,1])
+                contact("footing",x+end*s*1.54,z+end*c*1.54,angle,2.6,.78);
+            }
             if(village)cast("lodge",x,z,.79,angle);
           }
           if(items.length>start)break;
@@ -942,7 +984,10 @@ export class Field {
               ? "bracken"
               : "fern"
             : type;
-        add(cover, x, z, 0.68 + random() * 1.38);
+        // Preserve the seeded stream even in sparse patches.
+        const size = 0.68 + random() * 1.38;
+        if (grove(x*.135,z*.135)<-.52) { random(); random(); }
+        else add(cover, x, z, size);
       }
     }
     const pebble = new T.IcosahedronGeometry(1, 0)
@@ -976,6 +1021,17 @@ export class Field {
       driver = this.driver;
     const earth = base.material as T.MeshStandardMaterial;
     earth.onBeforeCompile = (shader) => {
+      if(wear && world.selection.weather==="rain"){
+        // The earth extends beyond the road texture. Sample once per terrain
+        // vertex, so leaving the verge leaves a broad, soft patch of mud.
+        shader.uniforms.vergeWear={value:wear};
+        shader.uniforms.vergeScale={value:extent};
+        shader.vertexShader="uniform sampler2D vergeWear; uniform float vergeScale;\n"+shader.vertexShader.replace("#include <color_vertex>",`
+          #include <color_vertex>
+          vec2 roadUV=.5+position.xz/(vec2(170.,-160.)*vergeScale);
+          float mud=texture2D(vergeWear,clamp(roadUV,.005,.995)).r;
+          vColor.rgb=mix(vColor.rgb,vec3(.094,.049,.023),mud*.82);`);
+      }
       if(world.selection.weather==="snow"){
         shader.uniforms.powder=powder;
         shader.vertexShader="uniform float powder;\n"+shader.vertexShader.replace("#include <color_vertex>",`
@@ -1014,10 +1070,11 @@ export class Field {
     leaf.onBeforeCompile = (shader) => {
       shader.uniforms.windPower = windPower;
       shader.uniforms.breeze = wind;
+      shader.uniforms.exposure=this.exposure;
       shader.uniforms.trail = this.trail;
       shader.uniforms.driver = driver;
       shader.vertexShader =
-        gustShader + "uniform vec3 driver; uniform float breeze; uniform vec4 trail[4];\n" +
+        gustShader + "uniform vec3 driver; uniform float breeze; uniform vec4 trail[4]; uniform vec3 exposure;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
@@ -1055,6 +1112,11 @@ export class Field {
         vec2 bend=vec2(gust,.31*gust+.16*sin(breeze*2.6+instanceMatrix[3].z)*windPower);
         transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))*blade*.12;
         transformed.y-=min(blade,.8)*gust*gust*.055;
+        // Short shutter smear on peripheral leaves only, in the existing draw.
+        vec4 view=projectionMatrix*vec4(delta,1.);
+        float rim=smoothstep(.56,1.,max(abs(view.x),abs(view.y)));
+        vec2 movement=exposure.xz*rim*min(.85,blade);
+        transformed.xz-=vec2(dot(instanceMatrix[0].xz,movement),dot(instanceMatrix[2].xz,movement));
       `,
         );
     };
@@ -1450,6 +1512,14 @@ export class Field {
     camera?: T.Camera,
     velocity?: T.Vector3,
   ) {
+    if(velocity && dt>0 && !low) this.exposure.value.copy(velocity).multiplyScalar(.009*T.MathUtils.smoothstep(velocity.lengthSq(),225,850));
+    else this.exposure.value.setScalar(0);
+    // Thin small ground cover at speed, with separate entry and exit thresholds.
+    const step=low ? (this.mobile?5:3) : this.mobile && velocity && velocity.lengthSq()>(this.detailStep===2?415:560) ? 2 : 1;
+    if (step!==this.detailStep) {
+      this.detailStep=step;
+      this.lastX=Infinity;
+    }
     this.wind.value += dt;
     const samples = this.trail.value;
     if (!velocity) this.resetTrail();
@@ -1494,11 +1564,15 @@ export class Field {
     this.low = low;
     this.lastX = car.x;
     this.lastZ = car.z;
+    // Extend only the leading edge by a quarter second of travel.
+    const e=this.projection.elements;
+    const leadX=velocity ? .125*(velocity.x*e[0]+velocity.z*e[8]) : 0;
+    const leadY=velocity ? .125*(velocity.x*e[1]+velocity.z*e[9]) : 0;
     for (const c of this.cells) {
       if (camera && c.scatter) {
         c.scatter.select(
           this.projection,
-          c.detail && low ? (this.mobile ? 5 : 3) : 1,
+          c.detail ? step : 1, leadX, leadY,
         );
         c.mesh.visible = c.mesh.count > 0;
         continue;

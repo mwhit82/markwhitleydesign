@@ -77,7 +77,12 @@ export function roadside(s: StageSelection) {
       );
   } else if (s.stage === "mountain") {
     // Ochre plaster, terracotta tiles, louvred shutters and striped awning.
-    m.part(0x897866, 0, -0.42, 0, 4.52, 2.12, 3.5);
+    // A stepped stone footing follows the downhill face of the terrace.
+    m.part(0x63574d, 0, -2.42, 0, 4.52, 6, 3.5);
+    m.part(0x867767, 0, -0.42, 0, 4.64, 1.82, 3.62);
+    m.part(0xac9880, 0, 0.26, 0, 4.76, 0.18, 3.76);
+    for (let course = 0; course < 3; course++)
+      m.part(0x594f46, 0, -1.36 - course * 0.65, 0, 4.56, 0.09, 3.55);
     m.part(0xf2c187, 0, 2.14, 0, 4.4, 3.48, 3.38);
     for (const side of [-1, 1]) {
       m.part(0xb95432, 0, 4.22, side * 0.93, 4.96, 0.24, 2.17, side * 0.43);

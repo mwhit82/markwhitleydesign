@@ -45,6 +45,11 @@ export const playlist = [
 export class SeasonalSound {
   selection: StageSelection;
   shoulder = false;
+  edge=0;
+  edgePan=0;
+  passing=0;
+  private roadPan?:StereoPannerNode;
+  private windPan?:StereoPannerNode;
   wet = false;
   shower = 1;
   pan = 0;
@@ -268,6 +273,10 @@ export class SeasonalSound {
       seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
       data[i] = seed / 2147483648;
     }
+    this.roadPan=ctx.createStereoPanner();
+    this.windPan=ctx.createStereoPanner();
+    this.roadPan.connect(master);
+    this.windPan.connect(master);
     this.creek = ctx.createStereoPanner();
     this.creek.connect(master);
     for (let i = 0; i < 7; i++) {
@@ -282,7 +291,7 @@ export class SeasonalSound {
       source
         .connect(filter)
         .connect(level)
-        .connect(i === 5 ? this.creek : i===4?this.engine:master);
+        .connect(i === 5 ? this.creek : i===4?this.engine:i===0?this.roadPan:i===1?this.windPan:master);
       source.start(0, (i * 0.53) % 3);
       this.layers.push({ source, filter, level });
     }
@@ -316,7 +325,10 @@ export class SeasonalSound {
       pedal = race ? d.throttle : 0;
     const duck = speaking ? 0.44 : 1;
     const terrain = surface(this.selection, this.shoulder, this.wet);
-    const [hz, roll, scrub] = surfaces[terrain];
+    const road = surfaces[surface(this.selection,false,this.wet)];
+    const edge = surfaces[surface(this.selection,true,this.wet)];
+    const blend=(i:number)=>road[i]+(edge[i]-road[i])*this.edge;
+    const hz=blend(0), roll=blend(1)+this.edge*.045, scrub=blend(2);
     const slip = Math.min(1, this.slip + (d.sliding ? 0.33 : 0));
     const gear = Math.min(3, Math.floor(speed / 7));
     const shift = race && gear > this.lastGear;
@@ -337,6 +349,8 @@ export class SeasonalSound {
           : 0,
         speaking || !this.musicEnabled ? 0.038 : 0.23,
       );
+    if(this.roadPan)target(this.roadPan.pan,this.edgePan*1.2,.034);
+    if(this.windPan)target(this.windPan.pan,this.passing,.055);
     target(this.engine.gain, duck * 0.97, 0.047);
     target(this.crowd.pan, this.pan, 0.18);
     const r = (d.rpm ?? 950) / 60;
@@ -385,9 +399,9 @@ export class SeasonalSound {
     );
     layer(
       1,
-      220 + 420 * speedFactor,
+      220 + (575+740*Math.abs(this.passing))*speedFactor,
       0.011 +
-        0.119 * speedFactor ** 2 +
+        (.146+.19*Math.abs(this.passing))*speedFactor**2 +
         (this.selection.weather === "wind" ? 0.064 : 0),
       0.77,
     );

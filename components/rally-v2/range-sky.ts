@@ -39,6 +39,16 @@ export function createRange(
     ),
   );
   for (let layer = 0; layer < 3; layer++) {
+    // Interleave haze between ridges, leaving the closest crest crisp.
+    if (layer > 0) {
+      const mist = ctx.createLinearGradient(0, layer*41, 0, layer*41+80);
+      mist.addColorStop(0, "transparent");
+      mist.addColorStop(1, haze.getStyle());
+      ctx.globalAlpha = s.weather==="fog" ? .52 : north ? .31 : .23;
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalAlpha = 1;
+    }
     const seed = layer * 23,
       scale = north ? 139 : 102;
     // A lit face and a shaded face share a crest. Offset the strata in depth
@@ -51,7 +61,7 @@ export function createRange(
         const ridge =
           Math.abs(noise(u, v)) * 94 +
           noise(u * 3, v * 2) * 17 +
-          noise(u * 9, v * 6) * 7 +
+          noise(u * 9, v * 6) * 7 + Math.abs(noise(u * 16 + v, v * 9)) * 5 +
           noise(u * 32, v * 23) * 3;
         const y = Math.floor(19 + layer * 43 + ridge + depth * 3.5);
         const facing = T.MathUtils.smoothstep(

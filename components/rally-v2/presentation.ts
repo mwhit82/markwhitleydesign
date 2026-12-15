@@ -274,6 +274,7 @@ export class SeasonalPresentation {
   }
   private nearPool = new T.Vector3();
   private waterView = new T.Matrix4();
+  readonly clearance = (x:number,z:number) => this.field?.clearance(x,z) ?? -Infinity;
   groundAt(x: number, z: number) {
     if (!this.height) return 0;
     const h = this.height;
@@ -397,18 +398,22 @@ export class SeasonalPresentation {
       const extent={value:courseScale(w.selection)};
       layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course")+(mobile?"-mobile":"");
       layer.onBeforeCompile = (shader) => {
+        shader.uniforms.roadWear={value:this.tracks?.wear};
         shader.uniforms.elapsed = this.lightTime;
         shader.uniforms.rainDepth=this.moisture;shader.uniforms.courseExtent=extent;
         // The base plane has only four vertices. Evaluate the same moving
         // cloud cover as the terrain using continuous world-space road UVs.
         shader.fragmentShader =
-          "uniform float elapsed,rainDepth,courseExtent;\n" +
+          "uniform sampler2D roadWear; uniform float elapsed,rainDepth,courseExtent;\n" +
           shader.fragmentShader.replace(
             "#include <color_fragment>",
             `#include <color_fragment>
             vec2 ground=(vMapUv-.5)*vec2(170.,-160.)*courseExtent;
             float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
             shade*=1.-rainDepth*(.12+.065*sin(ground.x*.44+ground.y*.36));
+            float pressed=texture2D(roadWear,vMapUv).r;
+            shade*=1.-pressed*.35;
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.084,.039,.018),rainDepth*pressed*.42);
             diffuseColor.rgb*=shade;`,
           );
         if(wet&&mobile)shader.fragmentShader=shader.fragmentShader.replace(
@@ -696,6 +701,7 @@ export class SeasonalPresentation {
           finish,
           towers,
           this.powder,
+          this.tracks?.wear,
         );
         if (lamps) {
           lightCrowds(lamps, span, [...this.field.crowds, w.atmosphere.layout.center]);
@@ -762,7 +768,7 @@ export class SeasonalPresentation {
       this.range?.update(camera, 17);
       if(this.crew){this.crew.body.position.copy(focus);this.crew.body.visible=true;}
       // Stage the start and upcoming scenery batches while the loading UI is up.
-      for (const index of this.field ? [35, 105, 175, 325, 510] : [35]) {
+      for (const index of this.field ? [35, 105, 175, 252, 325, 415, 510, 604] : [35]) {
         const point = w.points[index];
         camera.position.copy(point).add(new T.Vector3(28, 36, 28));
         camera.updateMatrixWorld();
@@ -892,6 +898,25 @@ export class SeasonalPresentation {
     const driving =
       racing || (w.mode === "finished" && w.replayEnabled && !!w.resultReplay);
     const roadDistance = driving ? w.nearest(p.x, p.z).distance : 0;
+    // Only sample four wheel patches near the verge. The centre-only test
+    // otherwise mutes the first pair to cross from asphalt to loose ground.
+    sound.edge=0;
+    sound.edgePan=0;
+    if (driving && !w.inFlight && roadDistance>3.35) {
+      if(roadDistance>7.9) sound.edge=1;
+      else {
+        const c=Math.cos(w.angle),s=Math.sin(w.angle);
+        const wheel=this.gear?.wheels[0];
+        for(let i=0;i<4;i++){
+          const side=i&1?1:-1;
+          const x=side*Math.abs(wheel?.x || .85),z=(i<2?1:-1)*Math.abs(wheel?.z || 1.33);
+          const distance=w.nearest(p.x+c*x+s*z,p.z-s*x+c*z).distance;
+          const fraction=T.MathUtils.smoothstep(distance,5.18,5.96)*.25;
+          sound.edge+=fraction;
+          sound.edgePan+=side*fraction;
+        }
+      }
+    }
     sound.shoulder = roadDistance > 5.6;
     sound.wet =
       driving &&
@@ -944,7 +969,7 @@ export class SeasonalPresentation {
       const submerged = this.fx?.puddles.some((pool) =>
         insidePuddle(pool, this.rearAxle.x, this.rearAxle.z),
       );
-      this.tracks.update(this.rearAxle, w.angle, slip, submerged);
+      this.tracks.update(this.rearAxle, w.angle, slip, submerged, sound.edge);
     }
     this.wake?.update(
       w,
@@ -967,6 +992,7 @@ export class SeasonalPresentation {
     const across = this.lastCamera
       .set(1, 0, 0)
       .applyQuaternion(camera.quaternion);
+    sound.passing = driving && speed>9 ? (this.field?.passBy(p,across) ?? 0) : 0;
     for (const bridge of this.field?.bridges ?? []) {
       const distance = bridge.distanceTo(p);
       if (distance < waterDistance) {
@@ -1019,7 +1045,7 @@ export class SeasonalPresentation {
         this.fx.puddles,
         p,
         w.angle,
-        racing && !airborne ? speed : 0,
+        driving && !airborne ? speed : 0,
         w.velocity,
       );
     if (this.water && this.fx) {
@@ -1052,6 +1078,7 @@ export class SeasonalPresentation {
     this.surface = undefined;
     this.height = undefined;
     this.air = undefined;
+    this.tracks?.wear.dispose();
     this.tracks = undefined;
     this.fireworks = undefined;
     this.wake = undefined;

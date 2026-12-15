@@ -355,7 +355,19 @@ export function landmark(s: StageSelection, variant: number) {
       if (s.stage === "alpine" || (s.region === "scotland" && i < 3))
         m.part(snow, x, h * 0.79, z, 3.18, h * 0.36, 2.7, 0.12, i, 0.17, stone);
     }
-    return m.mesh("landmark-outcrop");
+    // Soft mineral bands and darker seams across adjacent slabs. Bake once
+    // into vertex colours so there is no additional material or texture.
+    const outcrop = m.mesh("landmark-outcrop");
+    const { position, color, normal } = outcrop.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      const strata=Math.sin(y*3.2+x*.37-z*.23);
+      const seam=Math.sin(x*4.12+y*.41+z*1.72);
+      const shade=(.54+.34*T.MathUtils.smoothstep(y,-.7,4.7)+
+        .12*normal.getY(i)+.083*strata+.056*seam);
+      color.setXYZ(i,color.getX(i)*shade,color.getY(i)*shade,color.getZ(i)*(shade+.035));
+    }
+    return outcrop;
   }
   if (!sand) {
     // A deep irregular plinth joins the buildings to the sloping ground.
@@ -727,7 +739,7 @@ export function hillsideDetails(
   height: (x: number, z: number) => number,
   route: RouteIndex,
 ) {
-  const mount = s.stage === "mountain",
+  const mount = s.stage === "mountain" || s.region==="scotland",
     winter = s.stage === "alpine",
     desert = s.stage === "desert";
   const palette = desert
@@ -774,6 +786,24 @@ export function hillsideDetails(
       last.copy(center);
       const level = height(x, z),
         yaw = Math.atan2(tangent.x, tangent.z);
+      // Stack split stone against the uphill cut. Keep the drain on
+      // the verge, outside the driveable ribbon even on tight hairpins.
+      if (mount && !desert) {
+        const lateral = side * .94;
+        const wx = x - tangent.z*lateral, wz = z + tangent.x*lateral;
+        if (route.nearest(wx,wz).distance > 6.65) {
+          const base = height(wx,wz);
+          const grade = -Math.atan2(height(wx+tangent.x,wz+tangent.z) -
+            height(wx-tangent.x,wz-tangent.z),2);
+          const lip = .39 + .12*jitter;
+          m.part(palette[1],wx,base+lip-.85,wz,.54,1.7,1.86,grade,yaw);
+          m.part(palette[2],wx,base+lip,wz,.61,.15,1.84,grade,yaw);
+          const dx=wx-tangent.z*side*.51,dz=wz+tangent.x*side*.51;
+          const bed=height(dx,dz);
+          m.part(s.weather==="rain"?0x394347:0x574c41,dx,bed-.075,dz,.46,.19,1.85,grade,yaw);
+          m.part(palette[0],dx-tangent.z*side*.24,bed-.04,dz+tangent.x*side*.24,.13,.23,1.85,grade,yaw);
+        }
+      }
       const size = winter ? 0.84 : mount ? 1.56 : 1.09;
       m.part(
         palette[j % 3],

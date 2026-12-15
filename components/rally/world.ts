@@ -911,7 +911,7 @@ export class RallyWorld {
   setReplayView(watch: boolean) {
     if (watch && (this.mode !== "finished" || !this.resultReplay)) return false;
     this.frozen=false;this.watchingReplay = watch;
-    if(watch&&this.presentation){this.unlockAudio();if(this.resultReplay&&this.director)this.director.prepare(this.resultReplay,this.floor);}
+    if(watch&&this.presentation){this.unlockAudio();if(this.resultReplay&&this.director)this.director.prepare(this.resultReplay,this.floor,this.presentation.clearance);}
     if(this.audio)this.audio.replayMotor=watch;
     if (watch) { this.replayClock = 0;this.report=-Infinity; this.checkpointEffects?.seek(0); }
     else if (!this.backgroundReplay) this.parkAfterReplay();
@@ -946,6 +946,7 @@ export class RallyWorld {
   }
   clearFeedback(){this.returning=false;this.sectorGates=[];this.flightTime=0;this.referenceTimes=[];this.motorSamples=[];this.presentation?.clearTyres();this.plume?.reset();this.fountains?.reset();this.resultReplay=null;this.replayClock=0;this.surfaceEffects?.reset();if(this.mud)(this.mud.material as T.MeshStandardMaterial).opacity=0;if(this.snow)(this.snow.material as T.MeshStandardMaterial).opacity=0;this.checkpointEffects?.reset();this.splitReference=[];this.notifications.clear();this.callbacks.checkpoints?.([]);this.reasons=[];this.callbacks.practice?.([]);}
   private readonly lead = new T.Vector3();
+  private crestView=0;
   private readonly chase = new T.Vector3();
   private followReady = false;
   resetPosition() {
@@ -1502,6 +1503,7 @@ export class RallyWorld {
       if(this.presentation){
         // Move a fixed rig. Steering never changes the viewing angle.
         if(!this.followReady){
+          this.crestView=0;
           this.chase.copy(target);
           this.lead.set(0,0,0);
           this.followReady=true;
@@ -1509,12 +1511,14 @@ export class RallyWorld {
         const step=this.mode==="paused"?0:dt;
         this.lead.lerp(this.velocity,1-Math.exp(-step*5));
         this.chase.lerp(target,1-Math.exp(-step*15));
-        target.copy(this.chase).addScaledVector(this.lead,.23);
+        const airborne=this.inFlight && !this.atmosphere.reduced;
+        this.crestView=T.MathUtils.damp(this.crestView,airborne?1:0,airborne?6:3.8,step);
+        target.copy(this.chase).addScaledVector(this.lead,.23+.052*this.crestView);
       }else target.addScaledVector(this.velocity, 0.35);
       const reveal=mountain&&!this.atmosphere.reduced?T.MathUtils.smoothstep(this.chase.y,2,19):0;
-      desired = target.clone().add(new T.Vector3(28, 36-6*reveal, 28));
+      desired = target.clone().add(new T.Vector3(28, 36-6*reveal-3.8*(this.presentation?this.crestView:0), 28));
       if(this.presentation)this.camera.position.copy(desired);
-      this.camera.zoom = this.presentation ? raceZoom(this.miniature.mobile,reveal) : 1;
+      this.camera.zoom = this.presentation ? raceZoom(this.miniature.mobile,reveal)*(1-.037*this.crestView) : 1;
     }
     this.camera.position.lerp(
       desired,
