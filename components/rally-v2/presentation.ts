@@ -381,9 +381,10 @@ export class SeasonalPresentation {
 
     roadFinish(road, wet, w.miniature.mobile);
     this.powder.value = 0;
-    if (isScenic(stage) && !w.miniature.mobile) {
+    if (isScenic(stage)) {
       const layer = road.material as T.MeshStandardMaterial;
-      layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course");
+      const mobile=w.miniature.mobile;
+      layer.customProgramCacheKey = () => (wet ? "wet-gravel" : "dry-course")+(mobile?"-mobile":"");
       layer.onBeforeCompile = (shader) => {
         shader.uniforms.elapsed = this.lightTime;
         // The base plane has only four vertices. Evaluate the same moving
@@ -397,13 +398,20 @@ export class SeasonalPresentation {
             float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
             diffuseColor.rgb*=shade;`,
           );
-        if (wet)
+        if(wet&&mobile)shader.fragmentShader=shader.fragmentShader.replace(
+          "diffuseColor.rgb*=shade;",
+          `diffuseColor.rgb*=shade;
+           float rainFilm=(1.-smoothstep(.025,.114,diffuseColor.g))*(.52+.48*sin(ground.y*1.3+sin(ground.x*.8)+elapsed*.86));
+           diffuseColor.rgb+=vec3(.038,.062,.091)*rainFilm*rainFilm;`);
+        if (wet&&!mobile)
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
             // Darker pockets in the baked gravel catch a broken sky reflection.
             float film=1.-smoothstep(.031,.095,diffuseColor.g+.055*(texelRoughness.r-.49));
-            roughnessFactor=mix(.72,roughnessFactor*.7,film);
+            float ripple=.87+.13*sin(ground.y*2.3+sin(ground.x*1.4)+elapsed*1.12);
+            film*=ripple;
+            roughnessFactor=mix(.69,roughnessFactor*.56,film);
             totalEmissiveRadiance+=vec3(.068,.093,.129)*film*film*shade;`,
           );
       };
@@ -739,7 +747,7 @@ export class SeasonalPresentation {
       tracks.setDrawRange(0, 12);
       this.range?.update(camera, 17);
       // Stage the start and upcoming scenery batches while the loading UI is up.
-      for (const index of this.field ? [35, 105, 175] : [35]) {
+      for (const index of this.field ? [35, 105, 175, 325, 510] : [35]) {
         const point = w.points[index];
         camera.position.copy(point).add(new T.Vector3(28, 36, 28));
         camera.updateMatrixWorld();
@@ -816,7 +824,7 @@ export class SeasonalPresentation {
     if (this.sun) {
       this.sun.intensity =
         this.sunlight *
-        (reduced ? 1 : 0.96 + 0.04 * Math.cos(this.clock * 0.38));
+        (reduced ? 1 : 0.94 + 0.06 * Math.cos(this.clock * 0.38));
       const target = this.sun.target;
       target.position.set(Math.round(p.x / 3) * 3, 0, Math.round(p.z / 3) * 3);
       this.sun.position.copy(target.position).add(this.sunDirection);

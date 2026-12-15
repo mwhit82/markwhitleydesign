@@ -218,3 +218,15 @@ export function roadside(s: StageSelection) {
   mesh.material.dispose();
   return mesh.geometry;
 }
+
+// Model faces the approach. Axis +X is the driver's right in this frame.
+export function chevrons(){
+ const m=new Model();
+ for(const x of [-.75,.75])m.part(iron,x,.7,0,.085,1.8,.085);
+ m.part(0xffda21,0,1.48,0,2.26,1.01,.105);
+ for(const x of [-.52,.34])for(const side of [-1,1])
+   m.part(0x16171a,x,1.48+side*.19,.067,.595,.18,.03,0,0,-side*.75);
+ const mesh=m.mesh("bend");
+ mesh.material.dispose();
+ return mesh.geometry;
+}

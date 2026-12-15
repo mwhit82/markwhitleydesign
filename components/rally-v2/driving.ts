@@ -114,3 +114,18 @@ export function brakeForce(speed: number, throttle: number) {
   if (speed > 0) return 30;
   return 8 + 10 * Math.max(0, 1 + speed / 8);
 }
+
+// Steering rack, rear traction, damper response and engine harmonic.
+// Impreza, Escort, Celica, Delta, Sierra, Golf, 205, Clio.
+const cars = [
+  [1,1,1,.94],[1.035,.96,1.08,1.06],[.97,1.06,.93,.99],[1.05,.98,1.12,1.1],
+  [.98,.9,.87,.91],[1.02,1.08,1.03,1.18],[1.075,.95,1.16,1.23],[1.04,1.045,1.1,1.14]
+].map(([rack,rear,damping,harmonic])=>({rack,rear,damping,harmonic}));
+export const character=(index:number)=>cars[index]??cars[0];
+
+export function tyreResponse(car:number,stage:string,weather:string,speed:number,lateral:number,steer:number){
+ const loose=weather==="snow"||stage==="alpine"?.91:stage==="forest"&&weather==="rain"?.94:stage==="desert"?.96:stage==="mountain"?1.045:1;
+ const slip=Math.min(1,Math.abs(lateral)/Math.max(5,Math.abs(speed)));
+ const counter=Math.max(0,-Math.sign(lateral)*steer);
+ return character(car).rear*loose*(1+slip*slip*(.16+counter*.34));
+}

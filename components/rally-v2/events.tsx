@@ -16,7 +16,7 @@ import s from "./events.module.css";
 
 type Row = { name: string; rank: number; time: number; mine: boolean };
 
-function EventBoard({ event }: { event?: ReturnType<typeof daily> }) {
+function EventBoard({ event,weekly=false }: {weekly?:boolean; event?: ReturnType<typeof daily> }) {
   const [board, setBoard] = useState<{
     entries: Row[];
     me: Row | null;
@@ -27,7 +27,7 @@ function EventBoard({ event }: { event?: ReturnType<typeof daily> }) {
       edition: "v2",
       ...(event
         ? { daily: event.date, car: String(event.car) }
-        : { championship: "1" }),
+        : { championship: weekly?"weekly":"1" }),
     });
     for (const [key, value] of Object.entries(
       event?.selection ?? presets.Finland,
@@ -43,7 +43,7 @@ function EventBoard({ event }: { event?: ReturnType<typeof daily> }) {
         if (!controller.signal.aborted) setBoard(null);
       });
     return () => controller.abort();
-  }, [event]);
+  }, [event,weekly]);
   if (!board)
     return (
       <p role="status">
@@ -131,6 +131,7 @@ export function Events({
 }) {
   const [tab, setTab] = useState(0),
     [event, setEvent] = useState(() => daily()),
+    [weekly,setWeekly]=useState(true),
     [p] = useState(profile);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -263,7 +264,12 @@ export function Events({
                     : "Start championship"}
               </button>
               <b>Championship standings</b>
-              <EventBoard />
+              <div className={s.period}>
+                <button aria-pressed={weekly} onClick={()=>setWeekly(true)}>This week</button>
+                <button aria-pressed={!weekly} onClick={()=>setWeekly(false)}>All time</button>
+              </div>
+              {weekly&&<p>Start all seven stages in the same week to enter. Resets Monday at midnight UK time.</p>}
+              <EventBoard key={String(weekly)} weekly={weekly}/>
             </>
           ) : (
             <>

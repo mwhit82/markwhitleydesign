@@ -23,6 +23,7 @@ type Time = {
   selection?: StageSelection;
 };
 type Props = {
+  challenge?:(entry:Time)=>void;
   selection?: StageSelection;
   period: BoardPeriod;
   setPeriod: (p: BoardPeriod) => void;
@@ -163,6 +164,7 @@ function TimeRow({
 }
 
 export function TimingBoard({
+  challenge,
   selection,
   period,
   setPeriod,
@@ -302,6 +304,7 @@ export function TimingBoard({
                           : undefined
                       }
                     />
+                    {challenge&&!e.mine&&<button className={s.challenge} onClick={()=>challenge(e)} aria-label={"Race "+e.name+"’s ghost"}>Race ghost →</button>}
                   </li>
                 ))}
               </ol>

@@ -82,7 +82,7 @@ export function Podium({
           <span>
             {level === 0
               ? `${Math.max(0, goals[0] - time).toFixed(2)}s inside gold`
-              : `${medals[next]} at ${formatTime(goals[next])}`}
+              : `${medals[next]} · ${(time-goals[next]).toFixed(2)}s to find`}
           </span>
         </div>
       </div>
@@ -106,6 +106,7 @@ export function Podium({
         </ol>
       )}
       <div className={s.runInfo}>
+        {report.ideal?.length===3&&<span>Ideal {formatTime(total(report.ideal))}</span>}
         {best && <span>Best {formatTime(best)}</span>}
         {splits.length > 0 && <span>Splits vs best run</span>}
         {advanced && (

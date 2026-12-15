@@ -122,3 +122,6 @@
   height:8px;
   accent-color:var(--accent,#ffe000);
 }
+.period {display:flex;gap:8px}
+.period button {flex:1;min-height:44px;border:var(--rally-edge);border-radius:12px;background:var(--rally-tile);color:white}
+.period button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}

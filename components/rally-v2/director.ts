@@ -8,11 +8,24 @@ export class ReplayDirector {
   private station = new Vector3();
   private apex = new Vector3();
   private highlights: number[] = [];
+  best=0;
 
   prepare(run: Replay, floor: (x: number, z: number) => number) {
     this.shot = -1;
     this.highlights = [];
-    let last = -4;
+    let last = -4,peak=0;
+    this.best=run.time*.55;
+    // Measure sideways travel against the body heading. Rank sustained
+    // slides and jumps once, without modifying the recorded trajectory.
+    for(let i=1;i<run.samples.length;i++){
+      const [t,x,z,yaw,h]=run.samples[i], [t0,x0,z0]=run.samples[i-1];
+      const slip=Math.abs((x-x0)*Math.cos(yaw)-(z-z0)*Math.sin(yaw))/Math.max(.05,t-t0);
+      const air=h===undefined?0:Math.max(0,h-floor(x,z));
+      const score=Math.max(slip,air*7);
+      if(score>peak){peak=score;this.best=t}
+      if(slip>7&&t-last>4){this.highlights.push(t);last=t;}
+    }
+    last=-4;
     for (const [t, x, z, , height] of run.samples) {
       if (t - last < 3 || !(height > 0.65) || height - floor(x, z) < 0.58)
         continue;
@@ -40,9 +53,9 @@ export class ReplayDirector {
       this.apex.set(m.x, m.y ?? 0, m.z);
       this.station
         .set(
-          side * 23 * Math.cos(angle),
-          shot % 2 ? 22 : 16,
-          -side * 23 * Math.sin(angle),
+          side * 23 * Math.cos(angle)+(shot%3===2?13*Math.sin(angle):0),
+          shot % 3===2?30:shot % 2 ? 22 : 16,
+          -side * 23 * Math.sin(angle)+(shot%3===2?13*Math.cos(angle):0),
         )
         .add(this.apex);
     }

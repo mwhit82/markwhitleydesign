@@ -1945,3 +1945,39 @@ test("Each destination has a single culled wildlife batch on clear ground", asyn
     T.TextureLoader.prototype.load = old;
   }
 });
+
+test("V2 braking and linked bends respect speed and ignore crests", async () => {
+  const { nextTurn, rejoin } = await load("rally-v2/navigation");
+  const notes = [
+    { distance: 20, clips: ["hairpin-left"] },
+    { distance: 30, clips: ["crest"] },
+    { distance: 50, clips: ["3-right"] },
+  ];
+  assert.deepEqual(nextTurn(notes, 0, 25), {
+    grade: 0, side: "left", metres: 20, urgent: true,
+    after: { grade: 3, side: "right" },
+  });
+  assert.deepEqual(nextTurn(notes, 0, 8), { grade: 0, side: "left", metres: 20 });
+  const points = [0, 1, 2, 20].map(x => new T.Vector3(x, 0, 0));
+  const car = points.at(-1);
+  assert.deepEqual(rejoin(points, [1, 2], 1, car, 1), { angle: -45, metres: 18 });
+  assert.equal(rejoin(points, [1, 2], 2, car, 1), undefined);
+});
+
+test("Seeking a paused replay resets surface history and synchronises gates", () => {
+  const effects = [];
+  const w = Object.assign(Object.create(RallyWorld.prototype), {
+    resultReplay: { time: 20 }, watchingReplay: true, frozen: true,
+    presentation: { clearTyres: () => effects.push("tracks"), recover: () => effects.push("wake") },
+    plume: { reset: () => effects.push("dust") },
+    checkpointEffects: { seek: t => effects.push(t) },
+  });
+  w.seekReplay(9);
+  assert.deepEqual(effects, ["tracks", "wake", "dust", 9]);
+  assert.equal(w.replayClock, 9);
+  assert.equal(w.frozen, true);
+  w.seekReplay(-3);
+  assert.equal(w.replayClock, 0);
+  w.seekReplay(40);
+  assert.ok(w.replayClock < 20 && w.replayClock > 19.9);
+});

@@ -72,6 +72,7 @@ type Profile = {
   times: number[];
   car: number;
   bestTotal: number;
+  ideal?: Record<string,number[]>;
   sectors: Record<string, number[]>;
 };
 const positive = (v: number) => Number.isFinite(v) && v > 0 && v <= 600;
@@ -116,6 +117,7 @@ export function profile(): Profile {
       !Array.isArray(data.sectors)
     )
       p.sectors = data.sectors;
+    if(data.ideal && typeof data.ideal==="object"&&!Array.isArray(data.ideal))p.ideal=data.ideal;
   } catch {}
   return p;
 }
@@ -142,6 +144,11 @@ export function recordFinish(
     Array.isArray(prior) && prior.length === 3 && prior.every(positive)
       ? prior
       : [];
+  const bestSectors=p.ideal??={};
+  const previous=bestSectors[id];
+  const benchmark=Array.isArray(previous)&&previous.length===3&&previous.every(positive)?previous:splits;
+  const ideal=sectors.map((t,i)=>Math.min(t,benchmark[i]??Infinity));
+  if(ideal.length===3)bestSectors[id]=ideal;
   const goals = targets(s),
     level = goals.findIndex(
       (t) => Math.round(time * 100) <= Math.round(t * 100),
@@ -177,7 +184,7 @@ export function recordFinish(
   } catch {
     saved = false;
   }
-  return { sectors, splits, level, goals, advanced, times: p.times, saved };
+  return { sectors, splits, ideal, level, goals, advanced, times: p.times, saved };
 }
 
 // Read existing local bests on demand so earlier runs count too. A new

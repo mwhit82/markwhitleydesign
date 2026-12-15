@@ -59,13 +59,15 @@ export class MobileBudget {
   private steady = 0;
   private headroom = 0;
   private pressure = 0;
+  private overloaded=false;
   private retry = 0;
   get lean() {
-    return this.pressure >= 4;
+    return this.overloaded;
   }
   newStage() {
     this.reset();
     this.ceiling = this.retry = this.steady = this.pressure = 0;
+    this.overloaded=false;
     this.cooldown = 0;
   }
   reset() {
@@ -98,6 +100,10 @@ export class MobileBudget {
           (dt > 0.021 || gpu > (this.steady >= 9 ? 24 : 15) ? 1 : -0.25),
       ),
     );
+    // Drop minor details first and avoid reallocating the colour buffer
+    // while the GPU recovers from a single busy corner.
+    if(this.pressure>=4)this.overloaded=true;
+    else if(this.pressure<=.5)this.overloaded=false;
     if (gpu > 18 && this.steady < 9) dt = Math.max(dt, 0.023);
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.seconds += dt;

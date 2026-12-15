@@ -6,8 +6,8 @@ import type { StageSelection } from "../rally/stages";
 // fog, the paint reflections and the billboards used for distant trees.
 const hours = {
   sunrise: {
-    direction: [-68, 24, -32],
-    sun: 0xffaa80,
+    direction: [-68, 21, -32],
+    sun: 0xffa069,
     power: 4.65,
     sky: 0x99b5ff,
     ground: 0x805395,
@@ -32,7 +32,7 @@ const hours = {
     far: 159,
   },
   sunset: {
-    direction: [65, 20, 18],
+    direction: [65, 18, 18],
     sun: 0xff9f62,
     power: 4.88,
     sky: 0xd5a9ba,

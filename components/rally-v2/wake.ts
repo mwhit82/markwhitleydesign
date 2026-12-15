@@ -2,6 +2,7 @@ import * as T from "three";
 import type { RallyWorld } from "../rally/world";
 import { insidePuddle, type Puddle } from "../rally/puddles";
 import { surfaces } from "./road";
+import {windScale} from "./air";
 import { valueNoise } from "./noise";
 
 const sunlight = new T.Color(0xffdb9d);
@@ -260,6 +261,11 @@ export class WheelWake {
     this.mesh.geometry.setDrawRange(0, low ? 18 : 48);
     this.clock += dt;
     this.uniforms.clock.value = this.clock;
+    if(!w.atmosphere?.reduced){
+      const p=w.vehicle.position, phase=.135*p.x+.042*p.z;
+      const gust=windScale(w.selection.weather)*(1+.38*Math.sin(this.clock*1.35-phase)+.19*Math.sin(this.clock*2.17-phase*1.8));
+      this.uniforms.wind.value.set(1.72*gust,0,.54*gust);
+    }
     const s = w.selection,
       speed = w.velocity.length(),
       p = w.vehicle.position;

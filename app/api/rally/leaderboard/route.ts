@@ -20,9 +20,10 @@ export async function GET(request:Request) {
     if(!space||!validSelection(selection)||!supportsStage(space,selection)||!Number.isInteger(offset)||offset<0||offset>100000 || (car!==null&&!validCar(Number(car),selection))) return Response.json({error:'Invalid board'},{status:400});
     const challenge=q.has('daily')?daily():null;
     if(challenge&&(space!=="rally2"||challenge.date!==q.get('daily')||car===null||!matches(selection,Number(car),challenge)))return Response.json({error:'Challenge has changed'},{status:409});
-    const tour=q.get("championship")==="1";
+    const weekly=q.get("championship")==="weekly";
+    const tour=weekly||q.get("championship")==="1";
     if(tour&&(space!=="rally2"||challenge||car!==null))return Response.json({error:"Invalid championship"},{status:400});
-    const board=tour?"rally2:tour:1":challenge?'rally2:daily:'+challenge.date:periodBoardKey(`${space}:${boardKey(selection)}${car===null?'':`:car${car}`}`,window);
+    const board=weekly?periodBoardKey("rally2:tour:1",boardWindow("weekly")):tour?"rally2:tour:1":challenge?'rally2:daily:'+challenge.date:periodBoardKey(`${space}:${boardKey(selection)}${car===null?'':`:car${car}`}`,window);
     const id=await player();
     const [rows,total,rank]=await Promise.all([redis<string[]>('ZRANGE',board,offset,offset+19,'WITHSCORES'),redis<number>('ZCARD',board),id?redis<number|null>('ZRANK',board,id):null]);
     const ids=rows.filter((_,i)=>i%2===0);
@@ -49,8 +50,9 @@ for i=2,count do
  if not old or tonumber(ARGV[2])<tonumber(old) then
   redis.call('ZADD',KEYS[i],ARGV[2],ARGV[1])
   redis.call('HSET',KEYS[i]..':info',ARGV[1],ARGV[3])
-  if i<=3 and ARGV[4]~='' then redis.call('HSET',KEYS[i]..':replays',ARGV[1],ARGV[4]) else redis.call('HDEL',KEYS[i]..':replays',ARGV[1]) end
+  if (i<=3 or (i<=5 and string.sub(KEYS[i],1,7)=='rally2:')) and ARGV[4]~='' then redis.call('HSET',KEYS[i]..':replays',ARGV[1],ARGV[4]) else redis.call('HDEL',KEYS[i]..':replays',ARGV[1]) end
  end
+ if i==4 or i==5 then redis.call('EXPIRE',KEYS[i]..':replays',691200) end
  if i==6 then
   redis.call('EXPIRE',KEYS[i],172800)
   redis.call('EXPIRE',KEYS[i]..':info',172800)
@@ -61,6 +63,8 @@ if stage>0 then
  local progress=KEYS[count+1]
  local cup=KEYS[count+2]
  local prior=redis.call('HGET',progress,'stage')
+ local week=string.match(KEYS[4],':week:(.+)$')
+ if stage==1 and week then redis.call('HSET',progress,'week',week) end
  if stage==1 or (tonumber(prior)==stage-1 and redis.call('HGET',progress,'car')==ARGV[6]) then
   local total=tonumber(ARGV[2])
   if stage>1 then total=total+tonumber(redis.call('HGET',progress,'time')) end
@@ -72,6 +76,16 @@ if stage>0 then
    if not best or total<tonumber(best) then
     redis.call('ZADD',cup,total,ARGV[1])
     redis.call('HSET',cup..':info',ARGV[1],ARGV[3])
+   end
+   if week and redis.call('HGET',progress,'week')==week then
+    local board=cup..':week:'..week
+    local weeklyBest=redis.call('ZSCORE',board,ARGV[1])
+    if not weeklyBest or total<tonumber(weeklyBest) then
+     redis.call('ZADD',board,total,ARGV[1])
+     redis.call('HSET',board..':info',ARGV[1],ARGV[3])
+     redis.call('EXPIRE',board,1209600)
+     redis.call('EXPIRE',board..':info',1209600)
+    end
    end
    redis.call('DEL',progress)
   end

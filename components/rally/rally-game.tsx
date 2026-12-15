@@ -2,6 +2,7 @@
 "use client";
 import {stageVehicle,hasCodriver} from './stages';
 import {useModalViewport,useModalIsolation} from "./modal-viewport";
+import {ReplayTools,ShareResult} from "../rally-v2/replay-tools";
 import {Events} from "../rally-v2/events";
 import {FinishBanner,MedalTimes,Podium} from "../rally-v2/podium";
 import {recordFinish} from "../rally-v2/competition";
@@ -364,7 +365,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
     requestAnimationFrame(()=>setTimeout(()=>{if(change!==selectionChange.current||!api.current)return;api.current.configure(next);if(event){if(api.current.selected!==event.car)api.current.choose(event.car);void api.current.requestStart();}else void api.current.prepareRace();},0));
     try{localStorage.setItem(prefix+"rally-time-of-day",timeOfDay(next));}catch{}
   };
-  const mainMenu=()=>{championship.current=false;setEvents(false);setSettingsPanel(false);setAllBoards(false);setLeaderboard(false);setOptionPanel(null);setResult(null);setSave(undefined);run.current=Promise.resolve(null);api.current?.garage();};
+  const mainMenu=()=>{if(api.current){api.current.challenge=undefined;setGhostSource(api.current.ghostSource);}championship.current=false;setEvents(false);setSettingsPanel(false);setAllBoards(false);setLeaderboard(false);setOptionPanel(null);setResult(null);setSave(undefined);run.current=Promise.resolve(null);api.current?.garage();};
   const openOptions=(panel:NonNullable<typeof optionPanel>,button:HTMLButtonElement)=>{optionOpener.current=button;setOptionPanel(panel);};
   const closeOptions=()=>{setOptionPanel(null);requestAnimationFrame(()=>optionOpener.current?.focus());};
   const optionTitle=optionPanel==="editor"?"Build a track":optionPanel==="stage"&&edition?"Destination":optionPanel==="track"&&yard?"Terrain":optionPanel==='laps'?'Race laps':optionPanel==='track'?'Choose track':optionPanel==='time'?'Time of day':optionPanel==='stage'?'Choose stage':optionPanel==='weather'?'Choose weather':optionPanel==='direction'?'Route direction':'Ghost rival';
@@ -718,6 +719,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
               if(api.current)api.current.cinematic=!cinematic;
               setCinematic(!cinematic);
             }}>{cinematic?"Trackside":"Overhead"} <span aria-hidden="true">↻</span></button>}
+            {edition&&api.current&&<HudRead store={hud}>{s=>api.current?<ReplayTools world={api.current} clock={s.playhead??0}/>:null}</HudRead>}
           </div>
         )}
         {mode === "finished"&&!watchingReplay&&replayEnabled&&<div className={styles.replayFrame} data-replay-overlay={edition?"":undefined} aria-hidden="true"><b>▶ {label("Replay")}</b></div>}
@@ -733,6 +735,7 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
             if(report && event.currentTarget.open)event.currentTarget.scrollIntoView({block:"nearest"});
           }}>
             <summary>Details</summary>
+            {edition&&api.current&&result?.eligible&&<ShareResult world={api.current}/>}
             <p>{weatherNames[selection.weather]} · {timeNames[timeOfDay(selection)]} · {selection.reverse?'Reverse':'Forward'}{isCircuit(selection)?` · ${lapCount(selection)} laps`:''}</p>
             {Boolean(result?.penalty)&&<p>Recovery +{result!.penalty!.toFixed(2)}s included</p>}
             {!edition&&<p>Last lap: {stats.lastLap?formatTime(stats.lastLap):'—'}</p>}
@@ -789,7 +792,12 @@ export function RallyGame({immersive=false,edition}:{immersive?:boolean;edition?
         </section></div></div>}
         {allBoards&&<Standings selection={edition?selection:undefined} presets={edition?.presets} stage={selection.region??selection.stage} onClose={()=>setAllBoards(false)}/>}
         {!edition&&<FriendRaces openRequest={friendsOpen} mode={mode} ready={ready} world={()=>api.current} selection={selection} car={selected} onActive={setInRoom} onSetup={(s,car)=>{const w=api.current;if(!w)return;if(w.mode!=='garage')w.garage();if(boardKey(w.selection)!==boardKey(s))w.configure(s);if(w.selected!==car)w.choose(car);setSelection({...s});setSelected(car);}}/>}
-        {leaderboard && <Leaderboard key={edition?save?.status:undefined} seasons={!!edition} selection={selection} result={edition?null:result} onClose={()=>setLeaderboard(false)} />}
+        {leaderboard && <Leaderboard onChallenge={edition&&!inRoom&&mode!=="paused"?(run,name)=>{
+            mainMenu();
+            if(!api.current)return;
+            api.current.challenge={run,name};api.current.ghostVisible=true;setGhostShown(true);setGhostSource("rival");
+            changeStage(selection,{car:run.car,cup:false});
+          }:undefined} key={edition?save?.status:undefined} seasons={!!edition} selection={selection} result={edition?null:result} onClose={()=>setLeaderboard(false)} />}
       </div>
       <div className={styles.below}>
         <div>

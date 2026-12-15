@@ -67,6 +67,14 @@ export function createRange(
       }
     }
   }
+  // A fine second tree line is baked into the existing skyline texture.
+  ctx.fillStyle=rock.clone().lerp(haze,.48).getStyle();
+  for(let x=0;x<width;x+=2){
+    const y=Math.round(185+noise(x*.008,17)*26+noise(x*.037,8)*9);
+    const h=Math.round(4+Math.abs(noise(x*.68,13))*13);
+    ctx.fillRect(x,y-h,2,h+10);
+    ctx.fillRect(x-1,y-h*.48,4,h*.6);
+  }
   const fade = ctx.createLinearGradient(0, 0, 0, height);
   fade.addColorStop(0, "white");
   fade.addColorStop(0.46, "white");

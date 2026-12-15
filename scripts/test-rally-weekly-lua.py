@@ -58,3 +58,17 @@ assert hashes['progress']['stage']==1 and scores['daily']['driver']==30
 for n in range(2,8): tour(n)
 assert scores['tour']['driver']==210 and 'progress' not in hashes
 print('Daily and championship Lua: same-car order, score aggregation, reset pass.')
+
+def weekly_tour(stage,week,ms):
+    tokens.add('event')
+    lua.globals().KEYS=lua.table_from(['event','rally2:stage','rally2:stage:car3',f'rally2:stage:week:{week}',f'rally2:stage:car3:week:{week}','event-progress','cup'])
+    lua.globals().ARGV=lua.table_from(['driver',ms,'name','recording',stage,'3'])
+    assert lua.execute(script)==1
+for n in range(1,8): weekly_tour(n,'one',30000)
+assert scores['cup:week:one']['driver']==210000
+assert hashes['rally2:stage:week:one:replays']['driver']=='recording'
+for n in range(1,8): weekly_tour(n,'two' if n==1 else 'three',29000)
+assert scores['cup']['driver']==203000 and 'cup:week:three' not in scores
+for n in range(1,8): weekly_tour(n,'three',31000)
+assert scores['cup:week:three']['driver']==217000 and scores['cup']['driver']==203000
+print('V2 weekly tour, rollover and weekly ghost recording pass.')

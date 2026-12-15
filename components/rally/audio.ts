@@ -75,6 +75,7 @@ export class RallyAudio {
   private playing = false;
   private recovering=false;
   private car = 0;
+  private modelIndex=0;
   private indoor=false;
   private mode: Mode = "garage";
   // The render loop only publishes these numbers. Audio work is bounded to 20 Hz.
@@ -249,6 +250,7 @@ export class RallyAudio {
     if(this.playing||this.enabling) this.playAmbience();
   }
   setCar(car: number) {
+    this.modelIndex=car;
     this.car = [0,1,2,3,1,3,2,0,4,5,6][car]??0;
     if (this.playing) this.installLayers();
   }
@@ -277,7 +279,10 @@ export class RallyAudio {
     for(const [i,clip] of clips.slice(0,2).entries()){
       const name=`voice-${i&&clip!=="finish"?"into-":""}${clip}`,buffer=this.buffers.get(name);if(!buffer)continue;
       const source=this.context.createBufferSource();source.buffer=buffer;source.connect(this.voiceBus);this.voiceLayers.push(source);
-      source.onended=()=>{source.disconnect();this.voiceLayers=this.voiceLayers.filter(l=>l!==source);};source.start(at);at+=buffer.duration+.13;
+      source.onended=()=>{source.disconnect();this.voiceLayers=this.voiceLayers.filter(l=>l!==source);};const urgent=this.sound&&/^(hairpin|1-|2-)/.test(clip);
+      const rate=urgent?1.065:this.sound&&i?1.035:1;
+      if(this.sound)source.playbackRate.value=rate;
+      source.start(at);at+=buffer.duration/rate+(urgent?.07:.13);
     }
     if(this.diagnostics.firstVoiceMs===null&&this.voiceLayers.length){this.diagnostics.firstVoiceMs=performance.now()-began;performance.mark('rally-first-codriver-call');}
   }
@@ -303,7 +308,7 @@ export class RallyAudio {
     const motorMode=this.replayMotor&&this.mode==="finished"?"race":this.mode;
     const mix = soundMix(this.drive, motorMode, this.car);
     const time = this.context.currentTime;
-    this.sound?.mix(mix,this.drive,motorMode,this.car,this.voiceLayers.length>0);
+    this.sound?.mix(mix,this.drive,motorMode,this.modelIndex,this.voiceLayers.length>0);
     this.layers[0].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[0].gain.gain.setTargetAtTime(mix.idle, time, 0.08);
@@ -313,7 +318,7 @@ export class RallyAudio {
     this.layers[3].gain.gain.setTargetAtTime(mix.lift,time,.12);
     const celebration=this.mode==='celebrating'||this.mode==='finished';
     const crowd=motorMode==='race'?crowdLevel(this.crowdDistance):celebration?.04*Math.max(0,Math.min(1,(this.finishUntil-time)/3)):0;
-    this.crowdLoop?.gain.gain.setTargetAtTime(crowd,time,.3);
+    this.crowdLoop?.gain.gain.setTargetAtTime(this.sound?crowd*(1+.28*Math.min(1,this.drive.speed/24)):crowd,time,this.sound?.16:.3);
     if(motorMode==='race'&&this.crowdDistance<25&&time>=this.nextCheer){
       const excitement=this.sound&&this.drive.speed>10&&(this.drive.sliding||(this.drive.corner??0)>.7);
       this.nextCheer=time+(excitement?4:7);

@@ -153,8 +153,9 @@ export class Air {
         float alpha;
         if(flow.x>3.5){
           float reach=q.y*.5+.5;
+          float scatter=.89+.11*sin(16.*q.y+3.*q.x+flow.y);
           float haze=(1.-smoothstep(.0,1.,abs(q.x)))*(1.-smoothstep(.05,1.,reach));
-          gl_FragColor=vec4(tint.rgb,tint.a*haze*smoothstep(0.,.09,reach));
+          gl_FragColor=vec4(tint.rgb,tint.a*haze*scatter*smoothstep(0.,.09,reach));
         }else if(flow.x>1.5){
           // Taper the blade at each end and catch light along the folded spine.
           float edge=abs(q.y-.13*q.x*q.x)+q.x*q.x;
@@ -248,7 +249,7 @@ export class Air {
           fog ? 6 : 4.6,
           length,
           0xfff3d9,
-          fog ? 0.23 : 0.13,
+          fog ? 0.29 : 0.16,
           4,
           w.angle,
           slope,

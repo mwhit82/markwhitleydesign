@@ -190,7 +190,16 @@ export function graze(
           "#include <begin_vertex>",
           `#include <begin_vertex>
     vec2 pivot=vec2(1.09,.49);
-    transformed.yz=pivot+hinge*(position.yz-pivot);`,
+    transformed.yz=pivot+hinge*(position.yz-pivot);
+    // A short startled sidestep within the reserved clearing.
+    vec2 away=site-carPosition.xz;
+    float distanceToCar=length(away);
+    float stepOut=1.-smoothstep(3.,14.,distanceToCar);
+    vec2 retreat=away/max(1.,distanceToCar);
+    transformed.xz+=.62*stepOut*vec2(dot(instanceMatrix[0].xz,retreat),dot(instanceMatrix[2].xz,retreat));
+    float stride=sin(stepOut*12.56)*sin(stepOut*3.14159);
+    transformed.y+=abs(stride)*.098;
+    transformed.z+=stride*.21*sign(position.x*position.z)*(1.-smoothstep(.1,.84,position.y));`,
         );
   };
 }

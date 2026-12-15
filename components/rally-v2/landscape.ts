@@ -1,5 +1,6 @@
 import { animal, graze, species } from "./wildlife";
-import { roadside } from "./roadside";
+import { stageCalls } from "./navigation";
+import { roadside, chevrons } from "./roadside";
 import { windScale } from "./air";
 import { canyonLandmark, desertProp, sandstoneGrain, shadeCanyon } from "./badlands";
 import { spectatorRail } from "./park";
@@ -428,7 +429,7 @@ class Scatter {
         this.bounds[i * 4 + 3] = sphere.radius + 3;
       } else {
         this.bounds.set(this.transforms.subarray(i * 16 + 12, i * 16 + 15), i * 4);
-        this.bounds[i * 4 + 3] = 6;
+        this.bounds[i * 4 + 3] = 4.9;
       }
     }
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -579,9 +580,13 @@ export class Field {
       finish?.addProp(key, x, z, size);
       // A separate noise field keeps the rest of the seeded course unchanged.
       if (groundCover.test(key) && key !== "grit")
-        size *= 0.81 + 0.29 * grove(x * 0.34, z * 0.34);
+        size *= (0.81 + 0.29 * grove(x * 0.34, z * 0.34)) * (.54+.46*T.MathUtils.smoothstep(index.nearest(x,z).distance,6.4,11.8));
       const mesa = key.startsWith("mesa");
       contact(mesa ? "sandstone" : key, x, z, angle, size);
+      if(/^(workshop|lodge|chalet|power|fence)$/.test(key)){
+        const radius=key==="power"?.62:key==="fence"?.84:3.35;
+        contact("footing",x,z,angle,size*radius,.73);
+      }
       if (!groundCover.test(key)) cast(key, x, z, size, angle);
       const span = /^(mesa|sandstone|saguaro)/.test(key) ? 38 : 64;
       if (key === "footbridge")
@@ -784,6 +789,22 @@ export class Field {
     // Reserve small groups before planting trees. Keep placement and tint
     // independent of the random stream for race obstacles and spectators.
     if (world.selection.tour && !yard) {
+      const distances=[0];
+      for(let i=1;i<world.points.length;i++)distances.push(distances[i-1]+world.points[i].distanceTo(world.points[i-1]));
+      const bends:Placement[]=[];
+      for(const note of stageCalls(world.points,distances,[])){
+        if(!/^(hairpin|1|2)-/.test(note.clips[0]))continue;
+        const side=note.clips[0].endsWith("right")?1:-1;
+        const i=note.index, p=world.points[i], a=world.points[i-4], b=world.points[i+4];
+        const yaw=Math.atan2(b.x-a.x,b.z-a.z);
+        // Outside bank, facing back towards the approach.
+        const x=p.x+side*9.4*Math.cos(yaw),z=p.z-side*9.4*Math.sin(yaw);
+        if(!clear(x,z,1.21))continue;
+        const angle=yaw+Math.PI-side*.45;
+        bends.push({x,y:height(x,z),z,angle,size:1,tint:side});
+        contact("footing",x,z,angle,.8);
+      }
+      if(bends.length)buckets.set("bend",{key:"bend",items:bends});
       const wall = region === "scotland";
       const village = stage === "mountain" && !region;
       const radius = village ? 3.5 : wall ? 1.94 : 2.45;
@@ -1091,8 +1112,9 @@ export class Field {
        vec3 p=instanceMatrix[3].xyz;
        float proximity=1.-smoothstep(9.,32.,length(driver.xz-p.xz));
        float phase=clock*5.+p.x*1.62+p.z;
+       float gust=1.+.28*sin(clock*1.35-.135*p.x-.042*p.z);
        if(position.y>2.){
-         transformed.z+=position.x*(.19*sin(phase+position.x*3.)+.27*proximity);
+         transformed.z+=position.x*(.19*gust*sin(phase+position.x*3.)+.27*proximity);
          transformed.y+=position.x*.12*cos(phase*.76);
        }else if(position.y<1.98){
          vec2 look=normalize((driver-p).xz+vec2(.001));
@@ -1292,7 +1314,7 @@ export class Field {
         sandstone.map = grain ?? null;
         sandstone.onBeforeCompile = still.onBeforeCompile;
       }
-      const geometry = key === "wildlife" ? animal(world.selection) : key === "roadside" ? roadside(world.selection) : key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
+      const geometry = key === "bend" ? chevrons() : key === "wildlife" ? animal(world.selection) : key === "roadside" ? roadside(world.selection) : key === "rail" || key === "fence" ? rail.geometry : desert.get(key) ?? herbs.get(key) ?? (
         key === "grit"
           ? pebble
           : source instanceof T.Mesh
@@ -1302,7 +1324,7 @@ export class Field {
       const detail = groundCover.test(key);
       const mesh = new T.InstancedMesh(
         geometry,
-        key === "lodge" || key === "chalet" ? cabin : eroded && sandstone
+        key === "lodge" || key === "chalet" || key==="workshop" ? cabin : eroded && sandstone
           ? sandstone
           : /^(marshalFlag|windsock)/.test(key)
             ? moving
@@ -1311,6 +1333,17 @@ export class Field {
               : still,
         items.length,
       );
+      if(key==="bend"){
+        const sign=matte(.62);
+        sign.emissive.setHex(0x332600);
+        sign.emissiveIntensity=night?1:.12;
+        // Three does not support negatively scaled instances. Mirror the
+        // artwork only, using the instance colour as the direction bit.
+        sign.onBeforeCompile=shader=>{
+          shader.vertexShader=shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n if(instanceColor.r<.99) transformed.x=-transformed.x;");
+        };
+        mesh.material=sign;
+      }
       if (key === "wildlife" && !world.atmosphere.reduced) {
         mesh.material = matte(.94);
         graze(mesh.material, wind, driver);
@@ -1341,7 +1374,7 @@ export class Field {
         temp.rotation.set(0, angle, 0);
         temp.updateMatrix();
         mesh.setMatrixAt(i, temp.matrix);
-        mesh.setColorAt(i, tone.setScalar(tint));
+        mesh.setColorAt(i, tone.setScalar(key==="bend"?(tint<0?.98:1):tint));
       });
       mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
@@ -1349,7 +1382,7 @@ export class Field {
       const canopy = crown(key, items);
       let scatter: Scatter | undefined;
       if (detail) scatter = new Scatter(mesh);
-      else if ((this.mobile || key === "roadside" || key === "wildlife") && !canopy) {
+      else if ((this.mobile || key === "roadside" || key === "wildlife" || key === "bend") && !canopy) {
         scatter = new Scatter(mesh, true);
       }
       this.cells.push({

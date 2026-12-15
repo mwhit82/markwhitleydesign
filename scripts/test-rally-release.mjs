@@ -179,6 +179,11 @@ test("V2 clean runs, weekly and personal ranks, leader replay and one-time submi
       .time,
     time,
   );
+  const challenge=url+"&edition=v2&period=weekly&rank=1&time=65&name=Test+Driver";
+  assert.equal((await (await ghost.GET(new Request(challenge))).json()).replay.time,time);
+  assert.equal((await ghost.GET(new Request(challenge+"&allCars=1"))).status,200);
+  assert.equal((await ghost.GET(new Request(challenge.replace("65","66")))).status,409);
+  assert.equal((await ghost.GET(new Request(challenge.replace("rank=1","rank=-1")))).status,400);
   assert.equal((await (await ghost.GET(new Request(url))).json()).replay, null);
 });
 
@@ -234,6 +239,11 @@ test("Tour resumes in order with the same car and saves aggregate and splits", a
     assert.equal(profile().times.length, i);
   }
   assert.equal(profile().bestTotal, 266);
+  const retry = recordFinish({
+    selection: Object.values(presets)[0], selected: 3, startBest: 38,
+    sectorGates: [10, 27], flightTime: 0,
+  }, 39, [], false);
+  assert.deepEqual(retry.ideal, [10, 13, 12]);
 });
 test("Auto preserves capped 30 fps detail but steps down for an overloaded GPU", async () => {
   const { MobileBudget } = await load("components/rally-v2/mobile");

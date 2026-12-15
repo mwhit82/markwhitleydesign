@@ -6,11 +6,12 @@ import { cars, formatTime } from './data';
 import { isCircuit, lapCount, boardKey, trackName, weatherNames, timeOfDay, timeNames, type StageSelection } from './stages';
 import styles from './rally.module.css';
 import {reasonText, type Eligibility} from "./checkpoints";
+import {matchingReplay} from "./replay";
 import type { Replay } from "./replay";
 import {BoardPeriodPicker,useBoardPeriod} from './board-period';
 export type RaceResult = Eligibility & {time:number;penalty?:number;trace:number[][];replay?:Replay;run:Promise<string|null>};
 type Entry = {rank:number;name:string;time:number;car:number;mine:boolean};
-export function Leaderboard({selection,result,onClose,seasons=false}:{seasons?:boolean;selection:StageSelection;result:RaceResult|null;onClose:()=>void}) {
+export function Leaderboard({selection,result,onClose,seasons=false,onChallenge}:{onChallenge?:(run:Replay,name:string)=>void;seasons?:boolean;selection:StageSelection;result:RaceResult|null;onClose:()=>void}) {
   const {period,setPeriod,window,setWindow,rollover}=useBoardPeriod();
   const generation=useRef(0);
   const [entries,setEntries]=useState<Entry[]>([]);
@@ -64,7 +65,23 @@ export function Leaderboard({selection,result,onClose,seasons=false}:{seasons?:b
       setSubmitted(true);setMessage('Time submitted to the week your run started and to all time. Each board keeps your fastest run.');setRevision(r=>r+1);
     }catch(e){setMessage(e instanceof Error?e.message:'Could not submit time.');}finally{setBusy(false);}
   };
-  if(seasons&&!result)return <TimingBoard selection={selection} query={query} period={period} setPeriod={setPeriod} rows={entries} mine={me?[me]:[]} busy={loading} error={error} gap={gap} close={onClose} retry={()=>setRevision(n=>n+1)} more={more?showMore:undefined}
+  async function challenge(e:Entry){
+    if(busy||!onChallenge)return;
+    const id=generation.current;
+    setBusy(true);setError("");
+    try{
+      const params=new URLSearchParams(query);
+      for(const [key,val] of Object.entries({rank:e.rank,time:e.time,name:e.name,car:e.car,allCars:filter?"0":"1"}))params.set(key,String(val));
+      const response=await fetch("/api/rally/ghost?"+params,{signal:AbortSignal.timeout(6000)});
+      if(id!==generation.current)return;
+      const data=await response.json();
+      if(id!==generation.current)return;
+      if(!response.ok||!matchingReplay(data.replay,selection,e.car,e.time))setError(response.status===409?"Standings changed. Refresh to race this driver.":"No recording for this time. Try another driver.");
+      else onChallenge(data.replay,e.name);
+    }catch{if(id===generation.current)setError("Recording unavailable. Try again.");}
+    finally{setBusy(false);}
+  }
+  if(seasons&&!result)return <TimingBoard challenge={onChallenge&&!busy&&!loading?challenge:undefined} selection={selection} query={query} period={period} setPeriod={setPeriod} rows={entries} mine={me?[me]:[]} busy={loading} error={error} gap={gap} close={onClose} retry={()=>setRevision(n=>n+1)} more={more?showMore:undefined}
     control={<select aria-label="Filter by car" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All cars</option>{cars.map((car,i)=>compatibleCar(selection,i)&&<option key={i} value={i}>{car.name}</option>)}</select>}/>;
   const row=(entry:Entry)=><><b>#{entry.rank}</b><span>{entry.name}{entry.mine?' · You':''}<small>{cars[entry.car]?.name || 'Rally car'}</small></span><strong>{formatTime(entry.time)}</strong></>;
   return <div className={styles.leaderboard} data-rally-menu="true" role="dialog" aria-modal="true" aria-label="Stage leaderboard" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}}}>

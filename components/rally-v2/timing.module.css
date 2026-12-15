@@ -523,3 +523,4 @@
     padding-top: 5px;
   }
 }
+.board .challenge {display:flex;margin:0 0 4px auto;min-height:44px;color:var(--accent);font-weight:750;padding-inline:14px;background:var(--rally-tile);border:var(--rally-edge);border-radius:12px}

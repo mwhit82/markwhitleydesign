@@ -1,3 +1,4 @@
+import {character} from "./driving";
 import * as T from "three";
 import type { RallyWorld } from "../rally/world";
 
@@ -314,12 +315,13 @@ export class RunningGear {
     const drift = load
       ? T.MathUtils.clamp((v.x * c - v.z * s) * 0.0028, -0.032, 0.032)
       : 0;
-    this.roll = damp(this.roll, lateral - drift, 12, dt);
+    const response=character(world.selected).damping;
+    this.roll = damp(this.roll, (lateral - drift)/response, 12*response, dt);
     const noseDip =
       this.touchdown > 0 && this.touchdown < 0.28
         ? 0.046 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
         : 0;
-    this.pitch = damp(this.pitch, pitch + (enabled ? noseDip : 0), 14, dt);
+    this.pitch = damp(this.pitch, pitch * (pitch>0?1.16:1) + (enabled ? noseDip*1.25 : 0), 14*response, dt);
     const demand = playback
       ? Math.atan2(yaw * 2.6, Math.max(4, Math.abs(speed)))
       : -steer * 0.46 +

@@ -1,3 +1,4 @@
+import {character} from "./driving";
 import type { DriveSound, soundMix } from "../rally/audio";
 import type { Mode } from "../rally/data";
 import type { StageSelection } from "../rally/stages";
@@ -50,6 +51,11 @@ export class SeasonalSound {
   stream = 0;
   traffic = 0;
   waterPan = 0;
+  private echo?:DelayNode;
+  private reflection?:GainNode;
+  private gearbox?:BiquadFilterNode;
+  private whine?:GainNode;
+  private lastStone=0;
   private creek?: StereoPannerNode;
   slip = 0;
   impact = 0;
@@ -241,6 +247,16 @@ export class SeasonalSound {
     void this.loadMusic();
     this.engine = ctx.createGain();
     this.engine.connect(master);
+    // A single, filtered early reflection, with no feedback or convolution.
+    if(ctx.createDelay){
+      this.echo=ctx.createDelay(.25);
+      this.echo.delayTime.value=this.selection.region==="scotland"?.142:.088;
+      this.reflection=ctx.createGain();
+      this.reflection.gain.value=0;
+      const cliff=ctx.createBiquadFilter();
+      cliff.type="lowpass";cliff.frequency.value=1750;
+      this.engine.connect(this.echo).connect(cliff).connect(this.reflection).connect(master);
+    }
     this.crowd = ctx.createStereoPanner();
     this.crowd.connect(master);
     // A single deterministic noise buffer feeds the road, wind, weather and transients.
@@ -269,6 +285,12 @@ export class SeasonalSound {
       source.start(0, (i * 0.53) % 3);
       this.layers.push({ source, filter, level });
     }
+    // Resonant transmission layer shares the continuous road noise source.
+    this.gearbox=ctx.createBiquadFilter();
+    this.gearbox.type="bandpass";
+    this.gearbox.Q.value=28;
+    this.whine=ctx.createGain();this.whine.gain.value=0;
+    this.layers[0].source.connect(this.gearbox).connect(this.whine).connect(this.engine);
     this.note = ctx.createGain();
     this.note.gain.value = 0;
     this.motor = ctx.createOscillator();
@@ -317,14 +339,22 @@ export class SeasonalSound {
     target(this.engine.gain, duck * 0.97, 0.047);
     target(this.crowd.pan, this.pan, 0.18);
     const r = (d.rpm ?? 950) / 60;
+    const harmonic=character(car).harmonic;
+    const canyon=this.selection.stage==="mountain"||this.selection.region==="scotland"||this.selection.stage==="desert"&&!this.selection.region;
+    if(this.reflection)target(this.reflection.gain,race&&canyon?.094*speedFactor:0,.16);
+    if(this.gearbox&&this.whine){
+      target(this.gearbox.frequency,390+speed*42+gear*58,.035);
+      target(this.whine.gain,speedFactor*(.077+.066*(1-pedal)),.054);
+    }
+    m.rate*=1+(harmonic-1)*.34;
     target(
       this.motor.frequency,
-      (r * 0.62 + 29 * m.rate) * (car === 5 ? 2.1 : 1),
+      (r * 0.62 + 29 * m.rate) * harmonic,
       0.045,
     );
     target(
       this.note.gain,
-      race && car !== 5 ? 0.013 + 0.071 * pedal + 0.018 * speedFactor : 0,
+      race ? 0.013 + 0.071 * pedal + 0.018 * speedFactor : 0,
     );
     m.gravel *=
       terrain === "gravel"
@@ -334,7 +364,7 @@ export class SeasonalSound {
           : terrain === "sand"
             ? 0.25
             : 0;
-    if (car !== 4 && car !== 5) {
+    if (race) {
       m.rate *= 1 + 0.009 * Math.sin(t * 7.8) + 0.004 * Math.sin(t * 19);
       if (shift) m.load *= 0.3;
       if (lift) m.lift *= 1.58;
@@ -348,7 +378,7 @@ export class SeasonalSound {
     layer(
       0,
       hz * (0.71 + speedFactor * 0.58),
-      car === 5 ? 0 : speedFactor * (roll + slip * scrub),
+      speedFactor * (roll + slip * scrub),
       0.59 + speedFactor * 0.78,
     );
     layer(
@@ -372,7 +402,7 @@ export class SeasonalSound {
     layer(
       3,
       1250 + slip * 720,
-      terrain === "asphalt" && car !== 5 ? slip * speedFactor * 0.105 : 0,
+      terrain === "asphalt" ? slip * speedFactor * 0.105 : 0,
       0.81 + slip * 0.29,
     );
     // Keep the environmental bed below the co-driver and fade it as the car passes.
@@ -421,7 +451,13 @@ export class SeasonalSound {
       );
       if (lift && !wet && !shift) {
         a.exponentialRampToValueAtTime(0.008, t + 0.05);
-        a.linearRampToValueAtTime(0.046 * duck, t + 0.068);
+        a.linearRampToValueAtTime(0.075 * duck, t + 0.068);
+        if(car<5){
+          l.filter.frequency.setValueAtTime(2460,t+.07);
+          a.exponentialRampToValueAtTime(.004,t+.094);
+          a.linearRampToValueAtTime(.039*duck,t+.115);
+          l.filter.frequency.setValueAtTime(1370,t+.118);
+        }
       }
       a.exponentialRampToValueAtTime(
         0.0001,
@@ -429,12 +465,20 @@ export class SeasonalSound {
       );
       this.nextImpact = t + 0.13;
     }
+    // Distinct short stone strikes between high-priority impact envelopes.
+    if(race&&terrain==="gravel"&&speed>8&&t>this.nextImpact+.11&&t>this.lastStone){
+      this.lastStone=t+.08+.22*(.5+.5*Math.sin(t*147));
+      const l=this.layers[4],a=l.level.gain;
+      l.filter.frequency.value=980+575*Math.sin(177*t);
+      a.cancelScheduledValues(t);a.setValueAtTime(.0001,t);
+      a.linearRampToValueAtTime(.058*speedFactor*duck,t+.003);a.exponentialRampToValueAtTime(.0001,t+.035);
+    }
     this.impact = 0;
   }
   silence() {
     for (const node of [
       ...this.layers.map((l) => l.level),
-      this.note,
+      this.note, this.whine, this.reflection,
       this.musicLevel,
     ]) {
       if (!node) continue;
@@ -460,6 +504,8 @@ export class SeasonalSound {
       l.filter.disconnect();
     }
     this.layers = [];
+    this.gearbox?.disconnect();this.whine?.disconnect();
+    this.echo?.disconnect();this.reflection?.disconnect();
     this.motor?.stop();
     this.motor?.disconnect();
     this.note?.disconnect();
