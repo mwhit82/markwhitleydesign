@@ -18,3 +18,10 @@ The site serves both clients through `/api/rally` and `lib/rally`. The player co
 ## Verification
 
 Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm run build`. The boundary tests follow both page imports, including dynamic imports, and check the V2 sample bank. When changing shared code, exercise both pages. Use a local test leaderboard or intercept score requests during automated driving so test runs stay off public boards.
+
+## V2 modules
+
+- `rally-game.tsx` coordinates React state, focus, menu transitions and the world lifecycle. `race-setup.tsx` renders the setup tiles. `setup-options.tsx` builds choices only while a picker is open and uses the same selection logic for previews and changes.
+- `world.ts` coordinates each frame. `vehicle-dynamics.ts` integrates steering, tyre grip, acceleration and collisions before the crest solver applies vertical pose. Reset the dynamics and camera when moving the car back to a checkpoint.
+- `camera-rig.ts` owns chase smoothing and frames the garage, replay and finish. The replay director supplies cinematic shots. The rig and dynamics keep temporary vectors per instance.
+- `stage-road.ts` builds the textured road and earth. The world registers that same geometry for height sampling and releases it with the stage.

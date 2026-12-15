@@ -7,17 +7,12 @@ import {
 } from "../rally-core/modal-viewport";
 import { ReplayTools, ShareResult } from "./replay-tools";
 import { Events } from "./events";
-import { FinishBanner, MedalTimes, Podium } from "./podium";
+import { FinishBanner, Podium } from "./podium";
 import { recordFinish } from "./competition";
-import {
-  courseWeather,
-  locations,
-  destination,
-  regions,
-  presets,
-} from "../rally-core/destinations";
-import { sandbox, quotes, weatherDetail } from "./setup";
-import { RouteEditor, SetupArt } from "./route-editor";
+import { locations, destination, presets } from "../rally-core/destinations";
+import { quotes } from "./setup";
+import { SetupOptions, type SetupPanel } from "./setup-options";
+import { RaceSetup } from "./race-setup";
 import { PreparationBar } from "../rally-core/preparation-bar";
 import { HudStore, HudRead } from "./hud-store";
 import { useEffect, useRef, useState } from "react";
@@ -34,19 +29,12 @@ import { cars, formatTime, type Mode } from "../rally-core/data";
 import styles from "../rally-core/rally.module.css";
 import {
   isCircuit,
-  stages,
   stageDefinition,
   trackName,
-  trackNames,
-  trackNumber,
   weatherNames,
-  stageTimes,
   timeNames,
   timeOfDay,
-  timesOfDay,
-  type TimeOfDay,
   type StageSelection,
-  type Weather,
 } from "../rally-core/stages";
 import { driverAlias, recordTime, validAlias } from "./score";
 import { Leaderboard, type RaceResult } from "./leaderboard";
@@ -222,16 +210,7 @@ function RallyGame() {
     CheckpointNotice[]
   >([]);
   const [practice, setPractice] = useState<RunReason[]>([]);
-  const [optionPanel, setOptionPanel] = useState<
-    | "stage"
-    | "weather"
-    | "direction"
-    | "ghost"
-    | "time"
-    | "track"
-    | "editor"
-    | null
-  >(null);
+  const [optionPanel, setOptionPanel] = useState<SetupPanel | null>(null);
   const optionOpener = useRef<HTMLButtonElement | null>(null);
   const menuAction = useRef<
     (
@@ -457,13 +436,7 @@ function RallyGame() {
   const stage = stageDefinition(selection);
   const yard = selection.yard;
   const place = !yard ? destination(selection) : undefined;
-  const region = selection.region && regions[selection.region];
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
-  const routes = region?.names ?? trackNames[selection.stage];
-  const conditions = yard
-    ? (Object.keys(weatherNames) as Weather[])
-    : courseWeather(selection);
-  const daylight = region?.times ?? stageTimes(selection.stage);
   const selectionChange = useRef(0);
   const loadingQuote =
     quotes[(selected + selectionChange.current) % quotes.length];
@@ -562,156 +535,6 @@ function RallyGame() {
   const closeOptions = () => {
     setOptionPanel(null);
     requestAnimationFrame(() => optionOpener.current?.focus());
-  };
-  const optionTitle =
-    optionPanel === "editor"
-      ? "Build a track"
-      : optionPanel === "stage"
-        ? "Destination"
-        : optionPanel === "track" && yard
-          ? "Terrain"
-          : optionPanel === "track"
-            ? "Choose track"
-            : optionPanel === "time"
-              ? "Time of day"
-              : optionPanel === "weather"
-                ? "Choose weather"
-                : optionPanel === "direction"
-                  ? "Route direction"
-                  : "Ghost rival";
-  const options =
-    optionPanel === "stage"
-      ? [
-          ...Object.entries(presets).map(([value, p]) => ({
-            value,
-            label: value,
-            detail: destination(p)!.area,
-            selected: value === placeLabel,
-          })),
-          {
-            value: "Sandbox",
-            label: "Sandbox",
-            detail: "Untimed free play",
-            selected: !!yard,
-          },
-        ]
-      : optionPanel === "track" && yard
-        ? stages
-            .filter((s) => !isCircuit({ stage: s.id }))
-            .map((s) => ({
-              value: s.id,
-              label: s.surface,
-              detail: s.name,
-              selected: s.id === selection.stage,
-            }))
-        : optionPanel === "track"
-          ? routes.map((name, i) => ({
-              value: String(i + 1),
-              label: name,
-              detail: "Point-to-point rally",
-              selected: trackNumber(selection) === i + 1,
-            }))
-          : optionPanel === "time"
-            ? daylight.map((t) => ({
-                value: t,
-                label: timeNames[t],
-                detail: place
-                  ? place.area + " · " + place.clock[timesOfDay.indexOf(t)]
-                  : t === "night"
-                    ? "Moonlight and headlights"
-                    : t === "midday"
-                      ? "Bright skies"
-                      : t === "sunrise"
-                        ? "First light"
-                        : "Golden hour",
-                selected: timeOfDay(selection) === t,
-              }))
-            : optionPanel === "weather"
-              ? conditions.map((w) => ({
-                  value: w,
-                  label: weatherNames[w],
-                  detail: weatherDetail[w],
-                  selected: selection.weather === w,
-                }))
-              : optionPanel === "direction"
-                ? [
-                    {
-                      value: "forward",
-                      label: "Forward",
-                      detail: "Original route",
-                      selected: !selection.reverse,
-                    },
-                    {
-                      value: "reverse",
-                      label: "Reverse",
-                      detail: "Same stage, other direction",
-                      selected: selection.reverse,
-                    },
-                  ]
-                : [
-                    {
-                      value: "off",
-                      label: "Off",
-                      detail: "Just you and the stage",
-                      selected: ghostSource === "off",
-                    },
-                    {
-                      value: "personal",
-                      label: "My best",
-                      detail: "Your fastest clean run on this device",
-                      selected: ghostSource === "personal",
-                    },
-                    {
-                      value: "leader",
-                      label: "Leaderboard best",
-                      detail: "Fastest submitted run · same car and conditions",
-                      selected: ghostSource === "leader",
-                    },
-                    ...[
-                      {
-                        value: "rival",
-                        label: "Next rival",
-                        detail:
-                          "One place above your all-time rank · same car and conditions",
-                        selected: ghostSource === "rival",
-                      },
-                    ],
-                  ];
-  const previewSelection = (value: string): StageSelection => {
-    switch (optionPanel) {
-      case "stage":
-        return presets[value] ?? selection;
-      case "track":
-        return yard
-          ? { ...selection, stage: value as StageSelection["stage"] }
-          : { ...selection, track: Number(value) as 1 | 2 | 3 };
-      case "weather":
-        return { ...selection, weather: value as Weather };
-      case "time":
-        return { ...selection, timeOfDay: value as TimeOfDay };
-      default:
-        return selection;
-    }
-  };
-  const selectOption = (value: string) => {
-    if (optionPanel === "stage")
-      changeStage(value === "Sandbox" ? sandbox() : { ...presets[value] });
-    if (optionPanel === "track" && yard)
-      changeStage({ ...selection, stage: value as StageSelection["stage"] });
-    else if (optionPanel === "track")
-      changeStage({ ...selection, track: Number(value) as 1 | 2 | 3 });
-    if (optionPanel === "time")
-      changeStage({ ...selection, timeOfDay: value as TimeOfDay });
-    if (optionPanel === "weather")
-      changeStage({ ...selection, weather: value as Weather });
-    if (optionPanel === "direction")
-      changeStage({ ...selection, reverse: value === "reverse" });
-    if (optionPanel === "ghost") {
-      setGhostSource(value as GhostSource);
-      setGhostShown(true);
-      api.current?.setGhost(value as GhostSource);
-    }
-    closeOptions();
   };
   menuAction.current = (action) => {
     if (action === "back") {
@@ -1628,183 +1451,30 @@ function RallyGame() {
           </div>
         }
         {setupPanel && (
-          <div className={styles.optionScrim}>
-            <section
-              className={styles.optionPanel}
-              role="dialog"
-              aria-modal="true"
-              aria-label={yard ? "Sandbox setup" : "Race setup"}
-              data-rally-menu="true"
-            >
-              <header>
-                <h2>{yard ? "Sandbox setup" : "Race setup"}</h2>
-                <button
-                  aria-label={yard ? "Close sandbox setup" : "Close race setup"}
-                  onClick={closeSetup}
-                >
-                  ×
-                </button>
-              </header>
-              <div data-visual-setup={""} className={styles.stageChoices}>
-                {editingPractice ? (
-                  <button onClick={closeSetup} data-apply-practice="">
-                    <small>Free play</small>
-                    <strong>
-                      {selection === practiceOriginal.current
-                        ? "Resume"
-                        : "Apply & drive"}
-                    </strong>
-                    <HudIcon name="right" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={(e) => openOptions("stage", e.currentTarget)}
-                  >
-                    {<SetupArt kind="stage" selection={selection} />}
-                    <small>{"Destination"}</small>
-                    <strong>{placeLabel}</strong>
-                    <span>
-                      <HudIcon name="next" />
-                    </span>
-                  </button>
-                )}
-                <button onClick={(e) => openOptions("track", e.currentTarget)}>
-                  {<SetupArt kind="track" selection={selection} />}
-                  <small>
-                    {yard
-                      ? "Terrain"
-                      : `${"Track"} ${trackNumber(selection)} / ${routes.length}`}
-                  </small>
-                  <strong>{yard ? stage.surface : trackName(selection)}</strong>
-                  <HudIcon name="next" />
-                </button>
-                <button
-                  onClick={(e) => openOptions("weather", e.currentTarget)}
-                >
-                  {<SetupArt kind="weather" selection={selection} />}
-                  <small>{"Weather"}</small>
-                  <strong>{weatherNames[selection.weather]}</strong>
-                  <HudIcon name="next" />
-                </button>
-                <button onClick={(e) => openOptions("time", e.currentTarget)}>
-                  {<SetupArt kind="time" selection={selection} />}
-                  <small>{"Time of day"}</small>
-                  <strong>{timeNames[timeOfDay(selection)]}</strong>
-                  <HudIcon name="next" />
-                </button>
-
-                <button
-                  onClick={(e) => openOptions("direction", e.currentTarget)}
-                >
-                  {<SetupArt kind="direction" selection={selection} />}
-                  <small>{"Route"}</small>
-                  <strong>{selection.reverse ? "Reverse" : "Forward"}</strong>
-                  <span>
-                    <HudIcon name="next" />
-                  </span>
-                </button>
-                {yard ? (
-                  <button
-                    onClick={(e) => openOptions("editor", e.currentTarget)}
-                  >
-                    {<SetupArt kind="editor" selection={selection} />}
-                    <small>{yard.path.length} points</small>
-                    <strong>Build a track</strong>
-                    <HudIcon name="next" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={(e) => openOptions("ghost", e.currentTarget)}
-                  >
-                    {<SetupArt kind="ghost" selection={selection} />}
-                    <small>{"Ghost"}</small>
-                    <strong>
-                      {ghostSource === "off"
-                        ? "Off"
-                        : ghostSource === "personal"
-                          ? "My best"
-                          : ghostSource === "rival"
-                            ? "Next rival"
-                            : "Leaderboard"}
-                    </strong>
-                    <span>
-                      <HudIcon name="next" />
-                    </span>
-                  </button>
-                )}
-              </div>
-              {!yard && <MedalTimes selection={selection} />}
-            </section>
-          </div>
+          <RaceSetup
+            selection={selection}
+            editingPractice={editingPractice}
+            unchanged={selection === practiceOriginal.current}
+            closeSetup={closeSetup}
+            openOptions={openOptions}
+            ghostSource={ghostSource}
+            placeLabel={placeLabel}
+          />
         )}
         {optionPanel && (
-          <div className={styles.optionScrim}>
-            <div
-              className={styles.optionPanel}
-              role="dialog"
-              aria-modal="true"
-              aria-label={optionTitle}
-              data-rally-menu="true"
-            >
-              <header>
-                <div>
-                  <span className={styles.tag}>{"Service park / select"}</span>
-                  <h2>{optionTitle}</h2>
-                </div>
-                <button aria-label="Close options" onClick={closeOptions}>
-                  ×
-                </button>
-              </header>
-
-              {optionPanel === "ghost" && ghostStatus && <p>{ghostStatus}</p>}
-              {optionPanel === "editor" ? (
-                <RouteEditor
-                  selection={selection}
-                  save={(next) => {
-                    changeStage(next);
-                    closeOptions();
-                  }}
-                />
-              ) : (
-                <div
-                  className={styles.optionList}
-                  data-conditions={
-                    optionPanel === "weather" || optionPanel === "time"
-                      ? optionPanel
-                      : undefined
-                  }
-                >
-                  {options.map((o) => (
-                    <button
-                      key={o.value}
-                      aria-pressed={o.selected}
-                      data-menu-default={o.selected || undefined}
-                      data-setup-option={""}
-                      onClick={() => selectOption(o.value)}
-                    >
-                      {["stage", "track", "weather", "time"].includes(
-                        optionPanel,
-                      ) && (
-                        <SetupArt
-                          kind={
-                            optionPanel === "track" && yard
-                              ? "stage"
-                              : optionPanel
-                          }
-                          selection={previewSelection(o.value)}
-                        />
-                      )}
-                      <span>
-                        {o.label}
-                        <small>{o.detail}</small>
-                      </span>
-                      <b>{o.selected ? "✓" : <HudIcon name="right" />}</b>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          <SetupOptions
+            optionPanel={optionPanel}
+            selection={selection}
+            changeStage={changeStage}
+            closeOptions={closeOptions}
+            ghostSource={ghostSource}
+            ghostStatus={ghostStatus}
+            chooseGhost={(source) => {
+              setGhostSource(source);
+              setGhostShown(true);
+              api.current?.setGhost(source);
+            }}
+          />
         )}
         {events && (
           <Events

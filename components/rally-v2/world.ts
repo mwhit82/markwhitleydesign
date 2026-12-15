@@ -8,25 +8,11 @@ import { RouteIndex } from "../rally-core/route-index";
 import { gradeHeight } from "../rally-core/jumps";
 import { sitesFor, climbs, type Site } from "./landmarks";
 import { DriveInput } from "./drive-input";
-import {
-  AxleLoad,
-  roadGrip,
-  character,
-  tyreResponse,
-  carrySlide,
-  cornerGrip,
-  frontBite,
-  brakeForce,
-  pace,
-  powerGain,
-  turnGain,
-  vergeDrag,
-  steeringAuthority,
-  edgeTurn,
-  deflect,
-} from "./driving";
+import { VehicleDynamics } from "./vehicle-dynamics";
+import { buildRoad } from "./stage-road";
 import { Crest, Relief } from "./crest";
-import { mobileRendering, raceZoom } from "./mobile";
+import { CameraRig } from "./camera-rig";
+import { mobileRendering } from "./mobile";
 import { RenderMetrics } from "../rally-core/render-metrics";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
@@ -48,7 +34,6 @@ import {
 } from "../rally-core/rally-effects";
 import { paceNotes, PaceScheduler } from "../rally-core/codriver";
 import * as T from "three";
-import { roadRelief } from "../rally-core/road-relief";
 import { StageScenery, elevationPose, rampHeight } from "./scenery";
 import { SurfaceEffects } from "../rally-core/surface-effects";
 import {
@@ -68,14 +53,12 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { cars, type Mode } from "../rally-core/data";
 import { RallyAudio } from "./audio";
-import { handling, engine } from "../rally-core/handling";
 import {
   initialStage,
   stageDefinition,
   stagePoints,
   checkpointIndices,
   boardKey,
-  surfaceGrip,
   timeOfDay,
   type StageSelection,
 } from "../rally-core/stages";
@@ -227,7 +210,7 @@ export class RallyWorld {
       this.callbacks.subtitle?.(text);
     }
   }
-  private readonly load = new AxleLoad();
+  private readonly dynamics = new VehicleDynamics();
   private returning = false;
   private guidance(): Turn | undefined {
     if (!this.pace) return;
@@ -670,106 +653,17 @@ export class RallyWorld {
         stage.ground,
       );
     }
-    // A single stamped surface cannot fold over itself at tight bends, unlike the old ribbon triangles.
-    const canvas = document.createElement("canvas");
-    const roadSize = this.miniature.mobile && this.miniature.lean ? 1024 : 2048;
-    canvas.width = canvas.height = roadSize;
-    const paint = canvas.getContext("2d");
-    if (!paint) throw new Error("Track texture could not be created");
-    paint.scale(roadSize / (170 * extent), roadSize / (160 * extent));
-    paint.translate(85 * extent, 80 * extent);
-    if (!this.presentation?.paintSeasonal(paint, this.points, this.selection)) {
-      paint.lineJoin = "round";
-      paint.lineCap = "round";
-      paint.beginPath();
-      this.points.forEach((p, i) => {
-        if (i === 0) paint.moveTo(p.x, p.z);
-        else paint.lineTo(p.x, p.z);
-      });
-      // Feather the shoulder outwards while retaining the original 11.2-unit route.
-      paint.strokeStyle = stage.ground;
-      for (let width = 21; width >= 13; width -= 0.7) {
-        paint.globalAlpha = 0.06;
-        paint.lineWidth = width;
-        paint.stroke();
-      }
-      paint.strokeStyle = stage.edge;
-      for (let width = 15; width >= 11.4; width -= 0.45) {
-        paint.globalAlpha = 0.09;
-        paint.lineWidth = width;
-        paint.stroke();
-      }
-      paint.globalAlpha = 1;
-      paint.strokeStyle = stage.road;
-      paint.lineWidth = 11.2;
-      paint.stroke();
-
-      for (let i = 0; i < this.points.length - 1; i += 2) {
-        const p = this.points[i],
-          q = this.points[i + 1],
-          a = Math.atan2(q.x - p.x, q.z - p.z);
-        for (const side of [-1, 1]) {
-          const d = 5.6 + (Math.sin(i * 17) * 0.5 + 0.5) * 2;
-          paint.fillStyle = stage.ground;
-          paint.globalAlpha = 0.58;
-          paint.beginPath();
-          paint.ellipse(
-            p.x + Math.cos(a) * side * d,
-            p.z - Math.sin(a) * side * d,
-            0.3 + (i % 5) * 0.17,
-            0.55,
-            a,
-            0,
-            Math.PI * 2,
-          );
-          paint.fill();
-        }
-      }
-      paint.globalAlpha = 1;
-      paint.globalCompositeOperation = "source-atop";
-      paint.fillStyle = "#69583b28";
-      let grain = 37;
-      for (let i = 0; i < 14000; i++) {
-        grain = (grain * 16807) % 2147483647;
-        const x = (grain / 2147483647 - 0.5) * 170;
-        grain = (grain * 16807) % 2147483647;
-        const z = (grain / 2147483647 - 0.5) * 160;
-        paint.fillRect(x, z, 0.13, 0.1);
-      }
-      this.presentation?.paint(paint, this.points, this.selection);
-    }
-    const texture = new T.CanvasTexture(canvas);
-    texture.colorSpace = T.SRGBColorSpace;
-    texture.anisotropy = Math.min(
-      this.miniature.mobile ? 2 : 4,
+    const { road, relief } = buildRoad(
+      this.root,
+      this.selection,
+      this.points,
+      this.ramps,
+      this.presentation,
+      this.miniature.mobile,
+      this.miniature.lean,
       this.renderer.capabilities.getMaxAnisotropy(),
     );
-    const relief = roadRelief(this.points, this.ramps, extent);
-    const roadGeometry = relief?.road ?? new T.PlaneGeometry(170, 160);
-    if (relief?.earth.attributes.position) {
-      const terrain = new T.Mesh(
-        relief.earth,
-        new T.MeshStandardMaterial({ color: stage.ground, roughness: 1 }),
-      );
-      terrain.name = "jump-earth";
-      terrain.rotation.x = -Math.PI / 2;
-      terrain.receiveShadow = true;
-      this.root.add(terrain);
-    }
-    const road = new T.Mesh(
-      roadGeometry,
-      new T.MeshStandardMaterial({
-        map: texture,
-        transparent: true,
-        depthWrite: false,
-        alphaTest: 0.015,
-        roughness: weather === "rain" ? 0.35 : 1,
-      }),
-    );
-    road.renderOrder = -10; // Transparent road first, then decals/weather and ghosts.
-    road.rotation.x = -Math.PI / 2;
-    road.position.y = 0.04;
-    road.receiveShadow = true;
+    this.relief = undefined;
     if (relief) {
       this.relief = new Relief();
       this.relief.add(relief.road, 0.04);
@@ -778,8 +672,6 @@ export class RallyWorld {
     }
     this.rampBounds = relief?.bounds;
     this.roadSurface = road;
-    road.updateMatrixWorld(true);
-    this.root.add(road);
     this.scenery = new StageScenery(
       this.selection,
       this.points,
@@ -1687,14 +1579,11 @@ export class RallyWorld {
     this.reasons = [];
     this.callbacks.practice?.([]);
   }
-  private readonly lead = new T.Vector3();
-  private crestView = 0;
-  private readonly chase = new T.Vector3();
-  private followReady = false;
+  private readonly rig = new CameraRig();
   resetPosition() {
-    this.followReady = false;
+    this.rig?.reset();
     this.crest?.reset();
-    this.load?.reset();
+    this.dynamics?.reset();
     this.presentation?.recover();
     this.surfaceEffects?.drag.reset();
     if (this.mode === "race" && !this.selection.yard) {
@@ -2080,172 +1969,18 @@ export class RallyWorld {
     if (this.mode === "race") {
       this.movementFrom.copy(this.vehicle.position);
       this.time += dt;
-      const c = cars[this.selected];
-      const forward = new T.Vector3(
-        Math.sin(this.angle),
-        0,
-        Math.cos(this.angle),
-      );
-      const speed = this.velocity.dot(forward);
-      const road = this.nearest(
-        this.vehicle.position.x,
-        this.vehicle.position.z,
-      );
-      const tuning = handling(
-        speed,
-        steer,
-        c.grip * surfaceGrip(this.selection),
-        hand,
-        road.distance > 5.6,
-      );
-      const paceScale = pace;
-      const lateral = this.velocity.x * forward.z - this.velocity.z * forward.x;
-      {
-        this.load.update(
-          dt,
-          this.selected,
-          speed,
-          lateral,
-          steer,
-          throttle,
-          brake,
-          !hand && !this.crest.airborne,
-        );
-        const guide = this.presentation?.guide?.[road.index];
-        if (guide && !hand && road.distance < 5.6)
-          tuning.grip *=
-            this.load.grip *
-            roadGrip(
-              this.selection.weather,
-              this.time,
-              Math.hypot(
-                guide.x - this.vehicle.position.x,
-                guide.z - this.vehicle.position.z,
-              ),
-            );
-        tuning.drag = vergeDrag(
-          this.selection.yard ? Math.min(7, road.distance) : road.distance,
-          hand,
-        );
-        if (!hand)
-          tuning.grip =
-            cornerGrip(tuning.grip, speed, lateral, steer, throttle, brake) *
-            tyreResponse(
-              this.selected,
-              this.selection.stage,
-              this.selection.weather,
-              speed,
-              lateral,
-              steer,
-            );
-      }
-      const motor = engine(
-        speed / paceScale,
-        throttle,
-        this.rpm,
-        this.limited,
+      this.dynamics.step(
+        this,
+        this.nearest(this.vehicle.position.x, this.vehicle.position.z),
+        this.surfaceEffects,
+        this.presentation,
         dt,
-        false,
+        steer,
+        throttle,
+        brake,
+        hand,
+        sensitivity,
       );
-      this.rpm = motor.rpm;
-      this.limited = motor.limited;
-      const yaw =
-        -steer *
-        c.steer *
-        (Math.max(1, sensitivity) *
-          turnGain *
-          this.load.yaw *
-          character(this.selected).rack *
-          (steer * lateral < 0 ? 1.06 : 1)) *
-        (this.crest.airborne ? 0.16 : 1) *
-        steeringAuthority(speed, throttle, brake, road.distance > 5.6) *
-        dt;
-      this.angle += yaw;
-      // Front axle bite redirects momentum immediately while leaving the rear free.
-      if (!hand && !this.crest.airborne && speed > 3 && yaw) {
-        const bite =
-          yaw *
-          this.load.bite *
-          frontBite(speed, lateral, steer, throttle) *
-          Math.min(1, (speed - 3) / 10);
-        const { x, z } = this.velocity;
-        this.velocity.x = x * Math.cos(bite) + z * Math.sin(bite);
-        this.velocity.z = z * Math.cos(bite) - x * Math.sin(bite);
-      }
-      const longitudinal = forward.clone().multiplyScalar(speed);
-      const rolling =
-        !hand && !brake && throttle && speed > 6 ? this.velocity.length() : 0;
-      this.velocity.lerp(
-        longitudinal,
-        this.crest.airborne ? 0 : 1 - Math.exp(-tuning.grip * dt),
-      );
-      if (rolling) carrySlide(this.velocity, rolling, throttle);
-      const stopping = brakeForce(speed, throttle);
-      const acceleration =
-        (this.limited ? 0 : throttle * c.power * paceScale * powerGain) -
-        brake * stopping;
-      if (!this.crest.airborne)
-        this.velocity.addScaledVector(forward, acceleration * dt);
-      this.velocity.multiplyScalar(
-        this.surfaceEffects.drag.step(
-          dt,
-          this.vehicle.position,
-          this.surfaceEffects.puddles,
-        ),
-      );
-      this.velocity.multiplyScalar(Math.exp(-tuning.drag * dt));
-      const maxSpeed = 25 * paceScale;
-      if (this.velocity.length() > maxSpeed) this.velocity.setLength(maxSpeed);
-      this.vehicle.position.addScaledVector(this.velocity, dt);
-      for (const obstacle of this.obstacles) {
-        const dx = this.vehicle.position.x - obstacle.x,
-          dz = this.vehicle.position.z - obstacle.z,
-          d = Math.hypot(dx, dz);
-        if (d < obstacle.radius + 1 && d > 0) {
-          this.vehicle.position.x =
-            obstacle.x + (dx / d) * (obstacle.radius + 1);
-          this.vehicle.position.z =
-            obstacle.z + (dz / d) * (obstacle.radius + 1);
-          {
-            const hit = deflect(this.velocity, dx / d, dz / d);
-            if (hit > 2) this.presentation.impact(hit);
-          }
-        }
-      }
-      this.vehicle.rotation.y = this.angle;
-      this.vehicle.rotation.z = 0;
-      this.vehicle.position.y =
-        Math.sin(now * 0.033) * Math.min(Math.abs(speed) * 0.002, 0.035);
-      const extent = courseScale(this.selection),
-        maxX = 81 * extent,
-        maxZ = 76 * extent;
-      if (
-        Math.abs(this.vehicle.position.x) > maxX ||
-        Math.abs(this.vehicle.position.z) > maxZ
-      ) {
-        this.vehicle.position.x = T.MathUtils.clamp(
-          this.vehicle.position.x,
-          -maxX,
-          maxX,
-        );
-        this.vehicle.position.z = T.MathUtils.clamp(
-          this.vehicle.position.z,
-          -maxZ,
-          maxZ,
-        );
-        {
-          const { x, z } = this.vehicle.position;
-          const nx = Math.abs(x) === maxX ? -Math.sign(x) : 0;
-          const nz = Math.abs(z) === maxZ ? -Math.sign(z) : 0;
-          if (nx) deflect(this.velocity, nx, 0);
-          if (nz) deflect(this.velocity, 0, nz);
-          if (throttle > 0 && Math.abs(steer) < 0.05 && road.distance > 5.6) {
-            const length = Math.hypot(nx, nz);
-            this.angle += edgeTurn(this.angle, nx / length, nz / length, dt);
-            this.vehicle.rotation.y = this.angle;
-          }
-        }
-      }
       {
         const v = this.vehicle,
           p = v.position;
@@ -2556,196 +2291,15 @@ export class RallyWorld {
           : 0.14
         : 0;
     }
-    const target = this.vehicle.position.clone();
-    const mountain = mountainStage(this.selection);
-    const grade = mountain ? this.passAt(this.routeProgress(target)) : 0;
-    // Keep the horizon steady so the car visibly rises away from its shadow.
-    if (
-      this.mode === "race" ||
-      this.mode === "paused" ||
-      (this.mode === "finished" && this.replayEnabled)
-    )
-      target.y -= Math.max(0, target.y - grade - 0.08) * 0.82;
-    let desired: T.Vector3;
-    if (this.mode === "garage") {
-      const orbit = !this.atmosphere.reduced ? Math.sin(now * 0.00027) : 0;
-      this.vehicle.rotation.y = this.atmosphere.reduced ? -0.32 : now * 0.00017;
-      target.y = 0.5;
-      const { width, height } = this.viewport;
-      const compact = width > height && height <= 550;
-      // Let the garage fill the free area beside the setup panel.
-      const aspect = width / height;
-      this.camera.zoom =
-        Math.min(compact ? 3.5 : 3.25, aspect * (aspect > 1 ? 3.05 : 5.6)) +
-        orbit * 0.045;
-      if (width > height) {
-        const offset =
-          (Math.min(compact ? 465 : 510, width * 0.48) * 17) /
-          (height * this.camera.zoom);
-        target.add(
-          new T.Vector3(18, 0, -14).normalize().multiplyScalar(offset),
-        );
-      } else target.y -= 5.75 / this.camera.zoom;
-      desired = target
-        .clone()
-        .add(
-          new T.Vector3(14 + orbit * 1.9, 9.3 + orbit * 1.4, 18 - orbit * 1.35),
-        );
-      this.camera.position.copy(desired);
-    } else if (
-      this.mode === "finished" &&
-      this.replayEnabled &&
-      this.resultReplay
-    ) {
-      {
-        // Give the results panel room while the replay gently follows the next turn.
-        const motion = this.atmosphere.reduced
-          ? 0
-          : Math.sin(this.replayClock * 0.42);
-        if (!this.watchingReplay) {
-          if (this.viewport.width > this.viewport.height)
-            target.add(new T.Vector3(9, 0, -9));
-          else target.y -= 8;
-        }
-        desired = target
-          .clone()
-          .add(
-            new T.Vector3(26 + motion * 4, 29 - motion * 3, 29 - motion * 4),
-          );
-        if (
-          this.watchingReplay &&
-          !this.directing &&
-          !this.atmosphere.reduced
-        ) {
-          const t = this.replayClock,
-            r = this.resultReplay;
-          const a = replayPose(r, Math.max(0, t - 0.55)),
-            b = replayPose(r, Math.min(r.time, t + 0.55));
-          const bend = a && b ? Math.sin((b.angle - a.angle) * 0.5) : 0;
-          const finish = 1 - T.MathUtils.smoothstep(r.time - t, 0, 2.6);
-          const air = T.MathUtils.smoothstep(
-            this.vehicle.position.y -
-              this.floor(this.vehicle.position.x, this.vehicle.position.z),
-            0.2,
-            2,
-          );
-          desired.x += bend * 5 + finish * 6;
-          desired.z -= bend * 5;
-          desired.y -= air * 8 + finish * 5;
-        }
-        // Cut to the start on entry and each loop instead of flying across the course.
-        if (this.watchingReplay && this.replayClock <= dt)
-          this.camera.position.copy(desired);
-        this.camera.zoom = 1.45 + motion * 0.12;
-        if (this.directing) {
-          target.copy(this.vehicle.position);
-          target.y += 0.74;
-          const shot = this.director.frame(
-            this.resultReplay,
-            this.replayClock,
-            target,
-            this.viewport.width / Math.max(1, this.viewport.height),
-          );
-          desired = shot.position;
-          this.camera.position.copy(desired);
-          this.camera.zoom = shot.zoom;
-        }
-      }
-    } else if (
-      this.selection.tour &&
-      this.mode === "celebrating" &&
-      !this.atmosphere.reduced
-    ) {
-      const { center, angle } = this.atmosphere.layout;
-      const reveal = T.MathUtils.smoothstep(this.arrival, 0, 1.65);
-      target.lerp(center, reveal);
-      target.y += 3.1 * reveal;
-      // Arc around the approach at a constant radius instead of cutting through the overhead pole.
-      const bearing = headingBetween(
-        Math.PI / 4,
-        angle + Math.atan2(7, -34),
-        reveal,
-      );
-      const radius = T.MathUtils.lerp(
-        Math.hypot(28, 28),
-        Math.hypot(7, 34),
-        reveal,
-      );
-      // Portrait shows more ground in front of the stand. Keep the near plane clear of it.
-      const portrait =
-        T.MathUtils.smoothstep(
-          this.viewport.height / this.viewport.width,
-          1.15,
-          2,
-        ) * reveal;
-      desired = target
-        .clone()
-        .addScaledVector(
-          new T.Vector3(
-            Math.sin(bearing) * radius,
-            36 - 14 * reveal + 5 * portrait,
-            Math.cos(bearing) * radius,
-          ),
-          1 + 0.24 * portrait,
-        );
-      this.camera.position.copy(desired);
-      const zoom = Math.min(
-        1.95,
-        (2.12 * this.viewport.width) / this.viewport.height,
-      );
-      this.camera.zoom = T.MathUtils.lerp(
-        raceZoom(this.miniature.mobile),
-        zoom,
-        reveal,
-      );
-    } else if (this.mode === "celebrating" || this.mode === "finished") {
-      target.lerp(this.atmosphere.layout.center, 0.6);
-      if (this.mode === "finished") {
-        if (this.host.clientWidth > this.host.clientHeight)
-          target.add(new T.Vector3(8, 0, -8));
-        else target.y -= 8;
-      }
-      desired = target.clone().add(new T.Vector3(20, 24, 20));
-      this.camera.zoom = 1.3;
-    } else {
-      {
-        // Move a fixed rig. Steering never changes the viewing angle.
-        if (!this.followReady) {
-          this.crestView = 0;
-          this.chase.copy(target);
-          this.lead.set(0, 0, 0);
-          this.followReady = true;
-        }
-        const step = this.mode === "paused" ? 0 : dt;
-        this.lead.lerp(this.velocity, 1 - Math.exp(-step * 5));
-        this.chase.lerp(target, 1 - Math.exp(-step * 15));
-        const airborne = this.inFlight && !this.atmosphere.reduced;
-        this.crestView = T.MathUtils.damp(
-          this.crestView,
-          airborne ? 1 : 0,
-          airborne ? 6 : 3.8,
-          step,
-        );
-        target
-          .copy(this.chase)
-          .addScaledVector(this.lead, 0.23 + 0.052 * this.crestView);
-      }
-      const reveal =
-        mountain && !this.atmosphere.reduced
-          ? T.MathUtils.smoothstep(this.chase.y, 2, 19)
-          : 0;
-      desired = target
-        .clone()
-        .add(new T.Vector3(28, 36 - 6 * reveal - 3.8 * this.crestView, 28));
-      this.camera.position.copy(desired);
-      this.camera.zoom =
-        raceZoom(this.miniature.mobile, reveal) * (1 - 0.037 * this.crestView);
-    }
-    this.camera.position.lerp(
-      desired,
-      this.mode === "garage" ? 0.05 : 1 - Math.exp(-dt * 7),
+    this.rig.update(
+      this,
+      this.viewport,
+      this.watchingReplay,
+      this.director,
+      this.floor,
+      now,
+      dt,
     );
-    this.camera.lookAt(target);
     this.resizeCamera();
     if (
       now - this.report > 70 ||
