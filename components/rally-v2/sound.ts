@@ -334,15 +334,17 @@ export class SeasonalSound {
     this.lastThrottle = pedal;
     const target = (param: AudioParam, v: number, tau = 0.07) =>
       param.setTargetAtTime(v, t, tau);
+    // Leave room for tyre scrub and splash transients under the guitars.
+    const action = race ? speedFactor * (this.wet ? 1 : slip) : 0;
     if (this.musicLevel)
       target(
         this.musicLevel.gain,
         this.musicEnabled && this.started
           ? this.volume *
               (this.index >= 0 ? playlist[this.index].level * 1.45 : 0.55) *
-              (speaking ? 0.24 : 1)
+              (speaking ? 0.24 : 1 - 0.18 * action)
           : 0,
-        speaking || !this.musicEnabled ? 0.038 : 0.23,
+        speaking || !this.musicEnabled ? 0.038 : action > 0.4 ? 0.09 : 0.28,
       );
     if(this.roadPan)target(this.roadPan.pan,this.edgePan*1.2,.034);
     if(this.windPan)target(this.windPan.pan,this.passing,.055);

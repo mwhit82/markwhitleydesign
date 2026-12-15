@@ -70,8 +70,11 @@ export class StageSession {
     this.loading = true;
     w.callbacks.vehicleLoading?.(true);
     try {
-      const mounted = await runStageWork(this.mount(), current, (phase) =>
-        w.callbacks.preparation?.(phase),
+      const mounted = await runStageWork(
+        this.mount(),
+        current,
+        (phase) => w.callbacks.preparation?.(phase),
+        (elapsed, longest) => w.performanceSession?.built(elapsed, longest),
       );
       if (!mounted || !current()) return false;
       w.audio?.setEnvironment(selection.stage);

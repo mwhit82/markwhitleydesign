@@ -74,6 +74,9 @@ test("failed preview restores crew placement, track range and renderer state", (
   const life = new RenderLifecycle(),
     body = new T.Group(),
     mesh = new T.Mesh();
+  const ghostCar = new T.Group();
+  ghostCar.visible = false;
+  ghostCar.position.set(4, 6, 8);
   body.position.set(3, 4, 5);
   mesh.geometry.setDrawRange(4, 12);
   const renderer = {
@@ -87,6 +90,7 @@ test("failed preview restores crew placement, track range and renderer state", (
   };
   const w = {
     renderer,
+    ghostCar,
     points: Array.from({ length: 36 }, () => new T.Vector3()),
   };
   assert.throws(
@@ -95,6 +99,8 @@ test("failed preview restores crew placement, track range and renderer state", (
         w,
         {
           preview() {
+            assert.equal(ghostCar.visible, true);
+            assert.deepEqual(ghostCar.position.toArray(), [0, 0, 0]);
             throw Error("draw failed");
           },
         },
@@ -105,6 +111,8 @@ test("failed preview restores crew placement, track range and renderer state", (
       ),
     /draw failed/,
   );
+  assert.equal(ghostCar.visible, false);
+  assert.deepEqual(ghostCar.position.toArray(), [4, 6, 8]);
   assert.deepEqual(body.position.toArray(), [3, 4, 5]);
   assert.equal(body.visible, true);
   assert.equal(renderer.scissor, false);
@@ -272,4 +280,20 @@ test("garage shadow stays level and racing shadow follows the wheel heights", (t
   car.clear();
   car.projectShadow(w, surface);
   assert.equal(samples.length, 6);
+});
+
+test("outcrops reuse ground grain without modifying the terrain sampler or adding triangles", async () => {
+  const { landmark } = await load("landmarks");
+  const stage = { stage: "mountain", weather: "clear" };
+  const map = new T.Texture();
+  map.repeat.set(24, 24);
+  const plain = landmark(stage, 1);
+  const rock = landmark(stage, 1, map);
+  assert.equal(rock.material.map, map);
+  assert.deepEqual(map.repeat.toArray(), [24, 24]);
+  assert.equal(rock.geometry.index.count, plain.geometry.index.count);
+  const { uv, position } = rock.geometry.attributes;
+  assert.equal(uv.count, position.count);
+  assert.ok(uv.array.every(Number.isFinite));
+  assert.ok(Math.max(...uv.array) - Math.min(...uv.array) > 1 / 24);
 });

@@ -1830,3 +1830,13 @@
 .preview [data-replay-view] .transport{width:calc(100% - var(--safe-left) - var(--safe-right) - 94px)}
 .preview [data-replay-view] .transport button{font-size:12px;padding:0 5px;flex:1}
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .preview [data-mode="garage"] [data-rally-menu][role="dialog"] {
+    animation: panelArrival 180ms ease-out;
+  }
+}
+@keyframes panelArrival {
+  from { opacity: 0; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}

@@ -266,3 +266,58 @@ test("static batches leave moving, offset and transparent parts independent", as
   assert.equal(shell.geometry.index.count, 72);
   assert.equal(shell.material, mat);
 });
+
+test("silent diagnostics collect load and startup peaks with no overlay or player data", async () => {
+  const { RenderPipeline } = await load("render-pipeline");
+  const pipe = Object.create(RenderPipeline.prototype);
+  pipe.renderer = {
+    info: {
+      render: { calls: 70, triangles: 60000 },
+      memory: { geometries: 170, textures: 42 },
+    },
+    domElement: { width: 804, height: 1748 },
+  };
+  pipe.metrics = { begin() {}, gpuMs: 0 };
+  pipe.miniature = { graphics: "auto", profile: "High", lean: false };
+  const stage = { stage: "forest", track: 1, weather: "rain", timeOfDay: "sunrise" };
+  pipe.showPerformance(true, true);
+  assert.equal(pipe.counter, undefined);
+  const session = pipe.performanceSession;
+  session.built(128, 14);
+  pipe.changeMode("countdown", true);
+  pipe.begin(1, "race", stage);
+  for (let i = 0; i < 310; i++) pipe.begin(1 / 60, "race", stage);
+  assert.match(session.report(), /sampled GPU peak unavailable/);
+  pipe.miniature.profile = "Balanced";
+  pipe.miniature.lean = true;
+  pipe.metrics.gpuMs = 11;
+  pipe.renderer.info.render.calls = 90;
+  pipe.begin(0.07, "race", stage);
+  pipe.changeMode("paused", false);
+  pipe.begin(5, "race", stage);
+  const report = session.report();
+  assert.match(report, /stage build 128 ms, longest task 14 ms/);
+  assert.match(report, /1 stall · peak 70 ms · High → Balanced/);
+  assert.match(report, /first 5s peak 17 ms/);
+  assert.match(report, /804×1748 · draws avg\/peak 70\/90/);
+  assert.match(report, /peak textures 42, geometries 170/);
+  assert.match(report, /sampled GPU peak 11.0 ms/);
+  assert.match(report, /5.2s Balanced/);
+  pipe.showPerformance(false);
+  assert.equal(pipe.performanceSession, undefined);
+});
+
+test("stage diagnostics include the final task and exclude time waiting for input", async (t) => {
+  const { runStageWork } = await load("stage-work");
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  function* build() {
+    now += 10;
+    yield "skyline";
+    now += 14;
+  }
+  const samples = [];
+  await runStageWork(build(), () => true, () => { now += 80; },
+    (...sample) => samples.push(sample));
+  assert.deepEqual(samples, [[104, 14]]);
+});

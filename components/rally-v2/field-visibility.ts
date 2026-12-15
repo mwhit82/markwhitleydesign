@@ -46,7 +46,7 @@ export class Scatter {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   }
-  select(projection: T.Matrix4, stride: number, leadX = 0, leadY = 0) {
+  select(projection: T.Matrix4, stride: number, leadX = 0, leadY = 0, pressure = false) {
     const m = projection.elements,
       src = this.transforms,
       dst = this.mesh.instanceMatrix;
@@ -72,7 +72,11 @@ export class Scatter {
       if (this.thinEdges) {
         const edge = Math.max(px - limitX, py - limitY);
         const rank = (Math.imul(k >>> 2, 0x9e3779b1) >>> 0) / 4294967296;
-        if (rank < Math.min(0.55, (edge + 0.22) * 1.8)) continue;
+        // Shed peripheral tufts first. Keep the road corridor dense.
+        const fade = pressure
+          ? Math.min(0.85, (edge + 0.52) * 1.8)
+          : Math.min(0.55, (edge + 0.22) * 1.8);
+        if (rank < fade) continue;
       }
       // Static placements keep the same matrix and tint until a different
       // instance takes their slot. Avoid uploading untouched batches.
@@ -118,6 +122,7 @@ export class FieldVisibility {
   private lastZ = Infinity;
   private low = false;
   private detailStep = 1;
+  private pressure = false;
 
   private hasCamera = false;
   constructor(
@@ -136,7 +141,12 @@ export class FieldVisibility {
     low: boolean,
     camera?: T.Camera,
     velocity?: T.Vector3,
+    pressure = false,
   ) {
+    if (pressure !== this.pressure) {
+      this.pressure = pressure;
+      this.invalidate();
+    }
     if (this.hasCamera !== !!camera) {
       this.hasCamera = !!camera;
       this.invalidate();
@@ -195,7 +205,7 @@ export class FieldVisibility {
       : 0;
     for (const c of this.cells) {
       if (camera && c.scatter) {
-        c.scatter.select(this.projection, c.detail ? step : 1, leadX, leadY);
+        c.scatter.select(this.projection, c.detail ? step : 1, leadX, leadY, pressure);
         c.mesh.visible = c.mesh.count > 0;
         continue;
       }

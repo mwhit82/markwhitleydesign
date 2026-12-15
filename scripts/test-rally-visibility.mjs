@@ -107,3 +107,22 @@ test("mobile foliage reduces only edge density and keeps stable colours and tran
   scatter.select(projection, 1);
   assert.equal(mesh.instanceMatrix.version, version);
 });
+
+test("adaptive edge thinning recovers at rest and preserves the centre", () => {
+  const { mesh, car, camera } = field(Array.from({ length: 100 }, (_, i) => i % 2 ? 7 : 1));
+  const scatter = new Scatter(mesh, false, true);
+  const visibility = new FieldVisibility(true, [
+    { mesh, scatter, detail: true, count: 100, x: 0, z: 0, shadow: false },
+  ], new T.BufferGeometry());
+  const select = (pressure) => {
+    visibility.update(car, false, camera, undefined, pressure);
+    const xs = Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.array[i * 16 + 12]);
+    assert.equal(xs.filter((x) => x === 1).length, 50);
+    return xs;
+  };
+  const full = select(false);
+  const reduced = select(true);
+  assert.ok(reduced.length < full.length);
+  assert.deepEqual(select(true), reduced);
+  assert.deepEqual(select(false), full);
+});

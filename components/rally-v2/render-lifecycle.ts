@@ -91,6 +91,9 @@ export class RenderLifecycle {
       test = r.getScissorTest();
     const restoreRims = gear?.warmRims();
     const shadows = r.shadowMap.autoUpdate;
+    const ghost = w.ghostCar;
+    const ghostPosition = ghost?.position.clone();
+    const ghostVisible = ghost?.visible;
     const wasVisible = crew?.body.visible;
     const previousPosition = crew?.body.position.clone();
     try {
@@ -104,10 +107,14 @@ export class RenderLifecycle {
         crew.body.position.copy(focus);
         crew.body.visible = true;
       }
+      // A ghost hidden on the start line can otherwise incur its first
+      // transparent draw midway through a corner. Warm just the first view.
+      if (ghost) ghost.position.copy(focus);
       // Stage the start and upcoming scenery batches while the loading UI is up.
       for (const index of this.field
         ? [35, 105, 175, 252, 325, 415, 510, 604]
         : [35]) {
+        if (ghost) ghost.visible = index === 35;
         const point = w.points[index];
         camera.position.copy(point).add(new T.Vector3(28, 36, 28));
         camera.updateMatrixWorld();
@@ -115,6 +122,10 @@ export class RenderLifecycle {
         checkpoints.preview(() => r.render(w.scene, camera));
       }
     } finally {
+      if (ghost && ghostPosition) {
+        ghost.position.copy(ghostPosition);
+        ghost.visible = !!ghostVisible;
+      }
       if (crew && previousPosition) {
         crew.body.visible = !!wasVisible;
         crew.body.position.copy(previousPosition);

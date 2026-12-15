@@ -10,6 +10,11 @@ export function finishLayout(points: T.Vector3[]) {
     .sub(points[points.length - 8])
     .normalize();
   const exit = finish.clone().addScaledVector(direction, 8);
+  // The exclusion window is the same for every point of every candidate.
+  const approachRoad = points.slice(
+    points[0].distanceTo(finish) < 1 ? 35 : 0,
+    -35,
+  );
   let best:
     | {
         center: T.Vector3;
@@ -23,6 +28,10 @@ export function finishLayout(points: T.Vector3[]) {
       0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90, 105, -105, 120,
       -120,
     ]) {
+      // Distances and absolute angles are visited in increasing order.
+      // A tie keeps the first candidate, exactly as in the exhaustive search.
+      const cost = distance + Math.abs(degrees) * 0.16;
+      if (best && cost >= best.cost) break;
       const heading = direction
         .clone()
         .applyAxisAngle(new T.Vector3(0, 1, 0), (degrees * Math.PI) / 180);
@@ -48,15 +57,10 @@ export function finishLayout(points: T.Vector3[]) {
       if (
         approach
           .getPoints(40)
-          .some((p) =>
-            points
-              .slice(points[0].distanceTo(finish) < 1 ? 35 : 0, -35)
-              .some((q) => p.distanceTo(q) < 8),
-          )
+          .some((p) => approachRoad.some((q) => p.distanceToSquared(q) < 64))
       )
         continue;
-      const cost = distance + Math.abs(degrees) * 0.16;
-      if (!best || cost < best.cost) best = { center, angle, approach, cost };
+      best = { center, angle, approach, cost };
     }
   if (!best) throw new Error("No clear finish service area for this route");
   return {

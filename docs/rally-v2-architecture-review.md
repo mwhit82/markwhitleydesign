@@ -107,3 +107,45 @@ In a separate three-cycle sweep of all seven destinations, the Finland endpoints
 Chrome touch emulation registered all 48 steering changes while holding Go, split between portrait and landscape. At widths of 390, 820 and 1,440 CSS pixels, Events and Leaderboards received keyboard focus and closed with Escape. Two overlapping stage requests followed by a car change mounted only the newest selection, and Sandbox started successfully. The tablet check used light mode and reduced motion. The other two used dark mode.
 
 The isolated production build, TypeScript, scoped lint and 267 automated tests passed. The next validation priority is a sustained run on iPhone 16 Pro and iPad Pro M4, particularly after ghost races and video export.
+
+## Diagnostics and follow-up playtest, 15 December 2026
+
+Open [/playground/rally-v2?diagnostics=1](https://www.markwhitley.design/playground/rally-v2?diagnostics=1) to record silently for this visit. The ordinary game link leaves diagnostics off by default. A driver can still enable the visible frame counter in Control.
+
+1. Leave graphics on Auto. Start from a fresh page and drive the default course. Try a second run against the personal ghost, then a wet night stage and a mountain climb.
+2. Open the steering wheel button labelled Control and expand Race performance. Choose Copy report before leaving the page or stopping diagnostics. If clipboard access fails, select the text in the report.
+3. When comparing devices, note the device, browser, orientation, power-saving mode and where a hitch was noticeable. These details are not collected automatically.
+
+The report keeps twelve runs in memory, newest first. It contains no driver names, inputs or raw replay data. No diagnostic report is submitted with a score. Each row includes destination, route, conditions, graphics setting, latest buffer size, average and peak main-view draw counts and triangles, peak geometry and texture counts, peak sampled GPU time where supported, lean-frame share and up to eight quality change timestamps. The first interval after a pause is ignored. P95 is rounded to milliseconds and capped at 500+. A stall is an interval over 50 ms. The first five seconds and whole run have separate peaks.
+
+Stage build time spans the most recent stage generator, including browser yields. The longest task excludes waits. The same build measurement applies to retries of that stage. It excludes downloads, subsequent async scenery work, shader warm-up and countdown. Enabling the counter after loading a stage leaves the build figure unavailable until the next build. GPU samples can lag and are unavailable in some browsers. Geometry and texture counts are resource counts, not bytes.
+
+### Changes since 6f42c05
+
+- Skyline painting yields within each ridge layer. The search for a clear finish area stops when the remaining candidates cannot improve on the best cost. A direct comparison with the previous search matched centre and rotation on all 42 routes and directions.
+- Cached car and scenery files feed separate GLTF parsers directly. The installed loader already copies the binary chunk, so the extra full input copy was unnecessary. Tests mutate and dispose one parse while checking that the other remains independent.
+- Under transient pressure, mobile Auto thins edge vegetation progressively before dropping resolution. Stable per-instance thresholds preserve the central corridor. Sustained overload and repeated stalls still trigger the existing tier reductions.
+- Ridge mist takes its colour from the local horizon. Rain deepens shaded hollows and overcast conditions soften tyre contact shadows. Rock outcrops reuse the terrain grain with their own texture coordinates.
+- Garage dialogs ease into view unless reduced motion is enabled. Aerial replay shots ease the orbit and camera height. Music dips gently during fast slides and water crossings while pace notes retain priority.
+
+### Playtest results
+
+A local production session in desktop Chrome with a 402 × 874 touch viewport and DPR 3 ran for 861 seconds. The test intercepted leaderboard requests. All 21 runs finished with 18 checkpoints, covering three cycles of the seven default destinations. The test selected all eight vehicles, varied cars during the middle cycle, paused and resumed with the keyboard, opened and sought each replay and exported an MP4. Six runs displayed a personal ghost.
+
+The per-run 95th percentile driving interval was 16.7–16.8 ms. There were two 83 ms intervals, one in Utah and one in Corsica with ghosts. The timings alone cannot establish a cause. Garage heap after forced collection stayed between 20 and 23 MiB, and backing storage between 11 and 14 MiB. The three Sweden endpoints each showed 21 MiB heap, 12 MiB backing, 207 geometries and 45 textures. The Mac reported nominal thermal state in all 57 periodic samples. This does not measure iOS performance, total GPU storage or whole-process memory.
+
+After that initial build, the first offscreen warm-up view now draws the ghost when available and restores its visibility and transform even if the draw fails. Repeat runs in Utah and Corsica with and without the ghost had no sampled interval above 34 ms. A further change enabled single-pass rendering only on cloned ghost materials. In a matched Utah scene the ghost alone dropped from 59 calls and 27,344 submitted triangles to 30 calls and 13,852 triangles. The final two Utah drives also had no interval above 34 ms. The second verified both offscreen and live ghost draws. These short retests do not guarantee a stall-free device session.
+
+Final generator timings in milliseconds from one sweep. Hardware load and browser scheduling vary. The earlier longest slice column uses the measurements from 6f42c05.
+
+| Destination | Earlier longest slice | New longest slice | Active work | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Utah | 20.8 | 17.7 | 90 | 113 |
+| Sweden | 15.7 | 15.7 | 80 | 96 |
+| Scotland | 33.1 | 18.6 | 115 | 148 |
+| Namibia | 18.4 | 15.4 | 78 | 93 |
+| Japan | 17.0 | 13.6 | 67 | 77 |
+| Corsica | 29.7 | 15.0 | 90 | 114 |
+| Finland | 14.2 | 15.4 | 66 | 76 |
+
+The longest individual phase in Scotland was now road painting at 13.6 ms. Check the phone and tablet reports before further changes to the resolution budget. The production build, TypeScript, scoped lint and 272 automated tests passed. Browser testing used a clipboard stub for the copy action to preserve the system clipboard.

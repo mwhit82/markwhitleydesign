@@ -136,7 +136,12 @@ export class ReplayDirector {
                   : s.stage === "alpine"
                     ? [0.78, 40]
                     : [-0.38, 34];
-      const u = (t - 2.8 * shot) / 2.8;
+      // Ease both the boom and orbit into each cut, including a short final shot.
+      const u = MathUtils.smoothstep(
+        t - 2.8 * shot,
+        0,
+        Math.min(2.8, run.time - 2.8 * shot),
+      );
       const orbit = this.bearing + azimuth + 0.54 * (u - 0.5);
       position.set(
         target.x - 27 * Math.sin(orbit),
@@ -145,9 +150,7 @@ export class ReplayDirector {
       );
       return {
         position,
-        zoom:
-          (1.18 + 0.58 * MathUtils.smoothstep(u, 0, 1)) *
-          Math.min(1, aspect * 1.95),
+        zoom: (1.18 + 0.58 * u) * Math.min(1, aspect * 1.95),
       };
     }
     if (close) {

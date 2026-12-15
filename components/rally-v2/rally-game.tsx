@@ -112,7 +112,12 @@ function RallyGame() {
   } = menus;
   const [standalone, setStandalone] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
+  const [silentReport, setSilentReport] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   const [performanceVisible, setPerformanceVisible] = useState(false);
+  useEffect(() => {
+    if (!settingsPanel) setCopyStatus("");
+  }, [settingsPanel]);
   const [song, setSong] = useState("");
   const [volume, setVolume] = useState(0.8);
   const [music, setMusic] = useState(true);
@@ -248,6 +253,11 @@ function RallyGame() {
           },
           new SeasonalPresentation(presets.Finland),
         );
+        if (new URLSearchParams(location.search).get("diagnostics") === "1") {
+          api.current.showPerformance(true, true);
+          setPerformanceVisible(true);
+          setSilentReport(true);
+        }
         await api.current.initialize();
         if (disposed || !api.current) return;
         api.current.controls = liveControls.current;
@@ -1129,10 +1139,16 @@ function RallyGame() {
                     aria-pressed={performanceVisible}
                     onClick={() => {
                       api.current?.showPerformance(!performanceVisible);
+                      setSilentReport(false);
+                      setCopyStatus("");
                       setPerformanceVisible(!performanceVisible);
                     }}
                   >
-                    Frame rate {performanceVisible ? "on" : "off"}
+                    {silentReport
+                      ? "Stop diagnostics"
+                      : performanceVisible
+                        ? "Frame rate on"
+                        : "Frame rate off"}
                   </button>
                 }
                 {performanceVisible && (
@@ -1140,13 +1156,30 @@ function RallyGame() {
                     <summary>Race performance</summary>
                     <p>
                       Last 12 runs, newest first. P95 is the frame time 95% of
-                      frames met. Stalls took over 50 ms. Turning off the
-                      counter clears this report.
+                      frames met. Stalls took over 50 ms. Lean shows the share
+                      of frames with reduced effects. Stopping diagnostics or
+                      leaving the page clears the report.
                     </p>
                     <pre>
                       {api.current?.performanceSession?.report() ||
                         "Drive a stage to record frame times."}
                     </pre>
+                    <button
+                      className={styles.diagnostics}
+                      onClick={async () => {
+                        const report = api.current?.performanceSession?.report();
+                        if (!report) return setCopyStatus("Drive a stage first.");
+                        try {
+                          await navigator.clipboard.writeText(report);
+                          setCopyStatus("Report copied");
+                        } catch {
+                          setCopyStatus("Select the report above to copy it.");
+                        }
+                      }}
+                    >
+                      Copy report
+                    </button>
+                    <span role="status">{copyStatus}</span>
                   </details>
                 )}
                 {

@@ -245,7 +245,7 @@ export class SeasonalPresentation {
     this.surface = (x, z) => Math.max(height(x, z), w.roadHeightAt(x, z));
     this.environment.setup(w, fx, this.surface);
     yield "Lighting the stage";
-    const rig = this.lighting.illuminate(
+    const rig = yield* this.lighting.illuminate(
       w,
       road,
       base,
@@ -254,6 +254,7 @@ export class SeasonalPresentation {
       footing,
       this.signs,
     );
+    yield "Preparing paint and reflections";
     const { lamps, span, towers } = rig;
     const finish = this.car.prepareFinish(
       w.selection,
@@ -265,6 +266,7 @@ export class SeasonalPresentation {
       span,
     );
     this.environment.setupWater(w, road, base, this.lighting.range?.mesh);
+    yield "Planting the roadside";
     this.lifecycle.load(w, stage, fallback, (lib) => {
       const field = new Field(
         w,
@@ -377,10 +379,11 @@ export class SeasonalPresentation {
     const groundMotion = driving && !airborne && !reduced;
     this.field?.update(
       p,
-      low,
+      w.miniature.mobile ? w.miniature.low : low,
       reduced ? 0 : dt,
       camera,
       groundMotion || w.mode === "paused" ? w.velocity : undefined,
+      w.miniature.lean,
     );
     const bladeTime = replaying
       ? w.replayClock

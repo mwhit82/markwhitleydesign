@@ -18,12 +18,9 @@ async function loadScene(path: string, current: () => boolean) {
   }
   const data = await pending;
   if (!current()) return;
-  return (
-    await new GLTFLoader().parseAsync(
-      data.slice(0),
-      path.slice(0, path.lastIndexOf("/") + 1),
-    )
-  ).scene;
+  // GLTFLoader copies the binary chunk and creates independent scene objects.
+  const base = path.slice(0, path.lastIndexOf("/") + 1);
+  return (await new GLTFLoader().parseAsync(data, base)).scene;
 }
 export async function loadVehicle(
   index: number,

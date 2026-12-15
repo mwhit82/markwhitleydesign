@@ -310,7 +310,11 @@ function cottage(
   m.part(slate, x + w * 0.27, y + h + 1.8, z - 0.4, 0.71, 0.18, 0.69);
 }
 
-export function landmark(s: StageSelection, variant: number) {
+export function landmark(
+  s: StageSelection,
+  variant: number,
+  grain?: T.Texture | null,
+) {
   const m = new Model(),
     tile = 0xb85636,
     snow = 0xeaf3ff;
@@ -360,13 +364,21 @@ export function landmark(s: StageSelection, variant: number) {
     // into vertex colours so there is no additional material or texture.
     const outcrop = m.mesh("landmark-outcrop");
     const { position, color, normal } = outcrop.geometry.attributes;
-    for(let i=0;i<position.count;i++){
-      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
-      const strata=Math.sin(y*3.2+x*.37-z*.23);
-      const seam=Math.sin(x*4.12+y*.41+z*1.72);
-      const shade=(.54+.34*T.MathUtils.smoothstep(y,-.7,4.7)+
-        .12*normal.getY(i)+.083*strata+.056*seam);
-      color.setXYZ(i,color.getX(i)*shade,color.getY(i)*shade,color.getZ(i)*(shade+.035));
+    // Project strata across the near-vertical faces. The terrain map repeats
+    // 24 times, so scale the UVs here without mutating the shared sampler.
+    const uv = grain ? new T.BufferAttribute(new Float32Array(position.count * 2), 2) : null;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      const strata = Math.sin(y * 3.2 + x * 0.37 - z * 0.23);
+      const seam = Math.sin(x * 4.12 + y * 0.41 + z * 1.72);
+      const shade = 0.54 + 0.34 * T.MathUtils.smoothstep(y, -0.7, 4.7) +
+        0.12 * normal.getY(i) + 0.083 * strata + 0.056 * seam;
+      color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * (shade + 0.035));
+      uv?.setXY(i, (x - z * 0.71) / 150, (y + x * 0.18 + z * 0.24) / 76);
+    }
+    if (grain && uv) {
+      outcrop.geometry.setAttribute("uv", uv);
+      outcrop.material.map = grain;
     }
     return outcrop;
   }

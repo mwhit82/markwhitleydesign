@@ -339,6 +339,16 @@ test("audio graph has fixed sources, softens the engine under speech and release
   audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
   const music = audio.musicLevel.gain.value;
   assert.ok(music > 0);
+  audio.wet = true;
+  audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
+  assert.ok(audio.musicLevel.gain.value < music);
+  audio.wet = false;
+  audio.slip = 1;
+  audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
+  assert.ok(audio.musicLevel.gain.value < music);
+  audio.slip = 0;
+  audio.mix(soundMix(d, "race", 0), d, "race", 0, false);
+  assert.equal(audio.musicLevel.gain.value, music);
   audio.mix(soundMix(d, "race", 0), d, "race", 0, true);
   assert.ok(audio.engine.gain.value < volume * 0.55);
   assert.ok(audio.musicLevel.gain.value < music * 0.4);
@@ -2121,4 +2131,30 @@ test("Aerial shots follow the car, vary by location and avoid a blocked bank", a
   assert.ok(view(4).position.x>0);
   assert.ok(director.rate(4.25,12)<.6);
   assert.equal(director.rate(6,12),1);
+});
+
+test("concurrent vehicle and field parses reuse bytes but own their scene resources", async (t) => {
+  const { loadVehicle } = await load("rally-v2/vehicle-visual");
+  const { fieldLibrary } = await load("rally-v2/landscape");
+  const fetchBlob = globalThis.fetch;
+  const downloads = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).startsWith("blob:")) return fetchBlob(url);
+    downloads.push(String(url));
+    return new Response(await readFile("public" + url));
+  });
+  for (const parseScene of [() => loadVehicle(4), () => fieldLibrary(() => true)]) {
+    const [a, b] = await Promise.all([parseScene(), parseScene()]);
+    const first = a.getObjectByProperty("isMesh", true);
+    const second = b.getObjectByProperty("isMesh", true);
+    assert.notEqual(first.geometry, second.geometry);
+    assert.notEqual(first.material, second.material);
+    const position = second.geometry.attributes.position;
+    const x = position.getX(0);
+    first.geometry.attributes.position.setX(0, x + 10);
+    releaseVisual(a);
+    assert.equal(position.getX(0), x);
+    releaseVisual(b);
+  }
+  assert.deepEqual(downloads, ["/rally-v2/cars/4.glb", "/rally-v2/field.glb"]);
 });

@@ -477,6 +477,9 @@ test("Changing ghost source rejects late responses and keeps the active car inta
   recording.sample(world, 0, false, 0, 0);
   world.time = 12;
   const { replay } = recording.finish(world, true);
+  const shell = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ side: T.DoubleSide }));
+  shell.name = "shell";
+  world.vehicle.add(shell);
   const session = new GhostSession(world);
   session.source = "leader";
   const first = session.prepare();
@@ -490,6 +493,8 @@ test("Changing ghost source rejects late responses and keeps the active car inta
   const car = session.car;
   assert.ok(car);
   assert.notEqual(car, world.vehicle);
+  assert.equal(car.getObjectByName("shell").material.forceSinglePass, true);
+  assert.equal(shell.material.forceSinglePass, false);
   requests[0].respond(replay);
   await first;
   assert.equal(messages.at(-1), "Rival · Driver");

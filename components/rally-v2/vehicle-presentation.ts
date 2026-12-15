@@ -148,6 +148,11 @@ export class VehiclePresentation {
           axle,
         );
       else this.contact.sample(w.vehicle, side, axle, surface);
+      // Diffuse skies soften the contact patch without detaching the tyres.
+      if (w.selection?.weather === "fog" || w.selection?.weather === "snow")
+        this.contact.mesh.material.opacity *= 0.83;
+      else if (w.selection?.weather === "rain")
+        this.contact.mesh.material.opacity *= 0.91;
     }
   }
   updateFinish(

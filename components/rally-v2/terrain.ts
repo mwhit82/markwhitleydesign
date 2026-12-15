@@ -286,6 +286,11 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           stone,
           0.66 * T.MathUtils.smoothstep(1 - normals.getY(i), 0.1, 0.42),
         );
+      // Rain darkens sheltered hollows more than well-drained slopes.
+      if (world.selection.weather === "rain") {
+        const basin = T.MathUtils.smoothstep(hollow, 0, 0.32);
+        c.multiplyScalar(1 - basin * 0.16 * normals.getY(i));
+      }
       c.multiplyScalar(T.MathUtils.clamp(1 - 0.29 * hollow, 0.61, 1.1)).toArray(
         colors,
         i * 3,

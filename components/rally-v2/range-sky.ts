@@ -5,7 +5,7 @@ import { valueNoise } from "./noise";
 
 // Bake successive slices of the distant hills into one panorama at load time.
 // The high passes reveal the skyline, while the playable slopes stay in 3D.
-export function createRange(
+export function* createRange(
   s: StageSelection,
   light: ReturnType<typeof daylight>,
 ) {
@@ -54,6 +54,7 @@ export function createRange(
     // A lit face and a shaded face share a crest. Offset the strata in depth
     // for broken snow lines, spurs and the narrow gullies between them.
     for (let depth = 0; depth <= 48; depth++) {
+      if (depth % 12 === 0) yield "Painting the skyline";
       let prior = 0;
       for (let x = 0; x < width; x += 2) {
         const u = (x + depth * 0.75) / scale,
@@ -106,14 +107,15 @@ export function createRange(
   const veil={value:0};
   const band = { value: 0 };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.veil=veil;
+    shader.uniforms.veil = veil;
+    shader.uniforms.ridgeMist = { value: haze };
     shader.uniforms.rangeBand = band;
     shader.uniforms.depthShift = depthShift;
     shader.fragmentShader =
-      "uniform float depthShift,veil;\n" +
+      "uniform vec3 ridgeMist; uniform float depthShift,veil;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
-        "diffuseColor *= texture2D(map,vMapUv+vec2(depthShift*(1.-smoothstep(.1,.86,vMapUv.y)),0.)); float fogBank=smoothstep(.25,.82,.47+.22*sin(vMapUv.x*17.+veil)+.14*cos(vMapUv.x*32.-veil*.7)-vMapUv.y*.24); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.66,.73)*(.24+dot(diffuseColor.rgb,vec3(.32))),fogBank*.45);",
+        "diffuseColor *= texture2D(map,vMapUv+vec2(depthShift*(1.-smoothstep(.1,.86,vMapUv.y)),0.)); float fogBank=smoothstep(.25,.82,.47+.22*sin(vMapUv.x*17.+veil)+.14*cos(vMapUv.x*32.-veil*.7)-vMapUv.y*.24); diffuseColor.rgb=mix(diffuseColor.rgb,ridgeMist,fogBank*.31);",
       );
     shader.vertexShader =
       "uniform float rangeBand;\n" +

@@ -132,8 +132,8 @@ export class RallyWorld {
   get performanceSession() {
     return this.pipeline?.performanceSession;
   }
-  showPerformance(enabled: boolean) {
-    this.pipeline.showPerformance(enabled);
+  showPerformance(enabled: boolean, silent = false) {
+    this.pipeline.showPerformance(enabled, silent);
   }
   setGraphics(g: Graphics) {
     this.miniature.set(g);

@@ -1,6 +1,6 @@
 import { readPreference, savePreference } from "./preferences";
 import { personalReplay } from "./personal-best";
-import type * as T from "three";
+import * as T from "three";
 
 import type { RallyWorld } from "./world";
 import {
@@ -156,6 +156,15 @@ export class GhostSession {
       }
       this.replay = replay;
       this.car = cloneGhost(this.world.vehicle, "#b6f7ed", 0.3);
+      // The ghost is a single translucent silhouette. Rendering rear faces
+      // separately doubles the work on the double-sided rally paint and rims.
+      this.car.traverse((part) => {
+        if (!(part instanceof T.Mesh)) return;
+        const materials = Array.isArray(part.material)
+          ? part.material
+          : [part.material];
+        for (const material of materials) material.forceSinglePass = true;
+      });
       this.car.visible = false;
       this.world.root.add(this.car);
       this.world.callbacks.ghost?.(label);

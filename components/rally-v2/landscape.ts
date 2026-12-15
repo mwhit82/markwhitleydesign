@@ -30,7 +30,7 @@ export async function fieldLibrary(isCurrent: () => boolean) {
       });
   const buffer = await library;
   if (!isCurrent()) return;
-  return (await new GLTFLoader().parseAsync(buffer.slice(0), "")).scene;
+  return (await new GLTFLoader().parseAsync(buffer, "")).scene;
 }
 
 export class Field {
@@ -111,7 +111,7 @@ export class Field {
     for (const [i, site] of (world.sites ?? []).entries()) {
       const model = grain
         ? canyonLandmark(i, grain)
-        : landmark(world.selection, i);
+        : landmark(world.selection, i, (base.material as T.MeshStandardMaterial).map);
       const { x, z } = site;
       model.position.set(x, height(x, z), z);
       model.rotation.y = 0.24 + 0.34 * Math.sin(i * 6.9);
@@ -203,6 +203,7 @@ export class Field {
     dt: number,
     camera?: T.Camera,
     velocity?: T.Vector3,
+    pressure = false,
   ) {
     if (velocity && dt > 0 && !low)
       this.exposure.value
@@ -227,7 +228,7 @@ export class Field {
     }
     this.traffic?.(this.wind.value, car.x);
     this.driver.value.copy(car);
-    this.visibility.update(car, low, camera, velocity);
+    this.visibility.update(car, low, camera, velocity, pressure);
   }
 }
 export function discardField(library: T.Group) {

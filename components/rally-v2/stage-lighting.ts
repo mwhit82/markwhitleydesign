@@ -13,6 +13,7 @@ import {
 } from "./floodlights";
 import type { RallyWorld } from "./world";
 
+type PhaseResult<T> = T extends Generator<string, infer R> ? R : never;
 type Sign = { flag: T.Mesh; post: T.Mesh };
 type Height = (x: number, z: number) => number;
 
@@ -21,7 +22,7 @@ export class StageLighting {
   readonly lightTime = { value: 0 };
 
   private sky?: T.Mesh;
-  range?: ReturnType<typeof createRange>;
+  range?: PhaseResult<ReturnType<typeof createRange>>;
   private haze?: { fog: T.Fog; near: number; far: number };
   private sunlight = 1;
   private sun?: T.DirectionalLight;
@@ -51,7 +52,7 @@ export class StageLighting {
 
     return light;
   }
-  illuminate(
+  *illuminate(
     w: RallyWorld,
     road: T.Mesh,
     base: T.Mesh,
@@ -118,7 +119,7 @@ export class StageLighting {
     sky.frustumCulled = false;
     w.root.add(sky);
     if (mountainStage(w.selection)) {
-      this.range = createRange(w.selection, light);
+      this.range = yield* createRange(w.selection, light);
       w.root.add(this.range.mesh);
     }
     const span = 208 * courseScale(w.selection);
@@ -216,7 +217,7 @@ export function lightField(
   base: T.Mesh,
   road: T.Mesh,
   crowds: T.Vector3[],
-  { lamps, span, light }: ReturnType<StageLighting["illuminate"]>,
+  { lamps, span, light }: PhaseResult<ReturnType<StageLighting["illuminate"]>>,
 ) {
   if (lamps) {
     lightCrowds(lamps, span, [...crowds, w.atmosphere.layout.center]);

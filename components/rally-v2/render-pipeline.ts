@@ -5,7 +5,11 @@ import { RenderMetrics } from "../rally-core/render-metrics";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import * as T from "three";
 import { MiniatureRenderer } from "./miniature";
-import { timeOfDay, type StageSelection } from "../rally-core/stages";
+import {
+  timeOfDay,
+  trackName,
+  type StageSelection,
+} from "../rally-core/stages";
 import type { Mode } from "../rally-core/data";
 
 export class RenderPipeline {
@@ -77,12 +81,12 @@ export class RenderPipeline {
     );
   }
 
-  showPerformance(enabled: boolean) {
+  showPerformance(enabled: boolean, silent = false) {
     this.counter?.remove();
     this.counter = undefined;
     this.performanceSession = enabled ? new SessionPerformance() : undefined;
     this.performanceStage = "";
-    if (!enabled) return;
+    if (!enabled || silent) return;
     const output = document.createElement("output");
     output.setAttribute("aria-label", "Graphics performance");
     output.setAttribute("aria-live", "off");
@@ -108,13 +112,21 @@ export class RenderPipeline {
           ? "Sandbox"
           : (destination(selection)?.name ?? selection.stage)) +
         " · " +
+        trackName(selection) +
+        (selection.reverse ? " reverse" : "") +
+        " · " +
         selection.weather +
         " · " +
-        timeOfDay(selection);
+        timeOfDay(selection) +
+        " · " +
+        this.miniature.graphics;
       this.performanceSession.sample(
         frameDt,
         this.performanceStage,
         this.miniature.profile,
+        this.renderer,
+        this.metrics.gpuMs,
+        this.miniature.lean,
       );
     }
     if (this.counter && frameDt > 0 && frameDt < 0.25) {
