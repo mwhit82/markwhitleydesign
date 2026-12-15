@@ -19,6 +19,9 @@ const load = async (name) =>
 const { Field, terrain, isScenic } = await load("rally-v2/landscape");
 const { surface, SeasonalSound } = await load("rally-v2/sound");
 const { SeasonalPresentation, Gantry } = await load("rally-v2/presentation");
+const { StageProgress } = await load("rally-v2/stage-progress");
+const { RunRecording } = await load("rally-v2/run-recording");
+const { AudioSession } = await load("rally-v2/audio-session");
 const { RallyWorld } = await load("rally-v2/world");
 const { replayKey } = await load("rally-core/replay");
 const { stagePoints, stages, boardKey } = await load("rally-core/stages");
@@ -166,22 +169,21 @@ test("classic bests, ghost data and mute state stay isolated from the preview", 
       mode: "race",
       time: 65,
       selected: 0,
-      cleanRun: true,
-      trace: [],
-      replaySamples: [
-        [0, 0, 0, 0],
-        [65, 1, 1, 0],
-      ],
+      progress: new StageProgress({}),
+      recording: new RunRecording(),
       best: null,
       vehicle: new T.Group(),
       velocity: new T.Vector3(),
       angle: 0,
       arrivalFrom: new T.Vector3(),
-      reasons: [],
       callbacks: { finish() {}, best() {}, mode() {} },
       haptics: { stop() {} },
       keys: new Set(),
     });
+    w.session = new AudioSession(w, w.presentation.sound);
+    w.time = 0;
+    w.recording.sample(w, 0, false, 0, 0);
+    w.time = 65;
     w.completeRun();
     await w.sound(true);
     assert.equal(memory.get(key), "original");

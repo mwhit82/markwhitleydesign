@@ -15,23 +15,12 @@ import { CameraRig } from "./camera-rig";
 import { mobileRendering } from "./mobile";
 import { RenderMetrics } from "../rally-core/render-metrics";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import {
-  groundGrain,
-  clayMaps,
-  textureClay,
-  miniatureTrees,
-  roadsideDetails,
-} from "../rally-core/terrain-materials";
+import { groundGrain } from "../rally-core/terrain-materials";
 import { MiniatureRenderer, type Graphics } from "./miniature";
 import { VehicleVisual, loadVehicle } from "./vehicle-visual";
 import { releaseVisual, cloneGhost } from "../rally-core/visual-resources";
 import { selectRamps, type Ramp } from "../rally-core/jumps";
-import {
-  RallyPlume,
-  JumpFountains,
-  internationalFlags,
-  roughShoulders,
-} from "../rally-core/rally-effects";
+import { RallyPlume, JumpFountains } from "../rally-core/rally-effects";
 import { paceNotes, PaceScheduler } from "../rally-core/codriver";
 import * as T from "three";
 import { StageScenery, elevationPose, rampHeight } from "./scenery";
@@ -44,15 +33,16 @@ import {
 import { lighting, WeatherParticles } from "../rally-core/conditions";
 import { CheckpointEffects } from "../rally-core/checkpoint-effects";
 import {
-  advanceCheckpoints,
-  CheckpointNotifications,
   type CheckpointNotice,
   type Eligibility,
   type RunReason,
 } from "../rally-core/checkpoints";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { cars, type Mode } from "../rally-core/data";
-import { RallyAudio } from "./audio";
+import { AudioSession } from "./audio-session";
+import { StageProgress } from "./stage-progress";
+import { RunRecording } from "./run-recording";
+import { buildStageScenery } from "./stage-scenery";
 import {
   initialStage,
   stageDefinition,
@@ -65,8 +55,6 @@ import {
 import { Atmosphere } from "./atmosphere";
 import {
   type Replay,
-  type MotorSample,
-  replayMotor,
   type GhostSource,
   matchingReplay,
   replayKey,
@@ -182,9 +170,11 @@ export class RallyWorld {
     if (!(await this.prepareRace())) return;
     // A garage preflight can finish before the first trusted audio gesture.
     // Start the audio unlock on that gesture, never in the timed driving loop.
-    if (this.audioUnlocked && !this.muted) {
+    if (this.session.unlocked && !this.muted) {
       const id = this.preparationId;
-      const waiting = this.ensureAudio().catch(() => this.audioFailed());
+      const waiting = this.ensureAudio().catch(() =>
+        this.session.audioFailed(),
+      );
       await Promise.race([
         waiting,
         new Promise<void>((resolve) => setTimeout(resolve, 650)),
@@ -377,7 +367,16 @@ export class RallyWorld {
   selected = 0;
   time = 0;
   countdown = 3;
-  checkpoint = 0;
+  private progress: StageProgress;
+  get checkpoint() {
+    return this.progress.checkpoint;
+  }
+  get sectorGates() {
+    return this.progress.sectorGates;
+  }
+  get cleanRun() {
+    return this.progress.cleanRun;
+  }
   resultReplay: Replay | null = null;
   replayClock = 0;
   captureFrame?: () => void;
@@ -407,21 +406,20 @@ export class RallyWorld {
   report = 0;
   best: number | null = null;
   observer: ResizeObserver;
-  audio: RallyAudio | null = null;
-  muted = false;
+  private readonly session: AudioSession;
+  get audio() {
+    return this.session?.audio;
+  }
+  get muted() {
+    return this.session?.muted ?? false;
+  }
   padConnected = false;
   disposed = false;
   selection: StageSelection = { ...initialStage };
   precipitation: WeatherParticles | null = null;
   checkpointEffects!: CheckpointEffects;
-  splitReference: (number | undefined)[] = [];
   private hemisphere = new T.HemisphereLight();
   private sun = new T.DirectionalLight();
-  trace: number[][] = [];
-  traceAt = 0;
-  cleanRun = true;
-  reasons: RunReason[] = [];
-  notifications = new CheckpointNotifications();
   resumeMode: "race" | "countdown" = "race";
   menuOpen = false;
   private movementFrom = new T.Vector3();
@@ -439,8 +437,7 @@ export class RallyWorld {
   ghostCar: T.Group | null = null;
   ghostGeneration = 0;
   ghostAbort: AbortController | null = null;
-  replaySamples: number[][] = [];
-  private motorSamples: MotorSample[] = [];
+  private recording = new RunRecording();
   private get prefix() {
     return "rally2:";
   }
@@ -449,13 +446,10 @@ export class RallyWorld {
     public callbacks: Callbacks,
     private presentation: import("./presentation").SeasonalPresentation,
   ) {
-    {
-      this.selection = { ...presentation.initial };
-      presentation.sound.onTrack = callbacks.track;
-    }
-    try {
-      this.muted = localStorage.getItem(this.prefix + "rally-muted") === "true";
-    } catch {}
+    this.progress = new StageProgress(callbacks);
+    this.selection = { ...presentation.initial };
+    presentation.sound.onTrack = callbacks.track;
+    this.session = new AudioSession(this, presentation.sound);
     const mobile = mobileRendering();
     this.renderer = new T.WebGLRenderer({
       antialias: !mobile,
@@ -532,11 +526,7 @@ export class RallyWorld {
       this.codriverEnabled =
         localStorage.getItem(this.prefix + "rally-codriver") !== "false";
     } catch {}
-    this.prepareAudio();
-    // Browsers that allow autoplay can start immediately. A blocked attempt
-    // stays silent and the existing trusted-input handlers retry automatically.
-    if (!this.muted && !document.hidden)
-      void this.audio?.enable().catch(() => {});
+    this.session.start();
     this.frame = requestAnimationFrame(this.tick);
   }
   material(color: string) {
@@ -581,7 +571,7 @@ export class RallyWorld {
     this.visualGeneration++;
     this.obstacles = [];
     this.precipitation = null;
-    this.checkpoint = 0;
+    this.progress.checkpoint = 0;
     this.nearestCache.clear();
     this.points = stagePoints(this.selection);
     this.routeIndex = new RouteIndex(this.points);
@@ -591,8 +581,7 @@ export class RallyWorld {
     this.audio?.setEnvironment(selection.stage);
   }
   buildStage() {
-    const yard = this.selection.yard,
-      extent = courseScale(this.selection);
+    const yard = this.selection.yard;
     this.ramps = selectRamps(this.points, this.selection);
     if (!this.ramps.length)
       this.ramps = selectRamps(this.points, this.selection, true);
@@ -694,193 +683,10 @@ export class RallyWorld {
       true,
     );
     this.root.add(this.surfaceEffects.group);
-    const propsStart = this.root.children.length;
-    this.obstacles.push(...this.sites);
-    const treePlaces: {
-      x: number;
-      z: number;
-      h: number;
-    }[] = [];
-    let seed = 42;
-    const random = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < (yard ? yard.features * 55 : 170); i++) {
-      const x = (random() - 0.5) * 158 * extent,
-        z = (random() - 0.5) * 148 * extent;
-      if (
-        this.sites.some((s) => Math.hypot(x - s.x, z - s.z) < 11) ||
-        this.nearest(x, z).distance < 9 ||
-        this.atmosphere.reserved(x, z)
-      )
-        continue;
-      this.obstacles.push({ x, z, radius: 1.5 });
-      const h = 3 + random() * 5;
-      if (stage.id === "desert") {
-        this.box(0.9, h, 0.9, "#74836a", x, h / 2, z);
-        this.box(2.5, 0.6, 0.6, "#74836a", x + 0.6, h * 0.55, z);
-        this.box(0.6, 1.6, 0.6, "#74836a", x + 1.5, h * 0.7, z);
-        continue;
-      }
-      if (stage.id === "mountain") {
-        const rock = new T.Mesh(
-          new T.DodecahedronGeometry(2 + random() * 3, 0),
-          this.material("#858984"),
-        );
-        rock.position.set(x, 1.5, z);
-        rock.scale.y = 1.5;
-        rock.castShadow = true;
-        this.root.add(rock);
-        continue;
-      }
-      treePlaces.push({ x, z, h });
-    }
-    this.root.add(miniatureTrees(treePlaces, stage.id === "alpine"));
-    if (this.selection.stage !== "neon")
-      this.root.add(
-        roadsideDetails(
-          this.points,
-          (x, z) => this.atmosphere.reserved(x, z),
-          stage.id === "desert"
-            ? "#b39a70"
-            : stage.id === "alpine"
-              ? "#cbd4c9"
-              : "#82905b",
-        ),
-      );
-    for (let i = 0; i < 90; i++) {
-      const x = (random() - 0.5) * 150,
-        z = (random() - 0.5) * 140;
-      if (this.nearest(x, z).distance < 7 || this.atmosphere.reserved(x, z))
-        continue;
-      const rock = new T.Mesh(
-        new T.DodecahedronGeometry(0.5 + random(), 0),
-        this.material(
-          stage.id === "desert"
-            ? "#b68057"
-            : stage.id === "alpine"
-              ? "#eceded"
-              : "#a3a48e",
-        ),
-      );
-      rock.position.set(x, 0.3, z);
-      rock.scale.y = 0.65;
-      rock.castShadow = true;
-      this.root.add(rock);
-    }
-    const fallbackScenery = this.root.children.slice(propsStart);
-    if (!yard)
-      this.checkpoints.forEach((idx, i) => {
-        const p = this.points[idx],
-          a = this.points[Math.max(0, idx - 1)],
-          dir = new T.Vector3(p.z - a.z, 0, a.x - p.x).normalize();
-        for (const side of [-1, 1]) {
-          const x = p.x + dir.x * 6 * side,
-            z = p.z + dir.z * 6 * side;
-          const rise = rampHeight(idx, this.ramps) * 0.82;
-          const post = this.box(0.25, 1.7, 0.25, "#eee3ca", x, 0.85 + rise, z);
-          const flag = this.box(
-            2,
-            1.5,
-            0.12,
-            i === 17 ? "#e4bb48" : "#d65c3f",
-            x,
-            2.3 + rise,
-            z,
-          );
-          flag.rotation.y = Math.PI / 4;
-          this.checkpointEffects.register(i, flag);
-          this.presentation?.registerSign(flag, post);
-        }
-      });
-    for (const idx of yard ? [] : [0, 650]) {
-      const p = this.points[idx];
-      const gate = new T.Group();
-      gate.name = idx === 0 ? "start-gantry" : "finish-gantry";
-      gate.position.copy(p);
-      const tangent = this.points[Math.min(idx + 1, 650)]
-        .clone()
-        .sub(this.points[Math.max(0, idx - 1)]);
-      gate.rotation.y = Math.atan2(tangent.x, tangent.z);
-      this.root.add(gate);
-      this.box(0.4, 5, 0.4, "#f1e3c7", -6, 2.5, 0, gate);
-      this.box(0.4, 5, 0.4, "#f1e3c7", 6, 2.5, 0, gate);
-      this.box(
-        12.5,
-        1.4,
-        0.5,
-        idx === 0 ? "#d65c3f" : "#263c32",
-        0,
-        5,
-        0,
-        gate,
-      );
-      const labelCanvas = document.createElement("canvas");
-      labelCanvas.width = 512;
-      labelCanvas.height = 64;
-      const labelPaint = labelCanvas.getContext("2d");
-      if (labelPaint) {
-        labelPaint.fillStyle = idx === 0 ? "#d65c3f" : "#263c32";
-        labelPaint.fillRect(0, 0, 512, 64);
-        labelPaint.fillStyle = "#fff1d5";
-        labelPaint.font = "900 42px sans-serif";
-        labelPaint.textAlign = "center";
-        labelPaint.textBaseline = "middle";
-        labelPaint.fillText(idx === 0 ? "START" : "FINISH", 256, 34);
-        const texture = new T.CanvasTexture(labelCanvas);
-        texture.colorSpace = T.SRGBColorSpace;
-        const label = new T.Mesh(
-          new T.PlaneGeometry(10, 1.15),
-          new T.MeshStandardMaterial({ map: texture }),
-        );
-        label.position.set(0, 5, -0.26);
-        label.rotation.y = Math.PI;
-        gate.add(label);
-        const back = label.clone();
-        back.position.z = 0.26;
-        back.rotation.y = 0;
-        gate.add(back);
-      }
-      for (let j = 0; j < 12; j++)
-        this.box(
-          1,
-          0.04,
-          1,
-          j % 2 ? "#eddfc7" : "#344637",
-          j - 5.5,
-          0.09,
-          0,
-          gate,
-        );
-    }
-    this.atmosphere.group.visible = !yard;
-    this.root.add(this.atmosphere.group);
-    if (!this.miniature.mobile) textureClay(this.root, clayMaps());
-    if (["forest", "desert", "alpine"].includes(this.selection.stage))
-      this.root.add(
-        roughShoulders(this.points, stage.edge, (x, z) =>
-          this.atmosphere.reserved(x, z),
-        ),
-      );
-    const jumpFlags = this.ramps
-      .flatMap((r) => {
-        const p = this.points[r.index],
-          d = this.points[r.index + 1]
-            .clone()
-            .sub(this.points[r.index - 1])
-            .normalize();
-        return [-1, 1].map((side) =>
-          p.clone().add(new T.Vector3(d.z * side * 11, 0, -d.x * side * 11)),
-        );
-      })
-      .filter(
-        (p) =>
-          this.points.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 7) &&
-          !this.atmosphere.reserved(p.x, p.z),
-      );
-    this.root.add(
-      internationalFlags(jumpFlags, this.atmosphere.supporters?.clock),
+    const fallbackScenery = buildStageScenery(
+      this,
+      this.ramps,
+      this.presentation,
     );
 
     if (["rain", "snow", "wind", "haze"].includes(weather)) {
@@ -1342,51 +1148,36 @@ export class RallyWorld {
         this.callbacks.ghost?.("Ghost unavailable · racing still works");
     }
   }
-  private replaySample(time: number) {
-    const p = this.vehicle.position,
-      s = [
-        time,
-        Number(p.x.toFixed(2)),
-        Number(p.z.toFixed(2)),
-        Number(this.angle.toFixed(4)),
-      ];
-    s.push(
-      Number(p.y.toFixed(3)),
-      Number(this.vehicle.rotation.x.toFixed(4)),
-      Number(this.vehicle.rotation.z.toFixed(4)),
-    );
-    return s;
+  private applyPose(
+    car: T.Group,
+    pose: NonNullable<ReturnType<typeof replayPose>>,
+  ) {
+    let { y, pitch, roll } = pose;
+    // Legacy ghosts only store planar coordinates and heading.
+    if (y === undefined || pitch === undefined || roll === undefined) {
+      const profile = elevationPose(
+        this.routeProgress(pose),
+        pose.speed,
+        this.atmosphere.reduced,
+        this.ramps,
+      );
+      const shoulder = T.MathUtils.clamp(
+        (8 - this.nearest(pose.x, pose.z).distance) / 2.4,
+        0,
+        1,
+      );
+      y ??= profile.y * shoulder + 0.08;
+      pitch ??= profile.pitch;
+      roll ??= profile.roll;
+    }
+    car.position.set(pose.x, this.playbackHeight(pose.x, pose.z, y), pose.z);
+    car.rotation.set(pitch, pose.angle, roll, "YXZ");
   }
   completeRun() {
     if (this.mode !== "race") return;
-    if (this.time > 600) this.markPractice("time-limit");
-    if ((this.trace.at(-1)?.[0] ?? -1) >= this.time) {
-      this.trace.pop();
-      this.replaySamples.pop();
-    }
-    this.trace.push([
-      this.time,
-      this.vehicle.position.x,
-      this.vehicle.position.z,
-    ]);
-    this.replaySamples.push(this.replaySample(this.time));
-    const replay: Replay | undefined =
-      this.cleanRun && this.time <= 600 && this.replaySamples.length <= 2600
-        ? {
-            version: 2,
-            selection: { ...this.selection },
-            car: this.selected,
-            time: this.time,
-            samples: this.replaySamples,
-          }
-        : undefined;
-    this.resultReplay = {
-      version: 2,
-      selection: { ...this.selection },
-      car: this.selected,
-      time: this.time,
-      samples: this.replaySamples.map((s) => [...s]),
-    };
+    if (this.time > 600) this.progress.markPractice("time-limit");
+    const { replay, resultReplay } = this.recording.finish(this, this.cleanRun);
+    this.resultReplay = resultReplay;
     this.replayClock = 0;
     const personalBest = this.cleanRun && (!this.best || this.time < this.best);
     this.audio?.finishResult(this.cleanRun, Boolean(personalBest));
@@ -1408,9 +1199,9 @@ export class RallyWorld {
     }
     this.callbacks.finish?.(
       this.time,
-      this.cleanRun ? this.trace : [],
+      this.cleanRun ? this.recording.trace : [],
       replay,
-      { eligible: this.cleanRun, reasons: [...this.reasons] },
+      { eligible: this.cleanRun, reasons: [...this.progress.reasons] },
     );
     this.arrival = 0;
     this.arrivalFrom.copy(this.vehicle.position);
@@ -1454,13 +1245,6 @@ export class RallyWorld {
     this.audio?.setMode(mode);
     this.callbacks.mode(mode);
     if (mode === "finished") void this.prepareGhost();
-  }
-  markPractice(reason: RunReason) {
-    this.cleanRun = false;
-    if (!this.reasons.includes(reason)) {
-      this.reasons.push(reason);
-      this.callbacks.practice?.([...this.reasons]);
-    }
   }
   private parkAfterReplay() {
     {
@@ -1514,7 +1298,6 @@ export class RallyWorld {
     } else if (!this.backgroundReplay) this.parkAfterReplay();
     return true;
   }
-  sectorGates: number[] = [];
   flightTime = 0;
   startBest: number | null = null;
   private referenceTimes: number[] = [];
@@ -1562,10 +1345,10 @@ export class RallyWorld {
   }
   clearFeedback() {
     this.returning = false;
-    this.sectorGates = [];
+    this.progress = new StageProgress(this.callbacks);
     this.flightTime = 0;
     this.referenceTimes = [];
-    this.motorSamples = [];
+    this.recording = new RunRecording();
     this.presentation?.clearTyres();
     this.plume?.reset();
     this.fountains?.reset();
@@ -1573,10 +1356,7 @@ export class RallyWorld {
     this.replayClock = 0;
     this.surfaceEffects?.reset();
     this.checkpointEffects?.reset();
-    this.splitReference = [];
-    this.notifications.clear();
     this.callbacks.checkpoints?.([]);
-    this.reasons = [];
     this.callbacks.practice?.([]);
   }
   private readonly rig = new CameraRig();
@@ -1587,7 +1367,7 @@ export class RallyWorld {
     this.presentation?.recover();
     this.surfaceEffects?.drag.reset();
     if (this.mode === "race" && !this.selection.yard) {
-      this.markPractice("car-recovered");
+      this.progress.markPractice("car-recovered");
       this.time += 1.5;
       this.recoveryPenalty += 1.5;
       this.callbacks.pad(
@@ -1615,13 +1395,10 @@ export class RallyWorld {
     this.uiCue(this.mode === "garage" ? "start" : "restart");
     if (this.selection.yard) {
       this.clearFeedback();
-      this.checkpoint = 0;
       this.time = 0;
-      this.trace = [];
-      this.replaySamples = [];
       this.resetPosition();
       this.setMode("race", true);
-      void this.ensureAudio().catch(() => this.audioFailed());
+      void this.ensureAudio().catch(() => this.session.audioFailed());
       return;
     }
     const retry = this.mode === "finished" || this.mode === "paused";
@@ -1638,12 +1415,9 @@ export class RallyWorld {
         ? stageCalls(this.points, this.routeDistances, this.ramps)
         : paceNotes(this.selection),
     );
-    this.checkpoint = 0;
     this.time = 0;
     this.recoveryPenalty = 0;
     this.countdown = retry ? 1 : 3;
-    this.cleanRun = true;
-    this.replaySamples = [];
     this.atmosphere.reset();
     this.buildReference();
     let reference = this.ghostReplay;
@@ -1665,17 +1439,16 @@ export class RallyWorld {
           reference = personal;
       } catch {}
     }
-    this.splitReference = reference ? checkpointSplits(reference) : [];
+    this.progress.splitReference = reference ? checkpointSplits(reference) : [];
+
     this.ghostGeneration++;
     this.ghostAbort?.abort();
     if (this.ghostSource !== "off" && !this.ghostReplay)
       this.callbacks.ghost?.("No ghost for this attempt");
-    this.trace = [];
-    this.traceAt = 0;
     this.callbacks.start?.();
     this.resetPosition();
     this.setMode("countdown");
-    void this.ensureAudio().catch(() => this.audioFailed());
+    void this.ensureAudio().catch(() => this.session.audioFailed());
   }
   garage() {
     this.miniature.set(this.miniature.graphics);
@@ -1690,40 +1463,20 @@ export class RallyWorld {
         this.vehicle,
       );
     void this.prepareGhost();
-    this.checkpoint = 0;
     this.resetPosition();
-    void this.ensureAudio().catch(() => this.audioFailed());
+    void this.ensureAudio().catch(() => this.session.audioFailed());
   }
   pause() {
     if (this.mode === "paused") {
       this.setMode(this.resumeMode);
-      void this.ensureAudio().catch(() => this.audioFailed());
+      void this.ensureAudio().catch(() => this.session.audioFailed());
     } else if (this.mode === "race" || this.mode === "countdown") {
       this.resumeMode = this.mode;
       this.setMode("paused");
     }
   }
-  async sound(muted: boolean) {
-    if (!muted) this.audioUnlocked = true;
-    this.muted = muted;
-    try {
-      localStorage.setItem(this.prefix + "rally-muted", String(muted));
-    } catch {}
-    if (muted) {
-      this.audio?.pause();
-      return;
-    }
-    try {
-      await this.ensureAudio();
-    } catch (error) {
-      this.audio?.pause();
-      throw error;
-    }
-  }
-  private audioFailed() {
-    // Playback availability is separate from the player's remembered mute choice.
-    if (!this.disposed && !this.muted && this.audioUnlocked)
-      this.callbacks.audioError?.();
+  sound(muted: boolean) {
+    return this.session.sound(muted);
   }
   get musicVolume() {
     return this.presentation?.sound.volume ?? 1;
@@ -1737,34 +1490,11 @@ export class RallyWorld {
   setMusic(enabled: boolean) {
     this.presentation?.sound.setMusic(enabled);
   }
-  private audioUnlocked = false;
   unlockAudio() {
-    this.audioUnlocked = true;
-    void this.ensureAudio().catch(() => this.audioFailed());
+    this.session.unlockAudio();
   }
-  prepareAudio() {
-    if (this.audio) return;
-    this.audio = new RallyAudio(
-      () => this.audioFailed(),
-      (active) => this.callbacks.audioPlayback?.(active),
-      this.presentation?.sound,
-    );
-    this.audio.setCar(this.selected);
-    this.audio.setEnvironment(this.selection.stage);
-    this.audio.setMode(this.mode);
-    this.audio.replayMotor = this.watchingReplay;
-  }
-  async ensureAudio() {
-    if (!this.audioUnlocked) return;
-    if (
-      this.muted ||
-      this.disposed ||
-      document.hidden ||
-      this.mode === "paused"
-    )
-      return;
-    this.prepareAudio();
-    await this.audio?.enable();
+  ensureAudio() {
+    return this.session.ensureAudio();
   }
   keydown = (event: KeyboardEvent) => {
     if (!event.repeat) this.unlockAudio();
@@ -1836,7 +1566,7 @@ export class RallyWorld {
       this.audio?.pause();
       this.blur();
     } else if (this.mode !== "paused")
-      void this.ensureAudio().catch(() => this.audioFailed());
+      void this.ensureAudio().catch(() => this.session.audioFailed());
   };
   resize() {
     const w = this.host.clientWidth,
@@ -2002,68 +1732,18 @@ export class RallyWorld {
       }
 
       if (!this.selection.yard) {
+        this.recording.sample(this, steer, hand, throttle, brake);
         if (
-          this.time <= 600 &&
-          this.time - (this.motorSamples.at(-1)?.time ?? -1) >= 0.049
-        ) {
-          this.motorSamples.push({
-            steer,
-            hand,
-            time: this.time,
-            speed: this.velocity.length(),
-            rpm: this.rpm,
-            limited: this.limited,
-            throttle,
-            brake,
-            corner: Math.abs(steer),
-            sliding:
-              hand || (Math.abs(steer) > 0.6 && this.velocity.length() > 8),
-          });
-        }
-        if (
-          this.time >= this.traceAt &&
-          this.time <= 600 &&
-          this.trace.length < 2599
-        ) {
-          this.trace.push([
-            Number(this.time.toFixed(3)),
-            Number(this.vehicle.position.x.toFixed(2)),
-            Number(this.vehicle.position.z.toFixed(2)),
-          ]);
-          this.replaySamples.push(
-            this.replaySample(Number(this.time.toFixed(3))),
-          );
-          this.traceAt = this.time + 0.25;
-        }
-        const passage = advanceCheckpoints(
-          this.points,
-          this.checkpoints,
-          this.checkpoint,
-          this.movementFrom,
-          this.vehicle.position,
-          this.time,
-        );
-        this.checkpoint = passage.cursor;
-        if (passage.events.length) {
-          if (passage.events.some((e) => e.outcome === "missed"))
-            this.markPractice("missed-checkpoint");
-          this.checkpointEffects.emit(passage.events);
-          for (const event of passage.events) {
-            if (event.outcome !== "accepted") continue;
-            if (event.checkpoint === 6 || event.checkpoint === 12) {
-              if (this.sectorGates.length === event.checkpoint / 6 - 1) {
-                event.sectorTime = event.time - (this.sectorGates.at(-1) ?? 0);
-                this.sectorGates.push(event.time);
-              }
-            }
-            const reference = this.splitReference[event.checkpoint - 1];
-            if (this.cleanRun && reference !== undefined)
-              event.delta = event.time - reference;
-          }
-          this.notifications.push(passage.events);
-          this.callbacks.checkpoints?.([...this.notifications.items]);
-        }
-        if (passage.finished) this.completeRun();
+          this.progress.advance(
+            this.points,
+            this.checkpoints,
+            this.movementFrom,
+            this.vehicle.position,
+            this.time,
+            this.checkpointEffects,
+          )
+        )
+          this.completeRun();
       }
     }
     if (this.mode === "celebrating") {
@@ -2111,7 +1791,7 @@ export class RallyWorld {
       this.checkpointEffects.seek(this.replayClock);
       const pose = replayPose(this.resultReplay, this.replayClock);
       if (pose) {
-        const motor = replayMotor(this.motorSamples, this.replayClock);
+        const motor = this.recording.motorAt(this.replayClock);
         brake = motor?.brake ?? 0;
         hand = motor?.hand ?? false;
         steer = motor?.steer ?? 0;
@@ -2125,32 +1805,7 @@ export class RallyWorld {
         }
         this.angle = pose.angle;
         this.velocity.set(pose.vx, 0, pose.vz).clampLength(0, 30);
-      }
-      if (pose) {
-        const profile = elevationPose(
-          this.routeProgress(pose),
-          pose.speed,
-          this.atmosphere.reduced,
-          this.ramps,
-        );
-        const shoulder = T.MathUtils.clamp(
-          (8 - this.nearest(pose.x, pose.z).distance) / 2.4,
-          0,
-          1,
-        );
-        this.vehicle.position.set(
-          pose.x,
-          this.playbackHeight(pose.x, pose.z, profile.y * shoulder + 0.08) + 0,
-          pose.z,
-        );
-        if (pose.y !== undefined)
-          this.vehicle.position.y = this.playbackHeight(pose.x, pose.z, pose.y);
-        this.vehicle.rotation.set(
-          pose.pitch ?? profile.pitch,
-          pose.angle,
-          pose.roll ?? profile.roll,
-          "YXZ",
-        );
+        this.applyPose(this.vehicle, pose);
       }
     }
 
@@ -2160,36 +1815,7 @@ export class RallyWorld {
           ? replayPose(this.ghostReplay, this.time)
           : null;
       this.ghostCar.visible = Boolean(pose && this.ghostVisible);
-      if (pose) {
-        const profile = elevationPose(
-          this.routeProgress(pose),
-          pose.speed,
-          this.atmosphere.reduced,
-          this.ramps,
-        );
-        const shoulder = T.MathUtils.clamp(
-          (8 - this.nearest(pose.x, pose.z).distance) / 2.4,
-          0,
-          1,
-        );
-        this.ghostCar.position.set(
-          pose.x,
-          this.playbackHeight(pose.x, pose.z, profile.y * shoulder + 0.08) + 0,
-          pose.z,
-        );
-        if (pose.y !== undefined)
-          this.ghostCar.position.y = this.playbackHeight(
-            pose.x,
-            pose.z,
-            pose.y,
-          );
-        this.ghostCar.rotation.set(
-          pose.pitch ?? profile.pitch,
-          pose.angle,
-          pose.roll ?? profile.roll,
-          "YXZ",
-        );
-      }
+      if (pose) this.applyPose(this.ghostCar, pose);
     }
     if (
       this.mode === "race" &&
@@ -2213,8 +1839,7 @@ export class RallyWorld {
       }
       if (this.time >= this.subtitleUntil) this.showSubtitle("");
     }
-    if (this.notifications.tick(dt, this.mode === "paused"))
-      this.callbacks.checkpoints?.([...this.notifications.items]);
+    this.progress.tick(dt, this.mode === "paused");
     this.scenery.update(
       this.mode === "paused" ? 0 : dt,
       this.atmosphere.reduced,
@@ -2417,6 +2042,6 @@ export class RallyWorld {
     this.environmentMap?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
-    this.audio?.dispose();
+    this.session.dispose();
   }
 }

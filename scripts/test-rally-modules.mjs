@@ -99,3 +99,94 @@ test("Chase camera freezes while paused and snaps to the recovered car on reset"
   frame();
   assert.equal(state.camera.position.x, initial.x + 60);
 });
+
+const { RunRecording } = await load("rally-v2/run-recording");
+const { StageProgress } = await load("rally-v2/stage-progress");
+const { AudioSession } = await load("rally-v2/audio-session");
+
+test("A finish on a sampling tick keeps one exact finish and independent playback data", () => {
+  const car = driver(),
+    recording = new RunRecording();
+  recording.sample(car, 0, false, 1, 0);
+  car.time = 0.25;
+  car.vehicle.position.set(2.3456, 1.52, 7);
+  car.rpm = 4950;
+  recording.sample(car, 1, false, 1, 0);
+  const { replay, resultReplay } = recording.finish(car, true);
+  assert.deepEqual(recording.trace, [
+    [0, 0, 0],
+    [0.25, 2.3456, 7],
+  ]);
+  assert.equal(replay.samples.length, 2);
+  assert.equal(recording.motorAt(0.125).rpm, 2950);
+  replay.samples[1][4] = 0;
+  assert.equal(resultReplay.samples[1][4], 1.52);
+});
+
+test("Practice and over-limit recordings remain watchable but cannot be submitted", () => {
+  for (const [time, clean] of [
+    [10, false],
+    [601, true],
+  ]) {
+    const car = driver(),
+      recording = new RunRecording();
+    recording.sample(car, 0, false, 0, 0);
+    car.time = time;
+    const { replay, resultReplay } = recording.finish(car, clean);
+    assert.equal(replay, undefined);
+    assert.equal(resultReplay.samples.at(-1)[0], time);
+  }
+});
+
+test("Sector timing, paused notifications and practice flags belong to one attempt", () => {
+  const notices = [],
+    reasons = [];
+  const run = new StageProgress({
+    checkpoints: (items) => notices.push(items),
+    practice: (items) => reasons.push(items),
+  });
+  const points = Array.from({ length: 14 }, (_, i) => ({ x: i * 20, z: 0 }));
+  const gates = points.slice(1).map((_, i) => i + 1);
+  run.splitReference = gates.map((i) => i + 0.2);
+  for (const i of gates) {
+    const finished = run.advance(points, gates, points[i - 1], points[i], i, {
+      emit() {},
+    });
+    assert.equal(finished, i === 13);
+    if (i === 6 || i === 12) {
+      const last = notices.at(-1)[0];
+      assert.equal(last.sectorTime, 6);
+      assert.ok(Math.abs(last.delta + 0.2) < 0.001);
+    }
+  }
+  assert.deepEqual(run.sectorGates, [6, 12]);
+  run.tick(5, true);
+  assert.ok(notices.at(-1).length);
+  run.tick(5, false);
+  assert.deepEqual(notices.at(-1), []);
+  run.markPractice("car-recovered");
+  run.markPractice("car-recovered");
+  assert.deepEqual(reasons, [["car-recovered"]]);
+  assert.equal(run.cleanRun, false);
+  const next = new StageProgress({});
+  assert.equal(next.cleanRun, true);
+  assert.equal(next.checkpoint, 0);
+  assert.deepEqual(next.sectorGates, []);
+});
+
+test("Audio errors surface only after unlock and never after mute or disposal", () => {
+  let errors = 0;
+  const world = { disposed: false, callbacks: { audioError: () => errors++ } };
+  const session = new AudioSession(world, {});
+  session.audioFailed();
+  assert.equal(errors, 0);
+  session.unlocked = true;
+  session.audioFailed();
+  assert.equal(errors, 1);
+  session.muted = true;
+  session.audioFailed();
+  session.muted = false;
+  world.disposed = true;
+  session.audioFailed();
+  assert.equal(errors, 1);
+});
