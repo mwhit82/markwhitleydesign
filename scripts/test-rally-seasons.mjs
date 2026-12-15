@@ -22,6 +22,11 @@ const { SeasonalPresentation, Gantry } = await load("rally-v2/presentation");
 const { StageProgress } = await load("rally-v2/stage-progress");
 const { RunRecording } = await load("rally-v2/run-recording");
 const { AudioSession } = await load("rally-v2/audio-session");
+const { ReplayPlayback } = await load("rally-v2/replay-playback");
+function bindPlayback(world, resetDust = () => {}) {
+  world.playback = new ReplayPlayback(world, world.presentation, () => 0, (_x, _z, y) => y, resetDust);
+}
+
 const { RallyWorld } = await load("rally-v2/world");
 const { replayKey } = await load("rally-core/replay");
 const { stagePoints, stages, boardKey } = await load("rally-core/stages");
@@ -184,6 +189,7 @@ test("classic bests, ghost data and mute state stay isolated from the preview", 
     w.time = 0;
     w.recording.sample(w, 0, false, 0, 0);
     w.time = 65;
+    bindPlayback(w);
     w.completeRun();
     await w.sound(true);
     assert.equal(memory.get(key), "original");
@@ -1376,7 +1382,6 @@ test("Watch replay restarts the recording and preserves the run and background p
     mode: "finished",
     vehicle: new T.Group(),
     atmosphere: { layout: { center, angle: 0.3 } },
-    backgroundReplay: true,
     checkpointEffects: { seek() {} },
     velocity: new T.Vector3(),
     unlockAudio() {},
@@ -1387,6 +1392,7 @@ test("Watch replay restarts the recording and preserves the run and background p
     callbacks: { mode() {} },
     showSubtitle() {},
   });
+  bindPlayback(world);
   assert.equal(world.setReplayView(true), false);
   const recording = { time: 22, samples: [[0, 1, 2, 0], [22, 4, 5, 0]] };
   world.resultReplay = recording;
@@ -1420,6 +1426,7 @@ test("each thumb owns its steering or pedal through launch, slides and releases"
     callbacks: { mode() {} },
     showSubtitle() {},
   });
+  bindPlayback(world);
   input.press(1, "go");
   input.press(2, "right");
   world.setMode("race");
@@ -1974,15 +1981,17 @@ test("V2 braking and linked bends respect speed and ignore crests", async () => 
 test("Seeking a paused replay resets surface history and synchronises gates", () => {
   const effects = [];
   const w = Object.assign(Object.create(RallyWorld.prototype), {
-    resultReplay: { time: 20 }, watchingReplay: true, frozen: true,
+    resultReplay: { time: 20 },
     presentation: { clearTyres: () => effects.push("tracks"), recover: () => effects.push("wake") },
-    plume: { reset: () => effects.push("dust") },
     checkpointEffects: { seek: t => effects.push(t) },
   });
+  bindPlayback(w, () => effects.push("dust"));
+  w.playback.watching = true;
+  w.freezeReplay(true);
   w.seekReplay(9);
   assert.deepEqual(effects, ["tracks", "wake", "dust", 9]);
   assert.equal(w.replayClock, 9);
-  assert.equal(w.frozen, true);
+  assert.equal(w.playback.frozen, true);
   w.seekReplay(-3);
   assert.equal(w.replayClock, 0);
   w.seekReplay(40);

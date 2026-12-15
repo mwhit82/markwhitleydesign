@@ -601,3 +601,132 @@ test("The finish approach celebrates once and ends at the service park", () => {
     assert.ok(world.arrival >= (reduced ? 3 : 4.9));
   }
 });
+
+const { ReplayPlayback } = await load("rally-v2/replay-playback");
+const { StageEffects } = await load("rally-v2/stage-effects");
+const { shower } = await load("rally-v2/director");
+
+test("Replay loops synchronise checkpoint time, recorded pose, motor and pause state", () => {
+  const seeks = [];
+  const world = {
+    ...driver(),
+    mode: "finished",
+    replayClock: 1.99,
+    checkpointEffects: { seek: (t) => seeks.push(t) },
+    audio: { drive: {} },
+    resultReplay: {
+      version: 2,
+      time: 2,
+      samples: [
+        [0, 0, 0, 0, 0.1, 0, 0],
+        [2, 10, 20, 0, 0.3, 0, 0],
+      ],
+    },
+  };
+  const playback = new ReplayPlayback(
+    world,
+    {},
+    () => 0,
+    (_x, _z, y) => y,
+    () => {},
+  );
+  playback.watching = true;
+  const controls = {};
+  const recording = {
+    motorAt: (time) => ({ rpm: 4200, speed: 17, steer: 0.4, brake: 0.2, time }),
+  };
+  const speed = playback.step(playback.elapsed(0.2), controls, recording, []);
+  assert.equal(speed, 17);
+  assert.equal(world.rpm, 4200);
+  assert.equal(controls.steer, 0.4);
+  assert.ok(Math.abs(world.replayClock - 0.03) < 1e-6);
+  assert.equal(seeks[0], world.replayClock);
+  assert.equal(world.audio.drive.time, world.replayClock);
+  assert.ok(Math.abs(world.vehicle.position.z - 0.3) < 1e-6);
+  playback.freezeReplay(true);
+  assert.equal(playback.elapsed(0.03), 0);
+  assert.equal(world.audio.replayMotor, false);
+  playback.freezeReplay(false);
+  assert.equal(world.audio.replayMotor, true);
+  playback.stop();
+  assert.equal(world.audio.replayMotor, false);
+});
+
+test("Legacy ghost poses use terrain and never move the player's car", () => {
+  const world = {
+    ...driver(),
+    mode: "race",
+    time: 1,
+    ghostVisible: true,
+    ghostCar: new T.Group(),
+    ghostReplay: {
+      version: 1,
+      time: 2,
+      samples: [
+        [0, 0, 0, 0],
+        [2, 10, 20, 0],
+      ],
+    },
+    atmosphere: { reduced: false },
+    routeProgress: () => 0,
+    nearest: () => ({ distance: 0 }),
+  };
+  const playback = new ReplayPlayback(
+    world,
+    {},
+    () => 0,
+    () => 1.25,
+    () => {},
+  );
+  playback.step(0.016, {}, null, []);
+  assert.deepEqual(world.ghostCar.position.toArray(), [5, 1.25, 10]);
+  assert.deepEqual(world.vehicle.position.toArray(), [0, 0, 0]);
+  world.time = 3;
+  playback.step(0.016, {}, null, []);
+  assert.equal(world.ghostCar.visible, false);
+});
+
+test("Rain uses replay time, halves the particle budget on low quality and freezes on pause", () => {
+  const counts = [];
+  const object = new T.LineSegments();
+  const world = {
+    ...driver(),
+    selection: { ...presets.Finland, weather: "rain" },
+    time: 10,
+    mode: "race",
+    miniature: { low: false },
+    atmosphere: { reduced: false, update() {} },
+    checkpointEffects: { update() {} },
+    precipitation: {
+      object,
+      count: 200,
+      update: (_dt, _pos, n) => counts.push(n),
+    },
+  };
+  const presentation = { sound: {} };
+  const effects = new StageEffects(
+    world,
+    presentation,
+    () => 0,
+    { update() {} },
+    { update() {} },
+  );
+  effects.update(0, 0.016, false, 0, false);
+  assert.equal(counts[0], Math.round(200 * shower(10)));
+  assert.equal(object.geometry.drawRange.count, counts[0] * 2);
+  world.mode = "paused";
+  effects.update(0, 0, false, 0, false);
+  assert.equal(counts.length, 1);
+  world.mode = "finished";
+  world.replayEnabled = true;
+  world.replayClock = 3;
+  world.miniature.low = true;
+  effects.update(0, 0.016, true, 0, false);
+  assert.equal(counts[1], Math.round(100 * shower(3)));
+  assert.equal(presentation.sound.shower, shower(3));
+  world.atmosphere.reduced = true;
+  effects.update(0, 0.016, true, 0, false);
+  assert.equal(counts[2], 100);
+  object.geometry.dispose();
+  object.material.dispose();
+});

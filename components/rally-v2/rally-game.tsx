@@ -12,7 +12,8 @@ import { FinishBanner } from "./podium";
 import { recordFinish } from "./competition";
 import { locations, destination, presets } from "../rally-core/destinations";
 import { quotes } from "./setup";
-import { SetupOptions, type SetupPanel } from "./setup-options";
+import { SetupOptions } from "./setup-options";
+import { useMenuState, useMenuNavigation } from "./menu-navigation";
 import { RaceSetup } from "./race-setup";
 import { PreparationBar } from "../rally-core/preparation-bar";
 import { HudStore, HudRead } from "./hud-store";
@@ -89,7 +90,27 @@ function RallyGame() {
     return () => window.clearInterval(timer);
   }, []);
   const [expanded, setExpanded] = useState(true);
-  const [installHelp, setInstallHelp] = useState(false);
+  const menus = useMenuState();
+  const {
+    menuAction,
+    resetMenus,
+    installHelp,
+    setInstallHelp,
+    events,
+    setEvents,
+    allBoards,
+    setAllBoards,
+    settingsPanel,
+    setSettingsPanel,
+    setupReturn,
+    setupPanel,
+    setSetupPanel,
+    leaderboard,
+    setLeaderboard,
+    optionPanel,
+    openOptions,
+    closeOptions,
+  } = menus;
   const [standalone, setStandalone] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [performanceVisible, setPerformanceVisible] = useState(false);
@@ -103,13 +124,8 @@ function RallyGame() {
   const [selection, setSelection] = useState<StageSelection>({
     ...presets.Finland,
   });
-  const [events, setEvents] = useState(false);
   const championship = useRef(false);
   const [report, setReport] = useState<ReturnType<typeof recordFinish>>();
-  const [allBoards, setAllBoards] = useState(false);
-  const [settingsPanel, setSettingsPanel] = useState(false);
-  const setupReturn = useRef<HTMLButtonElement | null>(null);
-  const [setupPanel, setSetupPanel] = useState(false);
   const defaults = seasonalDefaults;
   const [controls, setControls] = useState<ControlSettings>(defaults);
   const [loadedControls, setLoadedControls] = useState(false);
@@ -127,7 +143,6 @@ function RallyGame() {
       localStorage.setItem(prefix + "rally-controls", JSON.stringify(saved));
     } catch {}
   }, [controls, loadedControls]);
-  const [leaderboard, setLeaderboard] = useState(false);
   const alias = useRef("");
   const [driver, setDriver] = useState("");
   useEffect(() => {
@@ -166,7 +181,6 @@ function RallyGame() {
   const [replayEnabled, setReplayEnabled] = useState(true);
   const [watchingReplay, setWatchingReplay] = useState(false);
   const [cinematic, setCinematic] = useState(true);
-  const wasWatching = useRef(false);
   const showReplay = (watch: boolean) => {
     if (api.current) api.current.cinematic = cinematic;
     if (api.current?.setReplayView(watch)) setWatchingReplay(watch);
@@ -208,13 +222,6 @@ function RallyGame() {
     CheckpointNotice[]
   >([]);
   const [practice, setPractice] = useState<RunReason[]>([]);
-  const [optionPanel, setOptionPanel] = useState<SetupPanel | null>(null);
-  const optionOpener = useRef<HTMLButtonElement | null>(null);
-  const menuAction = useRef<
-    (
-      action: "next" | "previous" | "activate" | "back" | "left" | "right",
-    ) => void
-  >(() => {});
   const hud = useRef(new HudStore()).current;
   const stats = hud.value;
   const [best, setBest] = useState<number | null>(null);
@@ -339,7 +346,7 @@ function RallyGame() {
       api.current?.dispose();
       api.current = null;
     };
-  }, [hud]);
+  }, [hud, menuAction, setLeaderboard]);
   useEffect(() => {
     const installed =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -517,186 +524,24 @@ function RallyGame() {
       setGhostSource(api.current.ghostSource);
     }
     championship.current = false;
-    setEvents(false);
-    setSettingsPanel(false);
-    setAllBoards(false);
-    setLeaderboard(false);
-    setOptionPanel(null);
+    resetMenus();
     setResult(null);
     setSave(undefined);
     run.current = Promise.resolve(null);
     api.current?.garage();
   };
-  const openOptions = (
-    panel: NonNullable<typeof optionPanel>,
-    button: HTMLButtonElement,
-  ) => {
-    optionOpener.current = button;
-    setOptionPanel(panel);
-  };
-  const closeOptions = () => {
-    setOptionPanel(null);
-    requestAnimationFrame(() => optionOpener.current?.focus());
-  };
-  menuAction.current = (action) => {
-    if (action === "back") {
-      if (watchingReplay) {
-        showReplay(false);
-        return;
-      }
-      const nestedBack =
-        game.current?.querySelector<HTMLButtonElement>("[data-menu-back]");
-      if (nestedBack) {
-        nestedBack.click();
-        return;
-      }
-      if (allBoards) setAllBoards(false);
-      else if (optionPanel) closeOptions();
-      else if (setupPanel) closeSetup();
-      else if (leaderboard) setLeaderboard(false);
-      else if (settingsPanel) setSettingsPanel(false);
-      else if (installHelp) setInstallHelp(false);
-      else if (api.current?.mode === "paused") api.current.pause();
-      else if (api.current?.mode === "finished") mainMenu();
-      return;
-    }
-    const menus =
-      game.current?.querySelectorAll<HTMLElement>("[data-rally-menu]");
-    const menu = menus?.[menus.length - 1];
-    if (!menu) return;
-    if (menu.dataset.carousel && action !== "activate") {
-      menu
-        .querySelector<HTMLButtonElement>(
-          action === "next"
-            ? "[data-carousel-next]"
-            : "[data-carousel-previous]",
-        )
-        ?.click();
-      return;
-    }
-    const buttons = Array.from(
-      menu.querySelectorAll<HTMLElement>(
-        "button:not(:disabled),summary,input,select,a[href],[data-time-list]",
-      ),
-    ).filter((el) => el.getClientRects().length > 0);
-    if (!buttons.length) return;
-    const current = buttons.indexOf(document.activeElement as HTMLElement);
-    if (action === "activate") {
-      const target =
-        current < 0
-          ? menu.querySelector<HTMLElement>("[data-menu-default]") || buttons[0]
-          : buttons[current];
-      target.focus();
-      if (
-        target.tagName === "BUTTON" ||
-        target.tagName === "A" ||
-        target.tagName === "SUMMARY"
-      )
-        target.click();
-      else if (target instanceof HTMLSelectElement) {
-        target.selectedIndex =
-          (target.selectedIndex + 1) % target.options.length;
-        target.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      return;
-    }
-    if (
-      buttons[current]?.hasAttribute("data-time-list") &&
-      (action === "previous" || action === "next")
-    ) {
-      const list = buttons[current],
-        down = action === "next";
-      if (
-        down
-          ? list.scrollTop + list.clientHeight < list.scrollHeight - 1
-          : list.scrollTop > 1
-      ) {
-        list.scrollBy({
-          top: (down ? 1 : -1) * Math.max(60, list.clientHeight * 0.75),
-        });
-        return;
-      }
-    }
-    if (current >= 0) {
-      const origin = buttons[current].getBoundingClientRect();
-      const horizontal = action === "left" || action === "right",
-        sign = action === "left" || action === "previous" ? -1 : 1;
-      const choices = buttons
-        .map((el) => {
-          const r = el.getBoundingClientRect(),
-            x = r.left + r.width / 2 - origin.left - origin.width / 2,
-            y = r.top + r.height / 2 - origin.top - origin.height / 2;
-          const forward = sign * (horizontal ? x : y),
-            across = Math.abs(horizontal ? y : x);
-          return { el, score: forward > 4 ? forward + across * 2 : Infinity };
-        })
-        .sort((a, b) => a.score - b.score);
-      if (Number.isFinite(choices[0].score)) {
-        choices[0].el.focus();
-        return;
-      }
-      if (horizontal) return;
-    }
-    const next =
-      current < 0
-        ? action === "next"
-          ? 0
-          : buttons.length - 1
-        : (current + (action === "next" ? 1 : -1) + buttons.length) %
-          buttons.length;
-    buttons[next].focus();
-  };
-  useEffect(() => {
-    if (api.current)
-      api.current.menuOpen = Boolean(
-        optionPanel ||
-        setupPanel ||
-        leaderboard ||
-        installHelp ||
-        events ||
-        allBoards ||
-        settingsPanel,
-      );
-    const menus =
-      game.current?.querySelectorAll<HTMLElement>("[data-rally-menu]");
-    const menu = menus?.[menus.length - 1];
-    const returning = wasWatching.current && !watchingReplay;
-    wasWatching.current = watchingReplay;
-    const opener = returning
-      ? menu?.querySelector<HTMLElement>("[data-watch-replay]")
-      : null;
-    if (
-      !setupPanel &&
-      !events &&
-      setupReturn.current?.isConnected &&
-      mode === "garage"
-    ) {
-      // Wait until the dialog observer has removed inert from the garage.
-      const trigger = setupReturn.current;
-      const frame = requestAnimationFrame(() => {
-        trigger.focus({ preventScroll: true });
-        setupReturn.current = null;
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-    (
-      opener ||
-      menu?.querySelector<HTMLElement>("[data-menu-default]") ||
-      menu?.querySelector<HTMLElement>("button")
-    )?.focus();
-  }, [
+  const onMenuKey = useMenuNavigation(
+    game,
+    api,
+    menus,
     mode,
-    watchingReplay,
-    optionPanel,
-    setupPanel,
-    leaderboard,
-    installHelp,
     ready,
     garageShown,
-    events,
-    allBoards,
-    settingsPanel,
-  ]);
+    watchingReplay,
+    () => showReplay(false),
+    closeSetup,
+    mainMenu,
+  );
   // The turn panel stays on the nearest apex even during a compound voice call.
   const cue = /left|right/i.test(subtitle)
     ? /crest/i.test(subtitle)
@@ -749,70 +594,7 @@ function RallyGame() {
           )
             api.current?.uiCue();
         }}
-        onKeyDown={(event) => {
-          if (!(
-            optionPanel ||
-            setupPanel ||
-            leaderboard ||
-            installHelp ||
-            events ||
-            allBoards ||
-            settingsPanel ||
-            mode === "garage" ||
-            mode === "paused" ||
-            mode === "finished"
-          ))
-            return;
-          if (
-            (event.target as HTMLElement).matches("input,select,textarea") &&
-            !(
-              event.key === "Tab" &&
-              (event.target as HTMLElement).closest("[data-timing-board]")
-            )
-          )
-            return;
-          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-            event.preventDefault();
-            event.stopPropagation();
-            menuAction.current(event.key === "ArrowLeft" ? "left" : "right");
-            return;
-          }
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            event.stopPropagation();
-            menuAction.current(event.key === "ArrowDown" ? "next" : "previous");
-          }
-          if (
-            event.key === "Tab" &&
-            (optionPanel ||
-              setupPanel ||
-              leaderboard ||
-              installHelp ||
-              events ||
-              allBoards ||
-              settingsPanel ||
-              mode === "paused")
-          ) {
-            event.preventDefault();
-            const menus =
-              game.current?.querySelectorAll<HTMLElement>("[data-rally-menu]");
-            const menu = menus?.[menus.length - 1];
-            const items = Array.from(
-              menu?.querySelectorAll<HTMLElement>(
-                "button:not(:disabled),summary,input,select,a[href],[data-time-list]",
-              ) ?? [],
-            ).filter((el) => el.getClientRects().length);
-            if (items.length) {
-              const index = items.indexOf(
-                document.activeElement as HTMLElement,
-              );
-              items[
-                (index + (event.shiftKey ? -1 : 1) + items.length) %
-                  items.length
-              ].focus();
-            }
-          }
-        }}
+        onKeyDown={onMenuKey}
       >
         <div
           ref={host}
