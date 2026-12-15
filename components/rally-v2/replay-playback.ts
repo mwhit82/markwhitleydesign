@@ -87,6 +87,7 @@ export class ReplayPlayback {
           this.world.resultReplay,
           this.floor,
           this.presentation?.clearance,
+          this.world.obstacles,
         );
     }
     if (this.world.audio) this.world.audio.replayMotor = watch;

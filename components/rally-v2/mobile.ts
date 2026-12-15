@@ -60,8 +60,15 @@ export class MobileBudget {
   private steady = 0;
   private headroom = 0;
   private pressure = 0;
-  private overloaded=false;
+  private overloaded = false;
   private retry = 0;
+  private sinceDrop = Infinity;
+  private holdDetail() {
+    // Repeated drops during a long session need more cooling time. Keep
+    // recovery quick after an isolated hitch, even across the stage break.
+    this.retry = this.sinceDrop < 45 ? 28 : 22;
+    this.sinceDrop = 0;
+  }
   get lean() {
     return this.overloaded;
   }
@@ -70,7 +77,7 @@ export class MobileBudget {
     // A garage visit doesn't cool the device. Keep the failed quality
     // level locked out until enough active rendering time has passed.
     this.steady = this.pressure = 0;
-    this.overloaded=false;
+    this.overloaded = false;
   }
   reset() {
     this.headroom = 0;
@@ -88,6 +95,7 @@ export class MobileBudget {
     // Wait before probing a failed level again. A stable half-refresh
     // cadence with GPU headroom is common in power saving mode.
     const elapsed = dt;
+    this.sinceDrop += elapsed;
     if ((this.retry -= dt) <= 0) this.ceiling = 0;
     this.steady =
       Math.abs(dt - 1 / 30) < 0.0016 && gpu < 24 ? this.steady + 1 : 0;
@@ -105,8 +113,8 @@ export class MobileBudget {
     );
     // Drop minor details first and avoid reallocating the colour buffer
     // while the GPU recovers from a single busy corner.
-    if(this.pressure>=4)this.overloaded=true;
-    else if(this.pressure<=.5)this.overloaded=false;
+    if (this.pressure >= 3) this.overloaded = true;
+    else if (this.pressure <= 0.5) this.overloaded = false;
     if (gpu > 18 && this.steady < 9) dt = Math.max(dt, 0.023);
     this.cooldown = Math.max(0, this.cooldown - elapsed);
     this.seconds += dt;
@@ -124,7 +132,7 @@ export class MobileBudget {
       this.reset();
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
-      this.retry = 22;
+      this.holdDetail();
       this.reason = "9+ late frames in 12";
       return tier + 1;
     }
@@ -133,7 +141,7 @@ export class MobileBudget {
       this.cooldown = 8;
       // Severe stalls need the full cooldown even on Performance and Safe.
       this.ceiling = Math.min(pixelCaps.length - 1, tier + 2);
-      this.retry = 22;
+      this.holdDetail();
       this.reason = "3 stalls over 45 ms";
       return Math.min(4, tier + 2);
     }
@@ -143,14 +151,16 @@ export class MobileBudget {
     // Keep the stricter test for High/Ultra and respect the thermal lockout.
     const required = tier >= 3 && !this.stalls ? 0.92 : 0.97;
     this.good =
-      this.headroom >= this.frames * required && !this.cooldown ? this.good + 1 : 0;
+      this.headroom >= this.frames * required && !this.cooldown
+        ? this.good + 1
+        : 0;
     this.headroom = 0;
     this.seconds = this.frames = this.late = this.stalls = 0;
     if (this.slow >= 2) {
       this.reset();
       this.ceiling = Math.min(2, tier + 1);
       this.cooldown = 6;
-      this.retry = 22;
+      this.holdDetail();
       this.reason = "sustained frame misses";
       return Math.min(4, tier + 1);
     }

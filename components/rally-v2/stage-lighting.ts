@@ -174,7 +174,7 @@ export class StageLighting {
     this.range?.update(
       camera,
       w.mode === "garage" ? 0 : w.passAt(w.routeProgress(p)),
-      this.lightTime.value,
+      this.lightTime.value, p,
     );
     if (w.selection.timeOfDay === "night") {
       this.lampDriver.copy(p);

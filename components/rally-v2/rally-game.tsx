@@ -151,6 +151,11 @@ function RallyGame() {
     result: null,
   });
   const [results] = useState(() => new ResultSession(setResults));
+  useEffect(()=>{
+    results.reconnect();
+    window.addEventListener("online",results.reconnect);
+    return ()=>window.removeEventListener("online",results.reconnect);
+  },[results]);
   const [mode, setMode] = useState<Mode>("garage");
   const [ghostSource, setGhostSource] = useState<GhostSource>("personal");
   const [ghostStatus, setGhostStatus] = useState("");
@@ -235,8 +240,19 @@ function RallyGame() {
               // Fetch results and replay UI during countdown, before the finish.
               void import("./race-results").catch(() => {});
               setLeaderboard(false);
-              if (championship.current)
+              if (championship.current && api.current) {
                 void import("./championship").catch(() => {});
+                // Only fetch the next photograph. Never construct a second world in a race.
+                const location=destination(api.current.selection);
+                const stage=locations.findIndex(l=>l.name===location?.name);
+                const next=locations[stage+1];
+                if(next && !window.matchMedia("(prefers-reduced-data: reduce)").matches){
+                  const photo=new Image();
+                  photo.fetchPriority="low";
+                  photo.decoding="async";
+                  photo.src="/rally-v2/loading/"+next.name.toLowerCase()+".webp";
+                }
+              }
               if (api.current) results.start(api.current, championship.current);
             },
             finish: (...args) => {
@@ -451,11 +467,12 @@ function RallyGame() {
       car: number;
       cup: boolean;
       times?: number[];
+      previous?:number[];
     },
   ) => {
     championship.current = event?.cup ?? false;
     const times = event?.times;
-    if (times) setBriefing({ times, status: "loading" });
+    if (times) setBriefing({ times, previous:event?.previous, status: "loading" });
     if (isCircuit(next)) return;
     if (editingPractice) {
       setSelection(next);
@@ -477,7 +494,7 @@ function RallyGame() {
             setPreparing("");
             setBriefing(
               (current) =>
-                current && { times, status: ready ? "ready" : "failed" },
+                current && { ...current, status: ready ? "ready" : "failed" },
             );
           }
           return;
@@ -923,6 +940,7 @@ function RallyGame() {
         {briefing && (
           <Championship
             times={briefing.times}
+            previous={briefing.previous}
             status={briefing.status}
             exit={() => {
               championship.current = false;
@@ -935,6 +953,7 @@ function RallyGame() {
                   car: selected,
                   cup: true,
                   times: briefing.times,
+                  previous:briefing.previous,
                 });
               else if (briefing.status === "ready")
                 void api.current?.requestStart();
@@ -945,6 +964,10 @@ function RallyGame() {
           <Championship
             times={report.times}
             saving={save?.status === "saving"}
+            previous={report.previous}
+            personalBest={report.personalBest}
+            sync={save?.status}
+            retry={()=>{if(result)void results.publish(result)}}
             exit={mainMenu}
             launch={() => setFinalDetails(true)}
           />
@@ -974,6 +997,7 @@ function RallyGame() {
                   car: selected,
                   cup: true,
                   times: report.times,
+                  previous:report.previous,
                 });
               } else {
                 if (report?.advanced) championship.current = false;

@@ -16,7 +16,7 @@ export async function POST(request:Request) {
     const id=await player(true);
     if(!await rateLimit(id!,'start',12)) return Response.json({error:'Please wait before starting another ranked run.'},{status:429});
     const run=randomUUID();
-    await redis('SET',`${space}:run:${run}`,JSON.stringify({player:id,selection,car,championship:space==='rally2'&&championship===true,started:Date.now()}),'EX',900);
+    await redis('SET',`${space}:run:${run}`,JSON.stringify({player:id,selection,car,championship:space==='rally2'&&championship===true,started:Date.now()}),'EX',space==='rally2'&&championship===true?1800:900);
     return Response.json({run});
   } catch { return Response.json({error:'Leaderboard connection unavailable. This run can still count as a personal best.'},{status:503}); }
 }

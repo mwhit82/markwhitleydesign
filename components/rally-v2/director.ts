@@ -12,6 +12,10 @@ export class ReplayDirector {
   private apex = new Vector3();
   private highlights: number[] = [];
   best = 0;
+  private sequence: number[] = [];
+  moment(index: number) {
+    return this.sequence[index % this.sequence.length] ?? this.best;
+  }
   private low = new Set<number>();
   private floor?: (x: number, z: number) => number;
 
@@ -19,12 +23,14 @@ export class ReplayDirector {
     run: Replay,
     floor: (x: number, z: number) => number,
     clearance?: (x: number, z: number) => number,
+    obstacles: readonly { x: number; z: number; radius: number }[] = [],
   ) {
     this.clearance = clearance;
     this.shot = -1;
     this.highlights = [];
     this.floor = floor;
     this.low.clear();
+    const candidates: { t: number; score: number }[] = [];
     let flying = false,
       lastJump = -4;
     let last = -4,
@@ -39,7 +45,37 @@ export class ReplayDirector {
         Math.abs((x - x0) * Math.cos(yaw) - (z - z0) * Math.sin(yaw)) /
         Math.max(0.05, t - t0);
       const air = h === undefined ? 0 : Math.max(0, h - floor(x, z));
-      const score = Math.max(slip, air * 7);
+      // Measure closest approach along the sample segment, not just its ends.
+      const dx = x - x0,
+        dz = z - z0,
+        length = dx * dx + dz * dz;
+      let pass = 0;
+      if (length > 4 && air < 0.5)
+        for (const o of obstacles) {
+          if (
+            Math.abs(o.x - x) > 12 + o.radius ||
+            Math.abs(o.z - z) > 12 + o.radius
+          )
+            continue;
+          const u = MathUtils.clamp(
+            ((o.x - x0) * dx + (o.z - z0) * dz) / length,
+            0,
+            1,
+          );
+          const margin =
+            Math.hypot(x0 + dx * u - o.x, z0 + dz * u - o.z) - o.radius - 1;
+          if (margin > 0 && margin < 1.6)
+            pass = Math.max(
+              pass,
+              (1 - margin / 1.6) *
+                Math.min(
+                  12,
+                  (Math.sqrt(length) / Math.max(0.05, t - t0)) * 0.48,
+                ),
+            );
+        }
+      const score = Math.max(slip, air * 7, pass);
+      if (score > 4) candidates.push({ t, score });
       // Reuse the ground sample for slow motion at takeoff and landing.
       if (air > 0.58 && t - lastJump >= 3) {
         this.highlights.push(t + 0.15);
@@ -50,7 +86,7 @@ export class ReplayDirector {
       const turn =
         Math.abs(Math.sin(yaw - run.samples[i - 1][3])) /
         Math.max(0.05, t - t0);
-      if (air > 0.52 || turn > 2.1 || slip > 8)
+      if (air > 0.52 || turn > 2.1 || slip > 8 || pass > 5)
         this.low.add(Math.floor(t / 2.8));
       if (score > peak) {
         peak = score;
@@ -61,6 +97,18 @@ export class ReplayDirector {
         last = t;
       }
     }
+    this.sequence = [this.best];
+    for (const event of candidates.sort((a, b) => b.score - a.score)) {
+      if (this.sequence.every((time) => Math.abs(event.t - time) > 3.5))
+        this.sequence.push(event.t);
+      if (this.sequence.length === 4) break;
+    }
+    for (const time of this.sequence)
+      if (
+        candidates.length &&
+        this.highlights.every((t) => Math.abs(t - time) > 1.1)
+      )
+        this.highlights.push(time);
   }
 
   rate(t: number, end: number) {
@@ -154,7 +202,11 @@ export class ReplayDirector {
       };
     }
     if (close) {
-      position.lerp(this.apex, 0.29);
+      // A short tracking movement keeps the foreground moving past the lens.
+      const follow = MathUtils.smoothstep(t - shot * 2.8, 0, 2.8);
+      position.lerp(this.apex, 0.22 + follow * 0.13);
+      position.x += Math.sin(this.bearing) * (follow - 0.5) * 3;
+      position.z += Math.cos(this.bearing) * (follow - 0.5) * 3;
       position.y =
         Math.max(this.apex.y + 6.4, target.y + 5.3) +
         11 * MathUtils.smoothstep(target.distanceTo(this.apex), 10, 32);

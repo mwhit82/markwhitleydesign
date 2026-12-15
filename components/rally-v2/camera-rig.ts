@@ -102,7 +102,11 @@ export class CameraRig {
         if (!watchingReplay) {
           if (viewport.width > viewport.height)
             target.add(this.offset.set(9, 0, -9));
-          else target.y -= 8;
+          else {
+            // Keep the car in the clear strip above portrait results.
+            const fraction=T.MathUtils.clamp(460/viewport.height,.42,.72);
+            target.y -= (fraction*.5-.035)*62/(1.45+motion*.12)/.8;
+          }
         }
         desired = this.desired
           .copy(target)
@@ -226,7 +230,7 @@ export class CameraRig {
           .copy(this.chase)
           .addScaledVector(
             this.lead,
-            0.23 + 0.042 * this.speedView + 0.052 * this.crestView,
+            0.23 + 0.055 * this.speedView + 0.052 * this.crestView,
           );
       }
       const reveal =
@@ -238,13 +242,13 @@ export class CameraRig {
         .add(
           this.offset.set(
             28,
-            36 - 1.1 * this.speedView - 6 * reveal - 3.8 * this.crestView,
+            36 - 1.55 * this.speedView - 6 * reveal - 3.8 * this.crestView,
             28,
           ),
         );
       world.camera.position.copy(desired);
       world.camera.zoom =
-        raceZoom(world.miniature.mobile, reveal) * (1 - 0.037 * this.crestView);
+        raceZoom(world.miniature.mobile, reveal) * (1 - 0.037 * this.crestView - .012*this.speedView);
     }
     world.camera.position.lerp(
       desired,

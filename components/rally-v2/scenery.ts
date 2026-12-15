@@ -46,7 +46,7 @@ export class StageScenery {
       bridge.rotation.y = Math.atan2(next.x - p.x, next.z - p.z);
       this.group.add(bridge);
       // One welded frame per crossing. Centre the geometry about banner
-      // height so the whole truss fades with the sponsor panels over the car.
+      // height so the solid truss and sponsor panels share the same origin.
       const steel = new Model();
       const silver = 0xc9d1d2,
         dark = 0x414952;

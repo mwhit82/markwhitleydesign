@@ -402,6 +402,16 @@ export function landmark(
       if (s.stage === "alpine" || (s.region === "scotland" && i < 3))
         m.part(snow, x, h * 0.79, z, 3.18, h * 0.36, 2.7, 0.12, i, 0.17, stone);
     }
+    if(s.region==="scotland" && variant%2){
+      // Two ribbons of meltwater over a dark cleft and a broken apron of foam.
+      for(let i=0;i<4;i++){
+        const y=6.2-i*1.78,z=4.25+i*.46;
+        m.part(0x414d4b,0,y-.4,z-.45,1.65,2.6,1.18,-.25);
+        m.part(0x9db9bd,0,y,z+.18,.82,1.96,.14,-.25);
+        m.part(0xdee8e5,.16*Math.sin(i),y,z+.27,.23,1.93,.07,-.25);
+        m.part(0xd1e4e6,0,y-.87,z+.44,1.25,.33,.52,0,i*.12,0,stone);
+      }
+    }
     // Soft mineral bands and darker seams across adjacent slabs. Bake once
     // into vertex colours so there is no additional material or texture.
     const outcrop = m.mesh("landmark-outcrop");
@@ -415,7 +425,7 @@ export function landmark(
       const strata = Math.sin(y * 3.2 + x * 0.37 - z * 0.23 + fracture);
       const seam = Math.sin(x * 4.12 + y * 0.41 + z * 1.72);
       const shade = 0.54 + 0.34 * T.MathUtils.smoothstep(y, -0.7, 4.7) +
-        0.16 * normal.getY(i) + 0.105 * strata + 0.056 * seam;
+        0.16 * normal.getY(i) + (sand || cliff ? .155 : .105) * strata + 0.056 * seam;
       color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * (shade + 0.035));
       uv?.setXY(i, (x - z * 0.71) / 150, (y + x * 0.18 + z * 0.24) / 76);
     }
@@ -591,6 +601,10 @@ export function landmark(
       m.part(0x25262b, x, 1.2, 4, 0.78, 1.4, 0.78, 0, 0, 0, turret);
       m.part(0xffd586, x * 0.68, 4.36, 4, 0.68, 1, 0.68, 0, 0, 0, turret);
     }
+    for(const side of [-1,1]){
+      for(const y of [3.88,4.86]) m.part(0x342729,side*2.04,y,4,.72,.14,.72);
+      for(let j=0;j<4;j++)m.part(0xffc679,side*3.03,1.75,-3.8+j*1.15,.12,1.35,.76);
+    }
     m.part(0xb73b19, 0, 5.1, 4, 9, 0.4, 0.44);
     m.part(0xe44419, 0, 6.37, 4, 10, 0.52, 0.7);
     m.part(0x26262c, 0, 6.72, 4, 10.8, 0.26, 0.9);
@@ -617,6 +631,11 @@ export function landmark(
         tile,
         0x3a583e,
       );
+    for(let j=0;j<9;j++){
+      const x=j*1.45-5.8, z=5.3-.042*x*x;
+      m.part(j%2?0xc4ab89:0xb8a589,x,.36,z,1.47,1.8,.55,0,x*.08);
+      m.part(0xe9d5b3,x,1.31,z,1.47,.18,.68,0,x*.08);
+    }
     m.part(0xf3dab3, 4, 4.3, 2.3, 2.6, 8.4, 2.6);
     m.part(0x584235, 4, 7.25, 3.64, 1.25, 1.76, 0.12);
     m.part(0x564238, 5.34, 7.25, 2.3, 0.12, 1.76, 1.25);
@@ -713,6 +732,7 @@ export function landmark(
         );
     }
   } else {
+    for(let j=0;j<14;j++)m.part(j%2?0xd5a86b:0xe9c894,1+j%5,1+Math.floor(j/5)*.6,5.29,.51,.06,.51,Math.PI/2,0,0,turret);
     cottage(m, 2, 0.7, -1, 6, 3.35, 0x8e4a30, 0x453931, 0xe9dabe);
     for (const x of [-5, -2])
       for (const z of [-1, 2]) m.part(0x55412d, x, 3.8, z, 0.36, 7, 0.36);

@@ -294,7 +294,7 @@ test("Tyres and moving rims share the body film and preserve spoke animation", (
   finish.dispose();
 });
 
-test("Trackside cameras hold each shot, slow at jumps and normalise on flat ground", async () => {
+test("Trackside cameras track smoothly within each shot, slow at jumps and normalise on flat ground", async () => {
   const { ReplayDirector, shower } = await load("director");
   const director = new ReplayDirector();
   const replay = {
@@ -316,7 +316,13 @@ test("Trackside cameras hold each shot, slow at jumps and normalise on flat grou
   assert.ok(director.rate(7.9, 8) < 0.6);
   const view = (t) =>
     director.frame(replay, t, new T.Vector3(0, 6, t * 12), 0.48);
-  assert.deepEqual(view(1).position, view(2).position);
+  const move=view(1).position.distanceTo(view(2).position);
+  assert.ok(move>0 && move<3);
+  assert.ok(view(1).position.distanceTo(view(1.016).position)<.05);
+  director.prepare(replay,()=>6,undefined,[{x:2.1,z:77,radius:1}]);
+  assert.equal(director.moment(0),2);
+  assert.ok(Math.abs(director.moment(1)-6.5)<.3);
+  assert.equal(director.moment(2),2);
   assert.notDeepEqual(view(1).position, view(4).position);
   for (let i = 0; i < 900; i++)
     assert.ok(shower(i / 10) > 0.43 && shower(i / 10) <= 1);

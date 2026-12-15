@@ -123,6 +123,8 @@ export function ReplayTools({
   useEffect(() => {
     if (slider.current) slider.current.value = String(world.replayClock);
   }, [clock, world]);
+  const [clipFile, setClipFile] = useState<File>();
+  const moment = useRef(0);
   const release = useRef<(() => void) | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false),
@@ -159,7 +161,9 @@ export function ReplayTools({
       if (!ctx) throw Error("Canvas unavailable");
       stream = portrait.captureStream(30);
       const engine = world.muted ? undefined : world.audio?.clipAudio();
+      const stopTimer = { id: 0 };
       release.current = () => {
+        window.clearTimeout(stopTimer.id);
         world.captureFrame = undefined;
         engine?.disconnect();
         stream?.getTracks().forEach((t) => t.stop());
@@ -197,20 +201,27 @@ export function ReplayTools({
         release.current?.();
         recorder.current = null;
         setRecording(false);
-        if (parts.length)
-          download(
-            new File(parts, "rally-highlight." + type.split("/")[1], { type }),
+        if (parts.length) {
+          const file = new File(
+            parts,
+            "rally-highlight." + type.split("/")[1],
+            { type },
           );
-        else setError(true);
+          if (navigator.canShare?.({ files: [file] })) setClipFile(file);
+          else download(file);
+        } else setError(true);
       };
-      const at = world.highlight();
+      const at = Math.max(
+        0,
+        world.director.moment(Math.max(0, moment.current - 1)) - 1.65,
+      );
       world.seekReplay(Math.min(Math.max(0, run.time - 6), at));
       world.freezeReplay(false);
       setPaused(false);
       rec.start();
       recorder.current = rec;
       setRecording(true);
-      window.setTimeout(() => {
+      stopTimer.id = window.setTimeout(() => {
         if (rec.state === "recording") rec.stop();
       }, 5500);
     } catch {
@@ -232,17 +243,46 @@ export function ReplayTools({
       </button>
       <button
         disabled={recording}
-        onClick={() => world.seekReplay(world.highlight())}
+        onClick={() => {
+          setClipFile(undefined);
+          world.seekReplay(
+            Math.max(0, world.director.moment(moment.current++) - 1.65),
+          );
+          world.freezeReplay(false);
+          setPaused(false);
+        }}
       >
         Highlight
       </button>
       {type && (
         <button
           disabled={recording}
-          onClick={clip}
+          onClick={async () => {
+            if (!clipFile) {
+              clip();
+              return;
+            }
+            try {
+              await navigator.share({
+                files: [clipFile],
+                url: "https://www.markwhitley.design/playground/rally-v2",
+              });
+              setClipFile(undefined);
+            } catch (e) {
+              if ((e as Error).name !== "AbortError") download(clipFile);
+            }
+          }}
           title="Save a vertical highlight with engine audio when sound is on"
         >
-          {recording ? "Recording…" : error ? "Retry clip" : "Save clip"}
+          {recording
+            ? "Recording…"
+            : clipFile
+              ? "Share clip"
+              : error
+                ? "Retry clip"
+                : typeof navigator.share === "function"
+                  ? "Make clip"
+                  : "Save clip"}
         </button>
       )}
       <input

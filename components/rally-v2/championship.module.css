@@ -234,3 +234,37 @@
 .board b {
   white-space: nowrap;
 }
+
+.pace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rally-muted);
+}
+.pace strong {
+  color: var(--accent);
+}
+@media (max-height: 480px) {
+  .pace {
+    font-size: 11px;
+    gap: 2px 6px;
+  }
+  .legs li {
+    min-height: 23px;
+  }
+  .legs i,
+  .legs img {
+    height: 21px;
+  }
+  .actions {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  }
+  .actions button:first-child:nth-last-child(3) {
+    grid-column: auto;
+  }
+  .scrim .card .actions button {
+    font-size: 12px;
+  }
+}

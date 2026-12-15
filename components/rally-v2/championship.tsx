@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { locations, presets } from "../rally-core/destinations";
 import { formatTime } from "../rally-core/data";
 import {
@@ -15,16 +15,77 @@ import s from "./championship.module.css";
 
 export type Briefing = {
   times: number[];
+  previous?: number[];
   status: "loading" | "ready" | "failed";
 };
 type Props = {
   times: number[];
+  previous?: number[];
   status?: Briefing["status"];
   exit: () => void;
   launch: () => void;
   saving?: boolean;
+  personalBest?: boolean;
+  sync?: string;
+  retry?: () => void;
 };
-export function Championship({ times, status, exit, launch, saving }: Props) {
+type Split = { rank: number; leader: number | null };
+async function split(
+  times: number[],
+  signal: AbortSignal,
+): Promise<Split | null> {
+  if (!times.length) return null;
+  const q = new URLSearchParams({
+    edition: "v2",
+    championship: "1",
+    leg: String(times.length),
+    ms: String(Math.round(total(times) * 1000)),
+  });
+  for (const [key, value] of Object.entries(presets.Finland))
+    q.set(key, String(value));
+  const r = await fetch("/api/rally/leaderboard?" + q, { signal });
+  if (!r.ok) return null;
+  const data = await r.json();
+  return Number.isInteger(data.rank) && data.leader != null ? data : null;
+}
+function gap(seconds: number) {
+  return (seconds > 0 ? "+" : "") + seconds.toFixed(2) + "s";
+}
+export function Championship({
+  times,
+  previous,
+  status,
+  exit,
+  launch,
+  saving,
+  personalBest,
+  sync,
+  retry,
+}: Props) {
+  const [comparison, setComparison] = useState<{
+    now: Split;
+    change: number;
+  } | null>(null);
+  useEffect(() => {
+    if (
+      saving ||
+      sync === "offline" ||
+      sync === "unranked" ||
+      sync === "failed"
+    )
+      return;
+    const controller = new AbortController();
+    Promise.all([
+      split(times, controller.signal),
+      split(times.slice(0, -1), controller.signal),
+    ])
+      .then(([now, last]) => {
+        if (now && !controller.signal.aborted)
+          setComparison({ now, change: last ? last.rank - now.rank : 0 });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [times, saving, sync]);
   const [board, setBoard] = useState(false);
   const complete = times.length === locations.length;
   const place = locations[complete ? locations.length - 1 : times.length];
@@ -38,9 +99,15 @@ export function Championship({ times, status, exit, launch, saving }: Props) {
     (_, i) =>
       Math.round(sum * 100) <= Math.round(total(goals.map((g) => g[i])) * 100),
   );
-  const golds = times.filter(
-    (t, i) => Math.round(t * 100) <= Math.round(goals[i][0] * 100),
-  ).length;
+  const strongest = times.reduce(
+    (best, t, i) => (t / goals[i][0] < times[best] / goals[best][0] ? i : best),
+    0,
+  );
+  const deficit = sum - total(goals.slice(0, times.length).map((g) => g[0]));
+  const pace = complete
+    ? 0
+    : goals[times.length][0] - deficit / (locations.length - times.length);
+  const delta = previous ? sum - total(previous.slice(0, times.length)) : null;
   const heading =
     ["World tour gold!", "Silver secured!", "Bronze earned!"][award] ??
     "You went the distance!";
@@ -82,11 +149,11 @@ export function Championship({ times, status, exit, launch, saving }: Props) {
             <h2>{complete ? heading : place.name}</h2>
             <span>
               {complete
-                ? award < 0
-                  ? "Seven stages down. Chase bronze next time."
-                  : "Seven stages · " +
-                    golds +
-                    (golds === 1 ? " gold" : " golds")
+                ? personalBest
+                  ? "New tour personal best!"
+                  : award < 0
+                    ? "Seven stages down. Chase bronze next time."
+                    : "Best stage · " + locations[strongest].name
                 : place.area + " · " + trackName(stage)}
             </span>
           </div>
@@ -104,6 +171,48 @@ export function Championship({ times, status, exit, launch, saving }: Props) {
             </b>
             <strong>{formatTime(sum)}</strong>
           </div>
+          {!board && (
+            <div className={s.pace} aria-live="polite">
+              {!complete && (
+                <strong>
+                  {pace >= 15
+                    ? "Gold pace · " + formatTime(pace)
+                    : "Gold · " + gap(deficit)}
+                </strong>
+              )}
+              {complete && (
+                <strong>
+                  {award === 0
+                    ? "Inside gold · " + formatTime(Math.max(0, -deficit))
+                    : "To " +
+                      medals[award < 0 ? 2 : award - 1].toLowerCase() +
+                      " · " +
+                      formatTime(
+                        sum -
+                          total(goals.map((g) => g[award < 0 ? 2 : award - 1])),
+                      )}
+                </strong>
+              )}
+              {comparison && (!sync || sync === "saved") && (
+                <span>
+                  Est. #{comparison.now.rank}
+                  {comparison.change !== 0 &&
+                    (comparison.change > 0 ? " ↑" : " ↓") +
+                      Math.abs(comparison.change)}{" "}
+                  · {gap(sum - comparison.now.leader!)} vs leader
+                </span>
+              )}
+              {delta !== null && <span>{gap(delta)} vs last tour</span>}
+            </div>
+          )}
+          {sync === "saving" && !board && (
+            <span role="status">Saving tour…</span>
+          )}
+          {sync === "failed" && (
+            <button onClick={retry}>Tour not synced · Retry</button>
+          )}
+          {sync === "offline" && <span>Local tour · No race connection</span>}
+          {sync === "unranked" && <span>Local progress · Tour unranked</span>}
           {board ? (
             <div
               className={s.board}

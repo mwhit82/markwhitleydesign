@@ -11,7 +11,7 @@ export type RaceResult = Eligibility & {
 };
 export type ScoreSave = {
   attempt: RaceResult;
-  status: "saving" | "saved" | "failed" | "offline";
+  status: "saving" | "saved" | "failed" | "offline" | "unranked";
 };
 
 export async function startRun(

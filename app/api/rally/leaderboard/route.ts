@@ -20,6 +20,22 @@ export async function GET(request:Request) {
     if(!space||!validSelection(selection)||!supportsStage(space,selection)||!Number.isInteger(offset)||offset<0||offset>100000 || (car!==null&&!validCar(Number(car),selection))) return Response.json({error:'Invalid board'},{status:400});
     const challenge=q.has('daily')?daily():null;
     if(challenge&&(space!=="rally2"||challenge.date!==q.get('daily')||car===null||!matches(selection,Number(car),challenge)))return Response.json({error:'Challenge has changed'},{status:409});
+    // Compare cumulative times only against drivers who reached this leg.
+    const leg=Number(q.get("leg"));
+    if(space==="rally2" && q.get("championship")==="1" && Number.isInteger(leg) && leg>=1 && leg<=7){
+      const key="rally2:tour:1"+(leg===7?"":":through:"+leg);
+      const ms=Number(q.get("ms"));
+      if(!Number.isInteger(ms)||ms<1||ms>4200000)return Response.json({error:"Invalid split"},{status:400});
+      const id=await player();
+      const [ahead,first,own]=await Promise.all([
+        redis<number>("ZCOUNT",key,"-inf","("+ms),
+        redis<string[]>("ZRANGE",key,0,0,"WITHSCORES"),
+        id?redis<string|null>("ZSCORE",key,id):null,
+      ]);
+      // A previous personal best isn't an extra opponent.
+      const rank=1+ahead-(own!==null && Number(own)<ms?1:0);
+      return Response.json({rank,leader:first?.[1]?Number(first[1])/1000:null},{headers:{"Cache-Control":"no-store"}});
+    }
     const weekly=q.get("championship")==="weekly";
     const tour=weekly||q.get("championship")==="1";
     if(tour&&(space!=="rally2"||challenge||car!==null))return Response.json({error:"Invalid championship"},{status:400});
@@ -40,9 +56,14 @@ export async function GET(request:Request) {
   } catch {return Response.json({error:'Leaderboard temporarily unavailable. Try again shortly.'},{status:503});}
 }
 const saveScript=`
-if not redis.call('GET',KEYS[1]) then return 0 end
+local receipt='tour:'..ARGV[1]..':'..ARGV[2]..':'
+local raw=redis.call('GET',KEYS[1])
+if not raw then return 0 end
+if tonumber(ARGV[5])>0 and (raw==receipt..'1' or raw==receipt..'0') then return 1+tonumber(string.sub(raw,-1)) end
+if string.sub(raw,1,5)=="tour:" then return 0 end
 redis.call('DEL',KEYS[1])
 local stage=tonumber(ARGV[5]) or 0
+local counted=0
 local count=#KEYS
 if stage>0 then count=count-2 end
 for i=2,count do
@@ -68,7 +89,11 @@ if stage>0 then
  if stage==1 or (tonumber(prior)==stage-1 and redis.call('HGET',progress,'car')==ARGV[6]) then
   local total=tonumber(ARGV[2])
   if stage>1 then total=total+tonumber(redis.call('HGET',progress,'time')) end
+  counted=1
   if stage<7 then
+   local split=cup..':through:'..stage
+   local bestSplit=redis.call('ZSCORE',split,ARGV[1])
+   if not bestSplit or total<tonumber(bestSplit) then redis.call('ZADD',split,total,ARGV[1]) end
    redis.call('HSET',progress,'stage',stage,'car',ARGV[6],'time',total)
    redis.call('EXPIRE',progress,2592000)
   else
@@ -91,6 +116,11 @@ if stage>0 then
   end
  end
 end
+if stage>0 then
+ -- Keep a short, player-bound acknowledgement for a lost HTTP response.
+ redis.call('SET',KEYS[1],receipt..counted,'EX',1800)
+ return 1+counted
+end
 return 1`;
 export async function POST(request:Request) {
   if(!configured()) return unavailable();
@@ -106,6 +136,10 @@ export async function POST(request:Request) {
     if(!await rateLimit(id,'submit',6)) return Response.json({error:'Please wait a minute before submitting again.'},{status:429});
     const raw=await redis<string|null>('GET',`${space}:run:${run}`);
     if(!raw) return Response.json({error:'This run expired or was already submitted. Start a new run.'},{status:400});
+    const receipt='tour:'+id+':'+Math.round(time*1000)+':';
+    if(space==='rally2' && (raw===receipt+'1'||raw===receipt+'0'))
+      return Response.json({saved:true,counted:raw.endsWith('1')});
+    if(raw.startsWith('tour:'))return Response.json({error:'Already submitted'},{status:409});
     const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number;championship?:boolean};
     if(stored.player!==id || !validateRun(stored.selection,time,trace,(Date.now()-stored.started)/1000)) return Response.json({error:'This run could not be verified. Complete a new stage without resetting the car.'},{status:400});
     if(replay!==undefined && !replayAgrees(replay,stored.selection,stored.car,time,trace))return Response.json({error:'Replay does not match this run.'},{status:400});
@@ -117,6 +151,6 @@ export async function POST(request:Request) {
     if(stage)extra.push("rally2:tour:1:progress:"+id,"rally2:tour:1");
     const saved=await redis<number>('EVAL',saveScript,5+extra.length,`${space}:run:${run}`,board,`${board}:car${stored.car}`,periodBoardKey(board,window),periodBoardKey(`${board}:car${stored.car}`,window),...extra,id,Math.round(time*1000),JSON.stringify({name:name.trim(),car:stored.car}),replay ? JSON.stringify(replay) : "",stage,stored.car);
     if(!saved) return Response.json({error:'Run already submitted.'},{status:409});
-    return Response.json({saved:true,week:window.week});
+    return Response.json({saved:true,week:window.week,...(stage?{counted:saved===2}:{})});
   } catch {return Response.json({error:'Could not submit the time. Please try again.'},{status:503});}
 }

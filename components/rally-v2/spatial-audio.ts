@@ -29,7 +29,8 @@ export class SpatialAudio {
       const radial =
         ((eye.x - p.x) * w.velocity.x + (eye.z - p.z) * w.velocity.z) /
         Math.max(1, eye.distanceTo(p));
-      sound.doppler = 343 / (343 - T.MathUtils.clamp(radial, -30, 30));
+      const rate=w.resultReplay && w.director ? w.director.rate(w.replayClock,w.resultReplay.time) : 1;
+      sound.doppler = (343 / (343 - T.MathUtils.clamp(radial, -30, 30)))*Math.sqrt(rate);
     } else sound.doppler = 1;
     sound.slip = slip / 7;
     const roadDistance = driving ? w.nearest(p.x, p.z).distance : 0;

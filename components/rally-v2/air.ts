@@ -338,7 +338,101 @@ export class Air {
           phase - t * 0.77,
         );
       }
-    const count = low ? 8 : mobile ? 26 : 43;
+    // Reuse the existing soft-particle batch. No additional materials or draws.
+    if (!low) {
+      if (snow) {
+        let emitted = 0;
+        for (const tip of field?.snowTips ?? []) {
+          if (tip.distanceToSquared(p) > 27 * 27) continue;
+          const q =
+            ((t * 0.14 + Math.abs(tip.x * 0.37 + tip.z * 0.19)) % 1) * 4;
+          if (q >= 1) continue;
+          this.add(
+            tip.x + gust * q,
+            tip.y - 3.5 * q * q,
+            tip.z,
+            1 + q * 2,
+            0.6 + q * 2,
+            night ? 0x8996b2 : 0xe2eef9,
+            0.38 * Math.sin(q * Math.PI),
+            1,
+            t + tip.z,
+          );
+          if (++emitted === 3) break;
+        }
+        if (
+          speed > 10 &&
+          w.mode !== "garage" &&
+          p.y - (height?.(p.x, p.z) ?? 0) < 1.2
+        ) {
+          this.add(
+            p.x - w.velocity.x * 0.14,
+            p.y + 0.51,
+            p.z - w.velocity.z * 0.14,
+            5,
+            1.6,
+            night ? 0x8392ac : 0xdceafa,
+            Math.min(0.23, (speed - 10) * 0.013),
+            1,
+            t * 3,
+          );
+        }
+      }
+      if (desert || w.selection.region === "scotland") {
+        const sandTrail = w.selection.region === "namibia";
+        const x = p.x + wrap(17 + drift * 1.6 - p.x, 66),
+          z = p.z + wrap(9 + drift * 0.25 - p.z, 66);
+        const radius = Math.hypot(x - p.x, z - p.z);
+        const fade =
+          T.MathUtils.smoothstep(radius, 9, 17) *
+          (1 - T.MathUtils.smoothstep(radius, 23, 32));
+        if (fade > 0) {
+          const floor = height?.(x, z) ?? 0;
+          for (let j = 0; j < 5; j++) {
+            const q = (t * 0.34 + j * 0.2) % 1;
+            const a = q * 6 + t * 2;
+            const alpha = fade * Math.sin(q * Math.PI);
+            if (!desert)
+              this.add(
+                x + q * 14,
+                floor + 5 + 2 * Math.sin(a * 0.5),
+                z,
+                19,
+                4,
+                night ? 0x697789 : 0xc1cbd0,
+                alpha * 0.19,
+                1,
+                a,
+              );
+            else if (sandTrail)
+              this.add(
+                x + q * 9,
+                floor + 0.6 + q,
+                z + q * 2,
+                5 + q * 6,
+                1.4 + q,
+                night ? 0x776659 : 0xeaba84,
+                alpha * 0.26,
+                1,
+                a,
+              );
+            else
+              this.add(
+                x + q * Math.cos(a),
+                floor + q * 7,
+                z + q * Math.sin(a),
+                1 + q * 4,
+                2.6,
+                night ? 0x795f51 : 0xebac7a,
+                alpha * 0.32,
+                1,
+                a,
+              );
+          }
+        }
+      }
+    }
+    const count = low ? 8 : (mobile ? 26 : 43) + (petals ? 5 : 0);
     if (autumn || snow || desert || (!mobile && !fog)) {
       const span = autumn ? 40 : 34;
       for (let i = 0; i < count; i++) {

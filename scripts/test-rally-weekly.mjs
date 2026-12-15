@@ -83,3 +83,22 @@ test('verified submission writes all-time and run-start weekly boards in one ato
  fixture.EVAL=0;assert.equal((await leaderboard.POST(post())).status,409);
  body.trace=[];commands.length=0;assert.equal((await leaderboard.POST(post())).status,400);assert(!commands.some(c=>c[0]==='EVAL'));
 });
+test('Tour estimates use the same leg, exclude an earlier PB and reject bad splits',async()=>{
+ commands.length=0;
+ fixture={ZCOUNT:3,ZRANGE:['other','40000'],ZSCORE:'42000'};
+ const query='edition=v2&championship=1&leg=2&ms=';
+ const r=await leaderboard.GET(request(query+45000));
+ assert.deepEqual(await r.json(),{rank:3,leader:40});
+ assert.equal(commands.length,3);
+ assert.ok(commands.every(cmd=>cmd[1]==='rally2:tour:1:through:2'));
+ assert.equal((await leaderboard.GET(request(query+'NaN'))).status,400);
+});
+test('Only the original driver and time can acknowledge an already counted tour leg',async()=>{
+ const run='a'.repeat(36);
+ const post=time=>leaderboard.POST(new Request('https://local.test/',{method:'POST',body:JSON.stringify({run,time,edition:'v2',name:'Test Driver'})}));
+ fixture={GET:'tour:driver:22000:1'};
+ assert.deepEqual(await (await post(22)).json(),{saved:true,counted:true});
+ assert.equal((await post(23)).status,409);
+ fixture={GET:'tour:someone:22000:1'};
+ assert.equal((await post(22)).status,409);
+});

@@ -37,6 +37,12 @@ export class Gantry {
         mat.side = T.FrontSide;
         mesh.rotation.y = mesh.position.z < 0 ? Math.PI : 0;
       }
+      if (this.sponsor) {
+        // A solid truss and two outward faces occlude both the car and water.
+        mat.transparent = false;
+        mat.depthWrite = true;
+        continue;
+      }
       mat.transparent = true;
       mat.depthWrite = false;
       mat.forceSinglePass = true;
@@ -45,16 +51,16 @@ export class Gantry {
   }
   update(p: T.Vector3, camera: T.Camera, garage: boolean) {
     this.gate.visible = !garage;
-    if (garage) return;
+    if (garage || this.sponsor) return;
     const e = camera.matrixWorld.elements;
     const lift =
-      (this.gate.position.y + (this.sponsor ? 5.6 : 5) - p.y - 0.8) /
+      (this.gate.position.y + 5 - p.y - 0.8) /
       Math.max(0.1, e[9]);
     const x = p.x + e[8] * lift - this.gate.position.x,
       z = p.z + e[10] * lift - this.gate.position.z;
     const distance = Math.max(
-      Math.abs(x * this.cos - z * this.sin) - (this.sponsor ? 8.5 : 6.25),
-      Math.abs(x * this.sin + z * this.cos) - (this.sponsor ? 1.65 : 0.26),
+      Math.abs(x * this.cos - z * this.sin) - 6.25,
+      Math.abs(x * this.sin + z * this.cos) - 0.26,
     );
     const opacity = 0.08 + 0.92 * T.MathUtils.smoothstep(distance, 2.4, 5);
     for (const mat of this.panels) mat.opacity = opacity;
@@ -265,7 +271,7 @@ export class SeasonalPresentation {
       lamps,
       span,
     );
-    this.environment.setupWater(w, road, base, this.lighting.range?.mesh);
+    this.environment.setupWater(w, road, base, this.lighting.range?.mesh, lamps, span);
     yield "Planting the roadside";
     this.lifecycle.load(w, stage, fallback, (lib) => {
       const field = new Field(
@@ -281,6 +287,7 @@ export class SeasonalPresentation {
       );
       lightField(w, base, road, field.crowds, rig);
       finish.map.needsUpdate = true;
+      this.environment.shallows?.shade((base.material as T.MeshStandardMaterial).aoMap);
       this.environment.excludeDetails(field);
       return field;
     });

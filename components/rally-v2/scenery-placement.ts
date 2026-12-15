@@ -59,6 +59,7 @@ export function placeScenery(
   const markers: Marker[] = [],
     crowds: T.Vector3[] = [],
     chimneys: T.Vector3[] = [],
+    snowTips: T.Vector3[] = [],
     bridges: T.Vector3[] = [];
   const random = randomSource(1848);
   const occupied = towers.map(({ x, z }) => ({ x, z, r: 1.8 }));
@@ -134,6 +135,7 @@ export function placeScenery(
         r: (house ? 3 : 1.45) * size,
       });
     }
+    if (key==="frost" && snowTips.length<80 && index.nearest(x,z).distance<16) snowTips.push(new T.Vector3(x,height(x,z)+4.3*size,z));
     if (key === "footbridge") bridges.push(new T.Vector3(x, height(x, z), z));
     if (key === "chalet" || key === "lodge") {
       chimneys.push(
@@ -511,5 +513,5 @@ export function placeScenery(
     }
   }
 
-  return { water, markers, crowds, chimneys, bridges, grove, snowy, blossom };
+  return { water, markers, crowds, chimneys, bridges, snowTips, grove, snowy, blossom };
 }

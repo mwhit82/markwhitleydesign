@@ -54,7 +54,7 @@ export function* createRange(
     // A lit face and a shaded face share a crest. Offset the strata in depth
     // for broken snow lines, spurs and the narrow gullies between them.
     for (let depth = 0; depth <= 48; depth++) {
-      if (depth % 12 === 0) yield "Painting the skyline";
+      if (depth % 6 === 0) yield "Painting the skyline";
       let prior = 0;
       for (let x = 0; x < width; x += 2) {
         const u = (x + depth * 0.75) / scale,
@@ -99,17 +99,21 @@ export function* createRange(
     map,
     transparent: true,
     depthWrite: false,
-    depthTest: false,
+    depthTest: true,
     fog: false,
     toneMapped: false,
   });
   const depthShift = { value: 0 };
   const veil={value:0};
+  // Place the skyline beyond the playable foreground, in camera space.
+  // The terrain skirt fills the entire frame in the orthographic race view.
+  const ridgeDepth = { value: 84 };
   const band = { value: 0 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.veil = veil;
     shader.uniforms.ridgeMist = { value: haze };
     shader.uniforms.rangeBand = band;
+    shader.uniforms.ridgeDepth = ridgeDepth;
     shader.uniforms.depthShift = depthShift;
     shader.fragmentShader =
       "uniform vec3 ridgeMist; uniform float depthShift,veil;\n" +
@@ -118,17 +122,22 @@ export function* createRange(
         "diffuseColor *= texture2D(map,vMapUv+vec2(depthShift*(1.-smoothstep(.1,.86,vMapUv.y)),0.)); float fogBank=smoothstep(.25,.82,.47+.22*sin(vMapUv.x*17.+veil)+.14*cos(vMapUv.x*32.-veil*.7)-vMapUv.y*.24); diffuseColor.rgb=mix(diffuseColor.rgb,ridgeMist,fogBank*.31);",
       );
     shader.vertexShader =
-      "uniform float rangeBand;\n" +
+      "uniform float rangeBand,ridgeDepth;\n" +
       shader.vertexShader.replace(
         "#include <project_vertex>",
-        "gl_Position=vec4(position.x,1.-(1.-position.y)*rangeBand,0.,1.);",
+        "gl_Position=vec4(position.x,1.-(1.-position.y)*rangeBand,0.,1.); gl_Position.z=(projectionMatrix*vec4(0.,0.,-ridgeDepth,1.)).z;",
       );
   };
   const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 7;
+  mesh.renderOrder = -90;
   mesh.visible = false;
-  function update(camera: T.Camera, grade: number,time=0) {
+  function update(camera: T.Camera, grade: number,time=0,focus?: T.Vector3) {
+    if (focus) {
+      const m=camera.matrix.elements;
+      const distance=(m[12]-focus.x)*m[8]+(m[13]-focus.y)*m[9]+(m[14]-focus.z)*m[10];
+      ridgeDepth.value = distance + 22 / (camera as T.OrthographicCamera).zoom;
+    }
     veil.value=time*.23;
     const reveal = T.MathUtils.smoothstep(grade, 2, 17);
     mesh.visible = reveal > 0;

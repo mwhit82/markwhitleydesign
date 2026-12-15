@@ -201,3 +201,26 @@ test("Personal bests require matching car, time and board, even with corrupted s
   assert.equal(loadControls().sensitivity, 1.05);
   assert.doesNotThrow(() => saveBest(world, 24, replay));
 });
+
+test("Tour retries restore the original token and drain in race order after a lost response", async t=>{
+  const data=storage(t);
+  const url=await moduleUrl(resolve("components/rally-v2/tour-sync.ts"));
+  const queue=await import(url+"#first");
+  const seen=[];
+  t.mock.method(globalThis,"fetch",async(_,options)=>{
+    const {run}=JSON.parse(options.body);
+    seen.push(run);
+    if(seen.length===1)throw Error("response lost");
+    return response({saved:true,counted:run!=="invalid"});
+  });
+  const leg=run=>({run:Promise.resolve(run),time:24,trace});
+  assert.equal(await queue.submitLeg(leg("first"),"Driver"),false);
+  assert.equal(JSON.parse(data.get("rally2:pending-tour-v1")).length,1);
+  const resumed=await import(url+"#second");
+  assert.equal(await resumed.submitLeg(leg("second"),"Driver"),true);
+  assert.deepEqual(seen,["first","first","second"]);
+  assert.equal(await resumed.submitLeg(leg("invalid"),"Driver"),"unranked");
+  await resumed.flushTour();
+  assert.equal(seen.length,4);
+  assert.equal(data.get("rally2:pending-tour-v1"),"[]");
+});

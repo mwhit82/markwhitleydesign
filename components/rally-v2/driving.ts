@@ -149,8 +149,13 @@ export function tyreResponse(
             : 1;
   const slip = Math.min(1, Math.abs(lateral) / Math.max(5, Math.abs(speed)));
   const counter = Math.max(0, -Math.sign(lateral) * steer);
+  // Unload progressively through turn-in. Restore grip past the peak
+  // even if the driver holds lock, faster on deliberate countersteer.
+  const load = Math.min(1, Math.max(0,(speed-6)/12))*Math.abs(steer);
+  const release = (1-counter)*load*4*slip*(1-slip);
+  const balance = car===4 ? .115 : car>=5 ? .048 : .084;
   return (
-    character(car).rear * loose * (1 + slip * slip * (0.16 + counter * 0.34))
+    character(car).rear * loose * (1 - balance*release + slip * slip * (0.2 + counter * 0.49))
   );
 }
 
@@ -189,7 +194,7 @@ export class AxleLoad {
     );
     const flick = Math.max(0, -this.lean * steer) * speedWeight * catchSlide;
     const transfer =
-      (Math.max(0, this.pedal - gas) * 0.72 + brake * 0.65) *
+      (Math.max(0, this.pedal - gas) * 0.74 + brake * 0.72) *
       speedWeight *
       catchSlide;
     const drive = gas * Math.abs(steer) * speedWeight;

@@ -44,6 +44,7 @@ export class Field {
   readonly visibility: FieldVisibility;
   private traffic?: (time: number, x: number) => void;
   readonly chimneys: T.Vector3[];
+  readonly snowTips:T.Vector3[];
   readonly bridges: T.Vector3[];
   readonly foliage: Promise<void>[] = [];
   // Short history in world space, shared by all verge instances. Timestamps
@@ -163,6 +164,7 @@ export class Field {
       },
     );
     this.markers = layout.markers;
+    this.snowTips=layout.snowTips;
     this.bridges = layout.bridges;
     this.chimneys = layout.chimneys;
     this.crowds = layout.crowds;

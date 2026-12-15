@@ -44,6 +44,7 @@ type Profile = {
   times: number[];
   car: number;
   bestTotal: number;
+  previous?: number[];
   ideal?: Record<string, number[]>;
   sectors: Record<string, number[]>;
 };
@@ -83,6 +84,7 @@ export function profile(): Profile {
       p.car = data.car;
       p.times = data.times;
     }
+    if (Array.isArray(data.previous) && data.previous.length===locations.length && data.previous.every(positive)) p.previous=data.previous;
     if (
       data.sectors &&
       typeof data.sectors === "object" &&
@@ -149,8 +151,10 @@ export function recordFinish(
     cup &&
     boardKey(presets[locations[index].name]) === boardKey(s) &&
     (!index || w.selected === p.car);
+  const oldBest=p.bestTotal;
   if (advanced) {
     if (!index) {
+      if(p.times.length===locations.length)p.previous=p.times;
       p.times = [];
       p.car = w.selected;
     }
@@ -171,6 +175,8 @@ export function recordFinish(
     level,
     goals,
     advanced,
+    previous:p.previous,
+    personalBest:advanced && p.times.length===locations.length && (!oldBest||total(p.times)<oldBest),
     times: p.times,
     saved,
   };

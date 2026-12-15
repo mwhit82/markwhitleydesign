@@ -411,14 +411,14 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
   assert.equal(sounds, 1);
 });
 
-test("Gantry clears the sightline on both approaches while the timing strip stays solid", () => {
+test("Sponsor bridges stay solid above the car while timing gates clear the sightline", () => {
   const camera = new T.OrthographicCamera();
   camera.position.set(28, 36, 28);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
-  for (const angle of [0, 1.44, Math.PI]) {
+  for (const sponsor of [true,false]) for (const angle of [0, 1.44, Math.PI]) {
     const gate = new T.Group();
-    gate.name = "sponsor-gantry";
+    gate.name = sponsor ? "sponsor-gantry" : "start-gantry";
     gate.rotation.y = angle;
     const banner = new T.Mesh(),
       strip = new T.Mesh();
@@ -429,7 +429,9 @@ test("Gantry clears the sightline on both approaches while the timing strip stay
     assert.equal(gate.visible, false);
     sign.update(new T.Vector3(-3.73, 0, -3.73), camera, false);
     assert.equal(gate.visible, true);
-    assert.ok(banner.material.opacity < 0.15);
+    assert.equal(banner.material.depthWrite,sponsor);
+    assert.equal(banner.material.transparent,!sponsor);
+    if(sponsor)assert.equal(banner.material.opacity,1);else assert.ok(banner.material.opacity < 0.15);
     assert.equal(strip.material.opacity, 1);
     sign.update(new T.Vector3(18, 0, 18), camera, false);
     assert.equal(banner.material.opacity, 1);
@@ -2194,4 +2196,20 @@ test("menu recordings shuffle without repeating at a playlist boundary", async (
     const data = await readFile("public/rally-v2/bach-goldberg-" + song + ".m4a");
     assert.equal(data.toString("ascii", 4, 8), "ftyp");
   }
+});
+
+test("Repeated overload sheds effects before pixels and holds the lower tier through a stage break",async()=>{
+  const {MobileBudget}=await load("rally-v2/mobile");
+  const budget=new MobileBudget();
+  let tier=0;
+  for(let i=0;i<3;i++)tier=budget.sample(.026,tier);
+  assert.equal(budget.lean,true);
+  assert.equal(tier,0);
+  for(let i=0;i<21;i++)tier=budget.sample(.026,tier);
+  assert.equal(tier,2);
+  budget.newStage();
+  for(let i=0;i<1500;i++)tier=budget.sample(1/60,tier);
+  assert.equal(tier,2);
+  for(let i=0;i<1200;i++)tier=budget.sample(1/60,tier);
+  assert.ok(tier<2);
 });

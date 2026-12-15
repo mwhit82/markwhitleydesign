@@ -14,6 +14,8 @@ class RunFrames {
   private leanFrames = 0;
   private width = 0;
   private height = 0;
+  private severe=0;
+  private missed=0;
   private peakAt = 0;
   private initial = "";
   private startupPeak = 0;
@@ -67,6 +69,8 @@ class RunFrames {
     this.frames++;
     this.seconds += dt;
     this.bins[Math.min(500, Math.round(ms))]++;
+    if(ms>33.4)this.missed++;
+    if(ms>100)this.severe++;
     if (ms > 50) this.stalls++;
     this.peak = Math.max(ms, this.peak);
     if (this.profile && this.profile !== profile) this.changes++;
@@ -119,6 +123,7 @@ class RunFrames {
             "sampled GPU peak " +
               (this.gpuPeak ? this.gpuPeak.toFixed(1) + " ms" : "unavailable"),
             "lean " + Math.round((100 * this.leanFrames) / this.frames) + "%",
+            "over 33/100 ms "+this.missed+"/"+this.severe,
             "peak at " + this.peakAt.toFixed(1) + "s",
             ...(this.initial ? [this.initial] : []),
             ...this.transitions,

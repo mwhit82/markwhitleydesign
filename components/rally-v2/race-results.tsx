@@ -94,10 +94,10 @@ export function RaceResults({
               "Saving time…"
             ) : save.status === "failed" ? (
               <button onClick={() => publishTime(save.attempt)}>
-                Time not posted · Retry
+                {report?.advanced?"Tour not synced · Retry":"Time not posted · Retry"}
               </button>
             ) : (
-              "Offline · Time not posted"
+              save.status==="unranked" ? "Local progress · Tour unranked" : "Offline · Time not posted"
             )}
           </p>
         )}

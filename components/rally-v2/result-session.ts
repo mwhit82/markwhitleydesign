@@ -1,3 +1,4 @@
+import { submitLeg, flushTour } from "./tour-sync";
 import { recordFinish } from "./competition";
 import { startRun, recordTime, type RaceResult, type ScoreSave } from "./score";
 import type { RallyWorld } from "./world";
@@ -51,6 +52,10 @@ export class ResultSession {
     this.report = recordFinish(world, time, trace, this.cup);
     void this.publish(result);
   }
+  reconnect = () => {
+    if (this.current && this.report?.advanced) void this.publish(this.current);
+    else void flushTour();
+  };
   publish = async (attempt: RaceResult) => {
     if (this.current !== attempt || !attempt.eligible || !attempt.trace.length)
       return;
@@ -60,7 +65,9 @@ export class ResultSession {
       report,
       save: { attempt, status: "saving" },
     });
-    const saved = await recordTime(attempt, this.name);
+    const saved = report?.advanced
+      ? await submitLeg(attempt, this.name)
+      : await recordTime(attempt, this.name);
     const retryable = await attempt.run;
     if (this.current !== attempt) return;
     this.update({
@@ -68,7 +75,14 @@ export class ResultSession {
       report,
       save: {
         attempt,
-        status: saved ? "saved" : retryable ? "failed" : "offline",
+        status:
+          saved === "unranked"
+            ? "unranked"
+            : saved
+              ? "saved"
+              : retryable
+                ? "failed"
+                : "offline",
       },
     });
   };

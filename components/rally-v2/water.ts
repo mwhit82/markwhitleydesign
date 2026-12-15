@@ -1,3 +1,4 @@
+import type { daylight } from "./daylight";
 import * as T from "three";
 import { insidePuddle, type Puddle } from "../rally-core/puddles";
 import { turbulence } from "./wake";
@@ -36,6 +37,14 @@ export class Shallows {
     mirror: { value: false },
     reflection: { value: null as T.Texture | null },
     reflectionMatrix: { value: new T.Matrix4() },
+    horizon: { value: new T.Color() },
+    canopy: { value: new T.Color() },
+    earth: { value: new T.Color() },
+    haze: { value: new T.Vector2(80, 120) },
+    lampMap: { value: null as T.Texture | null },
+    shadeMap: { value: null as T.Texture | null },
+    lighting: { value: new T.Vector3(208, 0, 0) },
+    headlights: { value: new T.Vector4() },
     light: { value: 1 },
   };
   constructor(faces: T.Mesh[], night: boolean, mirror?: T.ShaderMaterial) {
@@ -122,6 +131,10 @@ export class Shallows {
         varying vec2 local;
         varying vec3 world;
         uniform sampler2D grain, reflection;
+        uniform vec3 horizon, canopy, earth, lighting;
+        uniform vec2 haze;
+        uniform vec4 headlights;
+        uniform sampler2D lampMap,shadeMap;
         uniform mat4 reflectionMatrix;
         uniform vec4 waves[12];
         uniform float clock, light;
@@ -131,11 +144,13 @@ export class Shallows {
           vec2 p=world.xz;
           float shore=noiseAt(p*.071)-.5;
           float gravel=noiseAt(p*.46)-.5;
-          float depth=.86-length(local)+shore*.48+gravel*.14;
+          // Break up the silhouette and soften the film over the road aggregate.
+          vec2 rim=local+vec2(gravel,shore)*.15;
+          float depth=.81-length(rim)+shore*.67+gravel*.22;
           depth=min(depth,(1.-length(local))*1.9-.11);
           if(depth<-.14)discard;
-          float wet=smoothstep(-.14,.01,depth);
-          float pool=smoothstep(.0,.12,depth);
+          float wet=smoothstep(-.14,.14,depth);
+          float pool=smoothstep(-.02,.23,depth);
           vec2 q=p*vec2(.14,.29);
           vec2 tilt=vec2(noiseAt(q+clock*.029),noiseAt(q.yx-clock*.021))-.5;
           // Independent raindrop impacts with a random phase in each cell.
@@ -167,18 +182,30 @@ export class Shallows {
           }
           vec2 ray=p+tilt*.87;
           float cloud=noiseAt(ray*.056);
-          vec3 sky=mix(vec3(.032,.057,.066),vec3(.39,.56,.68),smoothstep(.32,.9,cloud));
+          float shade=lighting.z>0.?texture2D(shadeMap,.5+p*(208./256.)/lighting.x).r:1.;
+          vec3 sky=mix(canopy,horizon,smoothstep(.25,.92,cloud));
           float trees=smoothstep(.49,.7,noiseAt(ray*.09+vec2(.21,.42)));
-          sky=mix(sky,vec3(.049,.084,.076),trees*.97)*light;
+          sky=mix(sky,canopy,clamp(trees*.48+1.-shade,0.,1.));
           if(mirror){
             vec4 uv=reflectionMatrix*vec4(world,1.);
             sky=mix(sky,texture2D(reflection,clamp(uv.xy/uv.w+tilt*.027,.002,.998)).rgb,.54);
           }
-          vec3 bottom=vec3(.063,.042,.028)*(.84+gravel*.5)*light;
-          float streak=noiseAt(vec2(p.x-p.y,(p.x+p.y)*7.)*.17+tilt*.055+clock*.012);
+          vec3 bottom=earth*(.62+gravel*.45)*light;
+          float streak=noiseAt(vec2(p.x-p.y,(p.x+p.y)*3.)*.19+tilt*.28+clock*.012);
           vec3 color=mix(bottom,sky,pool*clamp(.51+.36*tilt.y,.19,.84));
-          color+=light*pool*(.28*rain+.36*smoothstep(.63,.86,streak)+min(.98,foam)*(.24+gravel*.45));
-          gl_FragColor=vec4(color,wet*(.31+.53*pool));
+          color+=light*pool*(.1*rain+.09*smoothstep(.63,.86,streak)+min(.98,foam)*(.24+gravel*.45));
+          color*=mix(.28,1.,shade);
+          if(lighting.y>0.){
+            vec2 delta=p-headlights.xy;
+            float along=dot(delta,headlights.zw);
+            float across=abs(dot(delta,vec2(headlights.w,-headlights.z)));
+            float cone=smoothstep(1.,3.,along)*(1.-smoothstep(4.,13.,along))*(1.-smoothstep(.65,1.9+.26*max(0.,along),across));
+            vec3 lit=texture2D(lampMap,.5+p/lighting.x).rgb;
+            color+=(lit*.23+vec3(.72,.61,.42)*cone)*(.26+streak*.62+tilt.y*.17)*pool;
+          }
+          float fog=smoothstep(haze.x,haze.y,-(viewMatrix*vec4(world,1.)).z);
+          color=mix(color,horizon,fog);
+          gl_FragColor=vec4(color,wet*(.12+.43*pool)*(1.-.75*fog));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -191,6 +218,31 @@ export class Shallows {
       face.renderOrder = 3;
     }
     old.forEach((m) => m.dispose());
+  }
+  lightStage(
+    light: ReturnType<typeof daylight>,
+    lamps: T.Texture | undefined,
+    span: number,
+  ) {
+    const u = this.uniforms;
+    u.horizon.value.copy(light.horizon);
+    u.canopy.value.copy(light.canopy).multiplyScalar(0.19);
+    u.earth.value.copy(light.ground);
+    u.lampMap.value = lamps ?? null;
+    u.lighting.value.set(span, lamps ? 1 : 0, 0);
+  }
+  shade(map: T.Texture | null) {
+    this.uniforms.shadeMap.value = map;
+    this.uniforms.lighting.value.z = map ? 1 : 0;
+  }
+  atmosphere(fog: T.Scene["fog"], p: T.Vector3, angle: number) {
+    if (fog instanceof T.Fog) this.uniforms.haze.value.set(fog.near, fog.far);
+    this.uniforms.headlights.value.set(
+      p.x,
+      p.z,
+      Math.sin(angle),
+      Math.cos(angle),
+    );
   }
   reset() {
     for (const wave of this.waves) wave.z = 4;
@@ -239,9 +291,13 @@ export class Shallows {
             const x = car.x + fx * axle + fz * side * 0.94;
             const z = car.z + fz * axle - fx * side * 0.94;
             if (!pools.some((pool) => insidePuddle(pool, x, z))) continue;
-            const across = (velocity.x*fz-velocity.z*fx)*side;
-            const strength = Math.min(1,energy * (axle > 0 ? 1 : 0.71) *
-              T.MathUtils.clamp(1+.035*across,.67,1.35));
+            const across = (velocity.x * fz - velocity.z * fx) * side;
+            const strength = Math.min(
+              1,
+              energy *
+                (axle > 0 ? 1 : 0.71) *
+                T.MathUtils.clamp(1 + 0.035 * across, 0.67, 1.35),
+            );
             const fan =
               (0.8 + strength * 12.7) * side * (0.8 + 0.4 * Math.random());
             const up = (0.7 + strength * 10.9) * (0.76 + 0.44 * Math.random());
@@ -278,7 +334,7 @@ export class Shallows {
             Math.min(1, speed / 19),
           );
         }
-        this.delay = .1-.055*Math.min(1,speed/25);
+        this.delay = 0.1 - 0.055 * Math.min(1, speed / 25);
       }
     }
     this.uniforms.clock.value += dt;

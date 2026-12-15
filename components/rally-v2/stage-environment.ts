@@ -1,5 +1,6 @@
 import type { SeasonalSound } from "./sound";
 import * as T from "three";
+import { daylight } from "./daylight";
 import { Shallows } from "./water";
 import { TrialWater } from "../rally-core/clay-trial-water";
 import { insidePuddle } from "../rally-core/puddles";
@@ -43,7 +44,14 @@ export class StageEnvironment {
       w.root.add(this.wake.mesh);
     }
   }
-  setupWater(w: RallyWorld, road: T.Mesh, base: T.Mesh, range?: T.Mesh) {
+  setupWater(
+    w: RallyWorld,
+    road: T.Mesh,
+    base: T.Mesh,
+    range?: T.Mesh,
+    lamps?: T.Texture,
+    span = 208,
+  ) {
     const fx = this.fx!,
       night = w.selection.timeOfDay === "night",
       wet = w.selection.weather === "rain";
@@ -83,6 +91,7 @@ export class StageEnvironment {
         rz: fx.puddles[i].rz,
       }));
       this.shallows = new Shallows(faces, night, mirror?.material);
+      this.shallows.lightStage(daylight(w.selection), lamps, span);
       fx.useWheelSpray = !w.atmosphere.reduced;
       w.root.add(this.shallows.sheets);
       this.hidden.push(this.shallows.sheets);
@@ -170,8 +179,9 @@ export class StageEnvironment {
   ) {
     const p = w.vehicle.position,
       reduced = w.atmosphere.reduced;
-    if (this.fx)
-      this.shallows?.update(
+    if (this.fx && this.shallows) {
+      this.shallows.atmosphere(w.scene.fog, p, w.angle);
+      this.shallows.update(
         reduced ? 0 : dt,
         !!this.water && !low,
         this.fx.puddles,
@@ -180,6 +190,7 @@ export class StageEnvironment {
         speed,
         w.velocity,
       );
+    }
     if (this.water && this.fx) {
       this.waterView.multiplyMatrices(
         camera.projectionMatrix,

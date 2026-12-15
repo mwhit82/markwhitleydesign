@@ -340,7 +340,7 @@ export class RunningGear {
       ? T.MathUtils.clamp((dx * c - dz * s) * 0.0041, -0.102, 0.102)
       : 0;
     const pitch = load
-      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0052, -0.067, 0.105)
+      ? T.MathUtils.clamp(-(dx * s + dz * c) * 0.0059, -0.067, 0.115)
       : 0;
     this.angle = angle;
     this.vx = v.x;
@@ -403,8 +403,8 @@ export class RunningGear {
       : airborne
         ? 0.085
         : playback
-          ? rebound * 1.18
-          : (world.crest?.compression ?? 0) * 1.18;
+          ? rebound * 1.35
+          : (world.crest?.compression ?? 0) * 1.35;
     const forwardGrade = -Math.tan(world.vehicle.rotation.x);
     const sideGrade = Math.tan(world.vehicle.rotation.z);
     let lift = 0;
