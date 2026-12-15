@@ -1,3 +1,4 @@
+import { finishGantry } from "./finish-gantry";
 import { Model } from "./park";
 import { stageRoute } from "./stage-route";
 import * as T from "three";
@@ -158,43 +159,58 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
       .sub(world.points[Math.max(0, idx - 1)]);
     gate.rotation.y = Math.atan2(tangent.x, tangent.z);
     world.root.add(gate);
-    // The overhead frame fades for the chase camera. Keep the road stripe opaque.
-    const frame = new Model();
-    for (const x of [-6, 6]) frame.part(0xf1e3c7, x, 0, 0, 0.4, 5, 0.4);
-    frame.part(idx === 0 ? 0xd65c3f : 0x263c32, 0, 2.5, 0, 12.5, 1.4, 0.5);
-    const beam = frame.mesh("timing-frame");
-    beam.position.y = 2.5;
-    beam.material.side = T.FrontSide;
-    gate.add(beam);
-    const labelCanvas = document.createElement("canvas");
-    labelCanvas.width = 512;
-    labelCanvas.height = 64;
-    const labelPaint = labelCanvas.getContext("2d");
-    if (labelPaint) {
-      labelPaint.fillStyle = idx === 0 ? "#d65c3f" : "#263c32";
-      labelPaint.fillRect(0, 0, 512, 64);
-      labelPaint.fillStyle = "#fff1d5";
-      labelPaint.font = "900 42px sans-serif";
-      labelPaint.textAlign = "center";
-      labelPaint.textBaseline = "middle";
-      labelPaint.fillText(idx === 0 ? "START" : "FINISH", 256, 34);
-      const texture = new T.CanvasTexture(labelCanvas);
-      texture.colorSpace = T.SRGBColorSpace;
-      const label = new T.Mesh(
-        new T.PlaneGeometry(10, 1.15),
-        new T.MeshStandardMaterial({ map: texture }),
-      );
-      label.position.set(0, 5, -0.26);
-      label.rotation.y = Math.PI;
-      gate.add(label);
-      const back = label.clone();
-      back.position.z = 0.26;
-      back.rotation.y = 0;
-      gate.add(back);
-    }
     const stripe = new Model();
-    for (let j = 0; j < 12; j++)
-      stripe.part(j % 2 ? 0xeddfc7 : 0x344637, j - 5.5, 0.09, 0, 1, 0.04, 1);
+    if (idx === 650) {
+      finishGantry(gate, world.selection.timeOfDay === "night");
+      for (let row = 0; row < 3; row++)
+        for (let j = 0; j < 18; j++)
+          stripe.part(
+            (j + row) % 2 ? 0xfffcf1 : 0x14131c,
+            (j - 8.5) * 0.68,
+            0.09,
+            (row - 1) * 0.68,
+            0.68,
+            0.04,
+            0.68,
+          );
+    } else {
+      // The overhead frame fades for the chase camera. Keep the road stripe opaque.
+      const frame = new Model();
+      for (const x of [-6, 6]) frame.part(0xf1e3c7, x, 0, 0, 0.4, 5, 0.4);
+      frame.part(0xd65c3f, 0, 2.5, 0, 12.5, 1.4, 0.5);
+      const beam = frame.mesh("timing-frame");
+      beam.position.y = 2.5;
+      beam.material.side = T.FrontSide;
+      gate.add(beam);
+      const labelCanvas = document.createElement("canvas");
+      labelCanvas.width = 512;
+      labelCanvas.height = 64;
+      const labelPaint = labelCanvas.getContext("2d");
+      if (labelPaint) {
+        labelPaint.fillStyle = "#d65c3f";
+        labelPaint.fillRect(0, 0, 512, 64);
+        labelPaint.fillStyle = "#fff1d5";
+        labelPaint.font = "900 42px sans-serif";
+        labelPaint.textAlign = "center";
+        labelPaint.textBaseline = "middle";
+        labelPaint.fillText("START", 256, 34);
+        const texture = new T.CanvasTexture(labelCanvas);
+        texture.colorSpace = T.SRGBColorSpace;
+        const label = new T.Mesh(
+          new T.PlaneGeometry(10, 1.15),
+          new T.MeshStandardMaterial({ map: texture }),
+        );
+        label.position.set(0, 5, -0.26);
+        label.rotation.y = Math.PI;
+        gate.add(label);
+        const back = label.clone();
+        back.position.z = 0.26;
+        back.rotation.y = 0;
+        gate.add(back);
+      }
+      for (let j = 0; j < 12; j++)
+        stripe.part(j % 2 ? 0xeddfc7 : 0x344637, j - 5.5, 0.09, 0, 1, 0.04, 1);
+    }
     const line = stripe.mesh("timing-stripe");
     line.material.side = T.FrontSide;
     line.castShadow = false;

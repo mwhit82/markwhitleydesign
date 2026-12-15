@@ -49,9 +49,13 @@ export class Gantry {
       this.panels.push(mat);
     }
   }
-  update(p: T.Vector3, camera: T.Camera, garage: boolean) {
+  update(p: T.Vector3, camera: T.Camera, garage: boolean, time = 0) {
     this.gate.visible = !garage;
     if (garage || this.sponsor) return;
+    if (this.gate.userData.finishWind) {
+      this.gate.userData.finishWind.value = time;
+      return;
+    }
     const e = camera.matrixWorld.elements;
     const lift =
       (this.gate.position.y + 5 - p.y - 0.8) /
@@ -344,7 +348,8 @@ export class SeasonalPresentation {
     );
     this.clearSightline(p, camera);
     this.fireworks?.(w.mode === "celebrating" ? w.arrival - 1.45 : -1);
-    for (const gate of this.gates) gate.update(p, camera, w.mode === "garage");
+    for (const gate of this.gates)
+      gate.update(p, camera, w.mode === "garage", reduced ? 0 : raceTime);
     this.car.projectShadow(w, this.surface);
 
     w.atmosphere.supporters?.update(

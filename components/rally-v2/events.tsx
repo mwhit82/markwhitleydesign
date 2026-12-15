@@ -9,90 +9,15 @@ import {
   timeOfDay,
   type StageSelection,
 } from "../rally-core/stages";
-import { cabinet, medals, daily, profile, total, targets } from "./competition";
+import { cabinet, medals, daily, profile, targets } from "./competition";
 import { locations, presets, destination } from "../rally-core/destinations";
 import { HudIcon } from "../rally-core/ui";
 import styles from "../rally-core/rally.module.css";
 import s from "./events.module.css";
 
-type Row = { name: string; rank: number; time: number; mine: boolean };
+import { EventBoard } from "./event-board";
+import { TourSetup } from "./tour-setup";
 
-export function EventBoard({
-  expanded = false,
-  event,
-  weekly = false,
-}: {
-  expanded?: boolean;
-  weekly?: boolean;
-  event?: ReturnType<typeof daily>;
-}) {
-  const [board, setBoard] = useState<{
-    entries: Row[];
-    me: Row | null;
-    total: number;
-  } | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const query = new URLSearchParams({
-      edition: "v2",
-      ...(event
-        ? { daily: event.date, car: String(event.car) }
-        : { championship: weekly ? "weekly" : "1" }),
-    });
-    for (const [key, value] of Object.entries(
-      event?.selection ?? presets.Finland,
-    ))
-      query.set(key, String(value));
-    fetch("/api/rally/leaderboard?" + query, { signal: controller.signal })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        const data = await r.json();
-        if (!controller.signal.aborted) setBoard(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setBoard(null);
-      });
-    return () => controller.abort();
-  }, [event, weekly]);
-  if (!board)
-    return (
-      <p role="status">
-        {board === null ? "Standings unavailable" : "Loading times…"}
-      </p>
-    );
-  const rows = board.entries.slice(0, expanded ? 20 : 3);
-  if (board.me && board.me.rank > rows.length) rows.push(board.me);
-  return rows.length ? (
-    <>
-      {expanded && (
-        <p>
-          {board.me
-            ? "Personal best · #" +
-              board.me.rank +
-              " of " +
-              board.total +
-              " · " +
-              formatTime(board.me.time)
-            : "All-time standings"}
-        </p>
-      )}
-      <ol>
-        {rows.map((row) => (
-          <li key={row.rank} data-current={row.mine}>
-            <span>
-              #{row.rank} {row.name}
-            </span>
-            <b>{formatTime(row.time)}</b>
-          </li>
-        ))}
-      </ol>
-    </>
-  ) : (
-    <p>
-      {event ? "Set today’s first clean time." : "No championship times yet."}
-    </p>
-  );
-}
 function Cabinet() {
   const [records] = useState(cabinet);
   return (
@@ -159,7 +84,6 @@ export function Events({
       "Daily challenge" | "Championship" | "Records" | null
     >(null),
     [event, setEvent] = useState(() => daily()),
-    [weekly, setWeekly] = useState(true),
     [p] = useState(profile);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -204,6 +128,17 @@ export function Events({
       .querySelector<HTMLButtonElement>(target)
       ?.focus({ preventScroll: true });
   }, [tab]);
+  if (tab === "Championship")
+    return (
+      <TourSetup
+        times={p.times}
+        best={p.bestTotal}
+        car={chosen}
+        back={() => setTab(null)}
+        close={close}
+        launch={() => launch(presets[locations[index].name], chosen, true)}
+      />
+    );
   return (
     <div className={styles.optionScrim}>
       <div
@@ -313,72 +248,6 @@ export function Events({
               </button>
               <p>Resets at midnight UK time</p>
               <EventBoard key={event.date} event={event} />
-            </>
-          ) : tab === "Championship" ? (
-            <>
-              <h3>World tour</h3>
-              <b>
-                {p.times.length === 7
-                  ? "Tour complete"
-                  : p.times.length + " of 7 stages complete"}
-              </b>
-              <progress
-                max={7}
-                value={p.times.length}
-                aria-label="World tour progress"
-              />
-              <p>
-                Seven clean stages in one car. Lowest total wins. Resume on this
-                device within 30 days of each stage for a ranked time.
-              </p>
-              <b>{cars[chosen].name}</b>
-              <button
-                data-launch
-                className={styles.start}
-                onClick={() =>
-                  launch(presets[locations[index].name], chosen, true)
-                }
-              >
-                {index
-                  ? "Resume stage " + (index + 1)
-                  : p.times.length
-                    ? "New championship"
-                    : "Start championship"}
-              </button>
-              <ol>
-                {locations.map((l, i) => (
-                  <li key={l.name} data-current={i === p.times.length}>
-                    <span>
-                      {i + 1} {l.name}
-                    </span>
-                    <b>
-                      {p.times[i]
-                        ? formatTime(p.times[i])
-                        : trackName(presets[l.name])}
-                    </b>
-                  </li>
-                ))}
-              </ol>
-              <p>
-                Total {formatTime(total(p.times))}
-                {p.bestTotal > 0 && " · Best " + formatTime(p.bestTotal)}
-              </p>
-              <b>Championship standings</b>
-              <div className={s.period}>
-                <button aria-pressed={weekly} onClick={() => setWeekly(true)}>
-                  This week
-                </button>
-                <button aria-pressed={!weekly} onClick={() => setWeekly(false)}>
-                  All time
-                </button>
-              </div>
-              {weekly && (
-                <p>
-                  Start all seven stages in the same week to enter. Resets
-                  Monday at midnight UK time.
-                </p>
-              )}
-              <EventBoard key={String(weekly)} weekly={weekly} />
             </>
           ) : (
             <>

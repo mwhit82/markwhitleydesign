@@ -9,7 +9,8 @@ import {
   weatherNames,
 } from "../rally-core/stages";
 import { HudIcon } from "../rally-core/ui";
-import { EventBoard } from "./events";
+import { EventBoard } from "./event-board";
+import { TourLegs, TourHero } from "./tour-layout";
 import { targets, total, medals } from "./competition";
 import s from "./championship.module.css";
 
@@ -117,16 +118,11 @@ export function Championship({
         role="dialog"
         aria-modal="true"
         aria-label={complete ? "Championship complete" : "Next stage"}
+        data-tour-card
         data-rally-menu
         className={s.card}
       >
-        <div
-          className={s.hero}
-          style={{
-            backgroundImage:
-              "url(/rally-v2/loading/" + place.name.toLowerCase() + ".webp)",
-          }}
-        >
+        <TourHero place={place.name}>
           {complete && (
             <Image
               unoptimized
@@ -157,7 +153,7 @@ export function Championship({
                 : place.area + " · " + trackName(stage)}
             </span>
           </div>
-        </div>
+        </TourHero>
         <div className={s.body}>
           <div className={s.title}>
             <b>
@@ -227,53 +223,7 @@ export function Championship({
               )}
             </div>
           ) : (
-            <ol className={s.legs} aria-label="World tour progress">
-              {locations.map((l, i) => {
-                const level =
-                  times[i] === undefined
-                    ? -1
-                    : goals[i].findIndex(
-                        (t) =>
-                          Math.round(times[i] * 100) <= Math.round(t * 100),
-                      );
-                return (
-                  <li
-                    key={l.name}
-                    aria-current={i === times.length ? "step" : undefined}
-                  >
-                    <i
-                      style={{
-                        backgroundImage:
-                          "url(/rally-v2/loading/" +
-                          l.name.toLowerCase() +
-                          ".webp)",
-                      }}
-                    >
-                      {times[i] ? <HudIcon name="check" /> : i + 1}
-                    </i>
-                    <span>{l.name}</span>
-                    {times[i] ? (
-                      <b>{formatTime(times[i])}</b>
-                    ) : (
-                      <small>{trackName(presets[l.name])}</small>
-                    )}
-                    {level >= 0 && (
-                      <Image
-                        unoptimized
-                        src={
-                          "/rally-v2/trophies/" +
-                          medals[level].toLowerCase() +
-                          "-still.webp"
-                        }
-                        alt={medals[level]}
-                        width="28"
-                        height="28"
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            <TourLegs times={times} />
           )}
           <div className={s.actions}>
             {complete ? (

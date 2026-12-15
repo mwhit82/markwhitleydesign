@@ -2213,3 +2213,28 @@ test("Repeated overload sheds effects before pixels and holds the lower tier thr
   for(let i=0;i<1200;i++)tier=budget.sample(1/60,tier);
   assert.ok(tier<2);
 });
+
+test("Finish truss stays solid over the car and shares the cloth print and lighting budget", async () => {
+  const { finishGantry } = await load("rally-v2/finish-gantry");
+  for (const night of [false, true]) {
+    const gate = new T.Group();
+    gate.name = "finish-gantry";
+    finishGantry(gate, night);
+    const rig = new Gantry(gate);
+    const camera = new T.OrthographicCamera();
+    rig.update(new T.Vector3(), camera, false, 3);
+    assert.equal(gate.userData.finishWind.value, 3);
+    assert.equal(gate.children.length, night ? 4 : 3);
+    assert.ok(gate.children.every(o => o.isMesh));
+    const cloth = gate.getObjectByName("finish-fabric");
+    assert.equal(cloth.material.map, cloth.material.emissiveMap);
+    assert.equal(cloth.material.depthWrite, true);
+    assert.equal(cloth.material.transparent, false);
+    const shader = { uniforms: {}, vertexShader: "#include <begin_vertex>" };
+    cloth.material.onBeforeCompile(shader);
+    rig.update(new T.Vector3(), camera, false, 0);
+    assert.equal(shader.uniforms.finishWind.value, 0);
+    rig.update(new T.Vector3(), camera, true);
+    assert.equal(gate.visible, false);
+  }
+});

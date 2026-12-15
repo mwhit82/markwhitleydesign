@@ -802,7 +802,7 @@
 }
 .preview
   [data-mode][data-quality]
-  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
   button[data-menu-default] {
   position: relative;
   isolation: isolate;
@@ -820,11 +820,11 @@
 }
 .preview
   [data-mode][data-quality]
-  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
   button[data-menu-default]::before,
 .preview
   [data-mode][data-quality]
-  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
   button[data-menu-default]::after {
   content: "";
   position: absolute;
@@ -840,7 +840,7 @@
 /* Each layer travels exactly one tile. Different periods and changing
    crest heights let the two currents merge without reversing direction. */
 .preview
-  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
   button[data-menu-default]::before {
   background-image: radial-gradient(
     ellipse 50% 124% at 50% 124%,
@@ -852,7 +852,7 @@
   );
 }
 .preview
-  :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+  :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
   button[data-menu-default]::after {
   background-image: radial-gradient(
     ellipse 43% 118% at 50% 121%,
@@ -867,14 +867,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .preview
-    :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+    :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
     button[data-menu-default]::before {
     animation:
       slipstream 6.8s linear -1.8s infinite,
       swell 4.6s ease-in-out -1.2s infinite;
   }
   .preview
-    :is([data-season-garage], [data-season-pause], [aria-label="Race results"])
+    :is([data-season-garage], [data-season-pause], [aria-label="Race results"], [data-tour-card])
     button[data-menu-default]::after {
     animation:
       slipstream 4.3s linear -3.4s infinite,
@@ -978,7 +978,7 @@
   }
 }
 
-.preview [data-mode][data-quality] :is([aria-label="Daily challenge"], [aria-label="Championship"]) button[data-launch] {
+.preview [data-mode][data-quality] [aria-label="Daily challenge"] button[data-launch] {
   background: var(--accent);
   color: #080808;
   justify-content: center;
