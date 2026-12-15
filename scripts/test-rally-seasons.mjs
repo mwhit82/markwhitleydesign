@@ -352,7 +352,6 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
     presentation: new SeasonalPresentation(selection),
     selection,
     selected: 0,
-    preparationId: 0,
     callbacks: {},
     scene: new T.Scene(),
     camera: new T.OrthographicCamera(),
@@ -378,6 +377,8 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
       sounds++;
     },
   });
+  const { RacePreparation } = await load("rally-v2/race-preparation");
+  world.preparation = new RacePreparation(world, world.presentation, world.ghosts, {});
   assert.equal(world.toggleCamera, undefined);
   assert.equal(world.rivals, undefined);
   assert.equal(world.driverCamera, undefined);

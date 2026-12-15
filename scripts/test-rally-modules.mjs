@@ -449,3 +449,155 @@ test("Night lights, brake glows and pose survive all eight detailed car swaps", 
     else delete globalThis.document;
   }
 });
+
+const { RacePreparation } = await load("rally-v2/race-preparation");
+const { RaceSimulation } = await load("rally-v2/race-simulation");
+const { Crest } = await load("rally-v2/crest");
+
+function preflight() {
+  const calls = [];
+  const world = {
+    ...driver(),
+    mode: "garage",
+    muted: true,
+    ghostSource: "personal",
+    callbacks: { preparation: (value) => calls.push(value) },
+    scene: new T.Scene(),
+    camera: new T.OrthographicCamera(),
+    renderer: {
+      compileAsync: async () => calls.push("compile"),
+      render: () => calls.push("render"),
+    },
+    checkpointEffects: { warm() {} },
+    ensureAudio: async () => {},
+    start: () => calls.push("start"),
+  };
+  const preparation = new RacePreparation(
+    world,
+    { ready: Promise.resolve(), warmEffects() {}, warmStart() {} },
+    {
+      prepare: async () => calls.push("ghost"),
+      cancelPending: () => calls.push("cancel"),
+    },
+    { unlocked: true },
+  );
+  return { world, preparation, calls };
+}
+
+test("Repeated muted starts share one warmup, one ghost request and one countdown", async () => {
+  const { preparation, calls } = preflight();
+  const model = Promise.resolve();
+  const first = preparation.requestStart(model);
+  const second = preparation.requestStart(model);
+  assert.equal(first, second);
+  await Promise.all([first, second]);
+  assert.deepEqual(
+    calls.filter((s) => ["ghost", "compile", "render", "start"].includes(s)),
+    ["ghost", "compile", "render", "start"],
+  );
+});
+
+test("A cancelled load cannot start or clear the next car's preparation", async () => {
+  const { world, preparation, calls } = preflight();
+  const old = Promise.withResolvers();
+  const next = Promise.withResolvers();
+  const stale = preparation.requestStart(old.promise);
+  preparation.cancel();
+  world.selected = 1;
+  const current = preparation.requestStart(next.promise);
+  old.resolve();
+  await stale;
+  assert.equal(calls.at(-1), "Loading car…");
+  next.resolve();
+  await current;
+  assert.equal(calls.filter((s) => s === "start").length, 1);
+  assert.equal(calls.filter((s) => s === "ghost").length, 1);
+});
+
+test("Cancellation during shader compilation skips drawing and allows a fresh retry", async () => {
+  const { world, preparation, calls } = preflight();
+  const compiling = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  world.renderer.compileAsync = () => {
+    compiling.resolve();
+    return finish.promise;
+  };
+  const model = Promise.resolve();
+  const stale = preparation.requestStart(model);
+  await compiling.promise;
+  preparation.cancel();
+  finish.resolve();
+  await stale;
+  assert.ok(!calls.includes("render") && !calls.includes("start"));
+  await preparation.requestStart(model);
+  assert.equal(calls.at(-1), "start");
+});
+
+test("Countdown transitions once and sandbox driving skips timing gates and recordings", () => {
+  const world = {
+    ...driver(),
+    selection: { ...presets.Finland, yard: { path: [], features: 0 } },
+    mode: "countdown",
+    countdown: 0.03,
+    crest: new Crest(),
+    nearest: () => ({ distance: 0, index: 0 }),
+    setMode(mode) {
+      this.mode = mode;
+    },
+  };
+  const simulation = new RaceSimulation(world, { impact() {} }, () => 0.08);
+  const surface = { drag: new PuddleDrag(), puddles: [] };
+  const step = () =>
+    simulation.step(
+      surface,
+      { sample: assert.fail },
+      { advance: assert.fail },
+      false,
+      { steer: 0, throttle: 1, brake: 0, hand: false, sensitivity: 1 },
+      0.02,
+    );
+  step();
+  assert.equal(world.time, 0);
+  step();
+  assert.equal(world.mode, "race");
+  assert.equal(world.time, 0.02);
+  assert.ok(world.vehicle.position.z > 0);
+  world.mode = "paused";
+  step();
+  assert.equal(world.time, 0.02);
+});
+
+test("The finish approach celebrates once and ends at the service park", () => {
+  const finish = new T.Vector3(0, 0, 5),
+    end = new T.Vector3(5, 0, 10);
+  const approach = new T.QuadraticBezierCurve3(
+    finish,
+    new T.Vector3(0, 0, 10),
+    end,
+  );
+  for (const reduced of [false, true]) {
+    let fireworks = 0;
+    const world = {
+      ...driver(),
+      mode: "celebrating",
+      arrival: 0,
+      arrivalAngle: 0,
+      arrivalFrom: new T.Vector3(),
+      atmosphere: {
+        reduced,
+        layout: { finish, approach },
+        celebrate: () => fireworks++,
+      },
+      setMode(mode) {
+        this.mode = mode;
+      },
+    };
+    const simulation = new RaceSimulation(world, {}, () => 0);
+    for (let i = 0; i < 320; i++)
+      simulation.step(null, null, null, false, {}, 1 / 60);
+    assert.equal(fireworks, 1);
+    assert.equal(world.mode, "finished");
+    assert.ok(world.vehicle.position.distanceTo(end) < 1e-6);
+    assert.ok(world.arrival >= (reduced ? 3 : 4.9));
+  }
+});
