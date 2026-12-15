@@ -1056,7 +1056,7 @@
   width: min(100%, 38dvh);
   aspect-ratio: 320/300;
   border: 1px solid #ffffff54;
-  touch-action: manipulation;
+  touch-action: none;
   background-color: var(--panel);
   background-image:
     linear-gradient(#ffffff12 1px, transparent 1px),
@@ -1507,36 +1507,17 @@
   color: var(--rally-muted);
   font-size: 12px;
 }
-.preview [aria-label="Race results"] [data-podium] summary {
-  position: static;
-  display: inline-flex;
-  gap: 6px;
-  min-height: 44px;
-  align-items: center;
-  font-weight: 650;
+ .preview [data-run-meta] {
+ display:flex;align-items:center;justify-content:space-between;gap:6px;grid-area:meta;
 }
-.preview [data-podium] summary:after {
-  content: "+";
-  color: var(--accent);
-}
-.preview [data-podium] details[open] summary:after {
-  content: "−";
-}
-.preview [data-podium] details {
-  text-align: right;
-  grid-area: status;
-  justify-self: end;
-}
-.preview [data-podium] details[open] {
-  width: 100%;
-}
-.preview [data-podium]:has(details[open]) [data-ranking] {
-  align-self: start;
-  z-index: 1;
-}
+.preview [data-run-meta] > div {display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px}
+.preview [data-run-meta] span {display:flex;align-items:center;gap:4px;font:600 12px/1.25 var(--font-body),sans-serif}
+.preview [data-run-meta] i,.preview [data-run-meta] svg {width:16px;height:16px;background-size:cover;border-radius:50%}
+.preview [data-run-meta] button.shareTime {flex:none;display:flex;align-items:center;gap:6px}
+.preview [data-run-meta] button.shareTime svg {border-radius:0}
 .preview [data-podium] {
   display: grid;
-  grid-template-areas: "award" "sectors" "info" "car" "status";
+  grid-template-areas: "award" "sectors" "info" "car" "status" "meta";
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   align-items: center;
@@ -1553,13 +1534,11 @@
 .preview [data-podium] > p:first-of-type {
   grid-area: car;
 }
-.preview [data-podium] details p {
-  text-align: left;
-}
+
 .preview [data-podium] [data-ranking] {
   grid-area: status;
-  margin-right: 78px;
-  min-height: 36px;
+  margin: 0;
+  min-height: 22px;
   overflow-wrap: anywhere;
 }
 

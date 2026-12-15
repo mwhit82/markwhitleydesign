@@ -43,7 +43,22 @@ export const playlist = [
   { file: "rock-theme", name: "Umplix · Rock Theme 3", level: 0.23 },
   { file: "super-wreck", name: "Umplix · Super Wreck Roadway", level: 0.27 },
 ];
+function shuffled<T>(tracks: T[], previous: T) {
+  for (let i = tracks.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+  }
+  if (tracks.at(-1) === previous) tracks.reverse();
+  return tracks;
+}
 export class SeasonalSound {
+  private pianoQueue: string[] = [];
+  private piano = "";
+  private nextPiano() {
+    if (!this.pianoQueue.length)
+      this.pianoQueue = shuffled(["01", "04", "05", "08"], this.piano);
+    this.piano = this.pianoQueue.pop()!;
+  }
   selection: StageSelection;
   shoulder = false;
   edge=0;
@@ -110,17 +125,13 @@ export class SeasonalSound {
       return;
     } else if (mode === "garage" && this.index >= 0) {
       this.index = -1;
+      this.nextPiano();
     } else return;
     this.replaceSong();
   }
   private nextSong() {
     if (!this.queue.length) {
-      this.queue = playlist.map((_, i) => i);
-      for (let i = this.queue.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [this.queue[j], this.queue[i]] = [this.queue[i], this.queue[j]];
-      }
-      if (this.queue.at(-1) === this.previous) this.queue.reverse();
+      this.queue = shuffled(playlist.map((_, i) => i),this.previous);
     }
     this.index = this.previous = this.queue.pop()!;
   }
@@ -154,9 +165,10 @@ export class SeasonalSound {
     current.onended = () => {
       current.disconnect();
       level?.disconnect();
-      if (this.music === current && this.index >= 0) {
+      if (this.music === current) {
         this.music = undefined;
-        this.nextSong();
+        if (this.index < 0) this.nextPiano();
+        else this.nextSong();
         this.replaceSong();
       }
     };
@@ -196,7 +208,7 @@ export class SeasonalSound {
     try {
       const response = await fetch(
         this.index < 0
-          ? "/rally-v2/bach-goldberg-05.m4a"
+          ? `/rally-v2/bach-goldberg-${this.piano}.m4a`
           : `/rally-v2/${playlist[this.index].file}.m4a`,
         {
           signal,
@@ -219,7 +231,7 @@ export class SeasonalSound {
       this.musicLevel = level;
       level.gain.value = 0;
       source.buffer = buffer;
-      source.loop = this.index < 0;
+      source.loop = false;
       source.connect(level).connect(master);
       this.startRecord();
     } catch (error) {
@@ -235,6 +247,7 @@ export class SeasonalSound {
     }
   }
   constructor(initial: StageSelection) {
+    this.nextPiano();
     this.selection = initial;
     const volume = Number(readPreference("volume") ?? 0.8);
     if (Number.isFinite(volume))

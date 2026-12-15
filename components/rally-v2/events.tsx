@@ -17,16 +17,19 @@ import s from "./events.module.css";
 
 type Row = { name: string; rank: number; time: number; mine: boolean };
 
-function EventBoard({
+export function EventBoard({
+  expanded = false,
   event,
   weekly = false,
 }: {
+  expanded?: boolean;
   weekly?: boolean;
   event?: ReturnType<typeof daily>;
 }) {
   const [board, setBoard] = useState<{
     entries: Row[];
     me: Row | null;
+    total: number;
   } | null>();
   useEffect(() => {
     const controller = new AbortController();
@@ -57,19 +60,33 @@ function EventBoard({
         {board === null ? "Standings unavailable" : "Loading times…"}
       </p>
     );
-  const rows = board.entries.slice(0, 3);
-  if (board.me && board.me.rank > 3) rows.push(board.me);
+  const rows = board.entries.slice(0, expanded ? 20 : 3);
+  if (board.me && board.me.rank > rows.length) rows.push(board.me);
   return rows.length ? (
-    <ol>
-      {rows.map((row) => (
-        <li key={row.rank} data-current={row.mine}>
-          <span>
-            #{row.rank} {row.name}
-          </span>
-          <b>{formatTime(row.time)}</b>
-        </li>
-      ))}
-    </ol>
+    <>
+      {expanded && (
+        <p>
+          {board.me
+            ? "Personal best · #" +
+              board.me.rank +
+              " of " +
+              board.total +
+              " · " +
+              formatTime(board.me.time)
+            : "All-time standings"}
+        </p>
+      )}
+      <ol>
+        {rows.map((row) => (
+          <li key={row.rank} data-current={row.mine}>
+            <span>
+              #{row.rank} {row.name}
+            </span>
+            <b>{formatTime(row.time)}</b>
+          </li>
+        ))}
+      </ol>
+    </>
   ) : (
     <p>
       {event ? "Set today’s first clean time." : "No championship times yet."}

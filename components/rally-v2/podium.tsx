@@ -82,12 +82,17 @@ export function Podium({
           <span>
             {level === 0
               ? `${Math.max(0, goals[0] - time).toFixed(2)}s inside gold`
-              : `${medals[next]} · ${(time-goals[next]).toFixed(2)}s to find`}
+              : `${medals[next]} · ${(time - goals[next]).toFixed(2)}s to find`}
           </span>
         </div>
       </div>
       {sectors.length === 3 && (
-        <ol aria-label="Sector times" className={s.sectors}>
+        <ol
+          aria-label={
+            splits.length ? "Sector times versus best run" : "Sector times"
+          }
+          className={s.sectors}
+        >
           {sectors.map((t, i) => {
             const delta = t - splits[i];
             return (
@@ -106,15 +111,20 @@ export function Podium({
         </ol>
       )}
       <div className={s.runInfo}>
-        {report.ideal?.length===3&&<span>Ideal {formatTime(total(report.ideal))}</span>}
-        {best && <span>Best {formatTime(best)}</span>}
-        {splits.length > 0 && <span>Splits vs best run</span>}
+        {report.ideal?.length === 3 &&
+          formatTime(total(report.ideal)) !== formatTime(time) && (
+            <span>Ideal {formatTime(total(report.ideal))}</span>
+          )}
+        {best && formatTime(best) !== formatTime(time) && (
+          <span>Best {formatTime(best)}</span>
+        )}
+
         {advanced && (
           <span>
             {times.length === 7
               ? "Tour complete"
               : "Stage " + times.length + "/7"}{" "}
-            · {formatTime(total(times))}
+            {times.length > 1 && "· " + formatTime(total(times))}
           </span>
         )}
         {!report.saved && <span>Progress not saved</span>}

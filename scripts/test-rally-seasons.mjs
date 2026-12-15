@@ -1371,7 +1371,7 @@ test("Start preflight draws hidden buffers and restores the scissor, car effects
   assert.deepEqual(tracks.geometry.drawRange, { start: 6, count: 24 });
 });
 
-test("The Bach recording loops, ducks for calls, mutes separately and releases on exit", async (t) => {
+test("The Bach playlist advances, ducks for calls, mutes separately and releases on exit", async (t) => {
   const bytes = await readFile("public/rally-v2/bach-goldberg-05.m4a");
   assert.ok(bytes.length > 850000 && bytes.length < 1000000);
   assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
@@ -1382,7 +1382,7 @@ test("The Bach recording loops, ducks for calls, mutes separately and releases o
     else globalThis.window = saved;
   });
   t.mock.method(globalThis, "fetch", async (path) => {
-    assert.equal(path, "/rally-v2/bach-goldberg-05.m4a");
+    assert.match(path, /^\/rally-v2\/bach-goldberg-0[1458]\.m4a$/);
     return { ok: true, arrayBuffer: async () => bytes };
   });
   const sound = new SeasonalSound(selection);
@@ -1414,7 +1414,7 @@ test("The Bach recording loops, ducks for calls, mutes separately and releases o
   };
   sound.master = {};
   await sound.loadMusic();
-  assert.ok(source.started && source.loop);
+  assert.ok(source.started && !source.loop);
   assert.equal(source.buffer, bytes);
   sound.setMusic(false);
   assert.equal(sound.musicEnabled, false);
@@ -2177,4 +2177,21 @@ test("concurrent vehicle and field parses reuse bytes but own their scene resour
     releaseVisual(b);
   }
   assert.deepEqual(downloads, ["/rally-v2/cars/4.glb", "/rally-v2/field.glb"]);
+});
+
+test("menu recordings shuffle without repeating at a playlist boundary", async () => {
+  const sound = new SeasonalSound(selection);
+  const songs = [];
+  for (let i = 0; i < 12; i++) {
+    songs.push(sound.piano);
+    sound.nextPiano();
+  }
+  for (let i = 0; i < songs.length; i += 4) {
+    assert.deepEqual(songs.slice(i, i + 4).sort(), ["01", "04", "05", "08"]);
+    if (i) assert.notEqual(songs[i - 1], songs[i]);
+  }
+  for (const song of new Set(songs)) {
+    const data = await readFile("public/rally-v2/bach-goldberg-" + song + ".m4a");
+    assert.equal(data.toString("ascii", 4, 8), "ftyp");
+  }
 });

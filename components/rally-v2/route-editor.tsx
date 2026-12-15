@@ -1,11 +1,15 @@
 "use client";
 import { savePreference } from "./preferences";
 import { useMemo, useState, useRef, type PointerEvent } from "react";
-import { stageCurve, stagePoints, type StageSelection } from "../rally-core/stages";
+import {
+  stageCurve,
+  stagePoints,
+  type StageSelection,
+} from "../rally-core/stages";
 import { yardPath } from "./setup";
 import styles from "./seasons.module.css";
 
-type Point = [number, number];
+import { fitStroke, type Point } from "./freehand";
 export function RouteEditor({
   selection,
   save,
@@ -14,8 +18,11 @@ export function RouteEditor({
   save: (s: StageSelection) => void;
 }) {
   const [path, setPath] = useState<Point[]>(selection.yard!.path);
+  const [drawing, setDrawing] = useState(false);
+  const [stroke, setStroke] = useState<Point[]>([]);
   const history = useRef<Point[][]>([]);
   const gesture = useRef<{
+    samples?: Point[];
     id: number;
     index: number;
     before: Point[];
@@ -73,14 +80,36 @@ export function RouteEditor({
   };
   return (
     <div className={styles.editor}>
+      <div>
+        <button
+          aria-pressed={drawing}
+          onClick={() => {
+            setDrawing(true);
+            setMessage("");
+          }}
+        >
+          Freehand
+        </button>
+        <button
+          aria-pressed={!drawing}
+          onClick={() => {
+            setDrawing(false);
+            setMessage("");
+          }}
+        >
+          Edit points
+        </button>
+      </div>
       <p aria-live="polite">
         {message ||
-          "Tap to add a point. Drag a dot or pull the yellow road to bend it. Keyboard: arrows and Enter."}
+          (drawing
+            ? "Draw a new road in one stroke. Lift to edit the bends."
+            : "Tap to add. Drag points or pull the road to bend it. Arrows + Enter.")}
       </p>
       <button
         type="button"
         data-route-map=""
-        aria-label="Plot route point"
+        aria-label={drawing ? "Draw route" : "Plot route point"}
         data-menu-default
         onKeyDown={(e) => {
           if (!e.key.startsWith("Arrow")) return;
@@ -113,6 +142,19 @@ export function RouteEditor({
           if (gesture.current || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           const origin = coordinate(e);
+          if (drawing) {
+            gesture.current = {
+              id: e.pointerId,
+              samples: [origin],
+              index: -1,
+              before: path,
+              origin,
+              insert: false,
+              moved: false,
+            };
+            setStroke([origin]);
+            return;
+          }
           let index = -1,
             best = 14;
           path.forEach(([x, y], i) => {
@@ -152,7 +194,17 @@ export function RouteEditor({
         }}
         onPointerMove={(e) => {
           const g = gesture.current;
-          if (!g || g.id !== e.pointerId || g.index < 0) return;
+          if (!g || g.id !== e.pointerId) return;
+          if (g.samples) {
+            const point = coordinate(e),
+              last = g.samples.at(-1)!;
+            if (Math.hypot(last[0] - point[0], last[1] - point[1]) >= 2) {
+              g.samples.push(point);
+              setStroke(g.samples.slice());
+            }
+            return;
+          }
+          if (g.index < 0) return;
           const point = coordinate(e);
           if (
             !g.moved &&
@@ -176,6 +228,20 @@ export function RouteEditor({
           const g = gesture.current;
           if (!g || g.id !== e.pointerId) return;
           gesture.current = null;
+          if (g.samples) {
+            const next = fitStroke([...g.samples, coordinate(e)]);
+            setStroke([]);
+            if (!next.length) {
+              setMessage("Draw a longer line to make a road.");
+              return;
+            }
+            remember();
+            setPath(next);
+            setDrawing(false);
+            setMessage("");
+            setCursor(next.at(-1)!);
+            return;
+          }
           if (g.moved) {
             history.current.push(g.before);
             if (history.current.length > 50) history.current.shift();
@@ -184,39 +250,44 @@ export function RouteEditor({
         }}
         onLostPointerCapture={(e) => {
           if (gesture.current?.id === e.pointerId) {
+            setStroke([]);
             setPath(gesture.current.before);
             gesture.current = null;
           }
         }}
         onClick={(e) => {
-          if (!e.detail) place(cursor);
+          if (!drawing && !e.detail) place(cursor);
         }}
       >
         <svg viewBox="-160 -150 320 300" aria-hidden="true">
           <polyline
-            points={line}
+            points={stroke.length ? stroke.join(" ") : line}
+            opacity={drawing && !stroke.length ? 0.3 : 1}
             stroke="#ffdf00"
             strokeWidth="4"
             fill="none"
             strokeLinejoin="round"
           />
-          {path.map(([x, y], i) => (
-            <circle
-              key={i}
-              cx={x}
-              cy={y}
-              r={i ? 5 : 7}
-              stroke="#15151a"
+          {!drawing &&
+            path.map(([x, y], i) => (
+              <circle
+                key={i}
+                cx={x}
+                cy={y}
+                r={i ? 5 : 7}
+                stroke="#15151a"
+                strokeWidth="2"
+                fill={i ? "white" : "#bc84ff"}
+              />
+            ))}
+          {!drawing && (
+            <path
+              d="M-9 0H9M0 -9V9"
+              transform={`translate(${cursor.join(" ")})`}
+              stroke="white"
               strokeWidth="2"
-              fill={i ? "white" : "#bc84ff"}
             />
-          ))}
-          <path
-            d="M-9 0H9M0 -9V9"
-            transform={`translate(${cursor.join(" ")})`}
-            stroke="white"
-            strokeWidth="2"
-          />
+          )}
         </svg>
       </button>
       <div>

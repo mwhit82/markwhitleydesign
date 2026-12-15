@@ -1,15 +1,18 @@
 Johann Sebastian Bach · Goldberg Variations, BWV 988
-Variation 5 a 1 ovvero 2 Clav.
+Variations 1, 4, 5 and 8
 Kimiko Ishizaka, piano · Open Goldberg Variations, 2012
 
 The recording was released under CC0 1.0 Universal.
 https://creativecommons.org/publicdomain/zero/1.0/
 https://opengoldbergvariations.org/
 
-Source recording
+Source recordings
+https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_J.S._Bach-_-Open-_Goldberg_Variations,_BWV_988_(Piano)_-_02_Variatio_1_a_1_Clav.mp3
+https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_J.S._Bach-_-Open-_Goldberg_Variations,_BWV_988_(Piano)_-_05_Variatio_4_a_1_Clav.mp3
+https://commons.wikimedia.org/wiki/File:Kimiko_Ishizaka_-_J.S._Bach-_-Open-_Goldberg_Variations,_BWV_988_(Piano)_-_09_Variatio_8_a_2_Clav.mp3
 https://commons.wikimedia.org/wiki/File%3AKimiko_Ishizaka_-_J.S._Bach-_-Open-_Goldberg_Variations%2C_BWV_988_%28Piano%29_-_06_Variatio_5_a_1_ovvero_2_Clav.mp3
 
-The game uses the complete performance, downmixed to mono at 32 kHz
+The game uses complete performances, downmixed to mono at 32 kHz
 and encoded as AAC at 80 kbps for mobile playback.
 
 Race recordings · Creative Commons Attribution 4.0 International

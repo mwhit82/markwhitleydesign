@@ -55,6 +55,7 @@ export class InputSession {
       this.world.toggleGhost();
       return;
     }
+    if (this.world.menuOpen) return;
     if (this.world.mode === "garage") {
       if (event.code === "ArrowLeft")
         this.world.choose(this.world.selected - 1);
@@ -70,7 +71,7 @@ export class InputSession {
       this.world.mode === "finished" &&
       !this.playback.watching
     )
-      this.world.start();
+      this.world.callbacks.menu?.("activate");
   };
   keyup = (event: KeyboardEvent) => {
     this.world.keys.delete(event.code);

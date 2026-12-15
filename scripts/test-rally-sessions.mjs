@@ -376,3 +376,20 @@ test("terrain lookup matches a full scan on slopes, switchbacks and tied points"
       assert.deepEqual(nearest(x, z), { index, distance: Math.sqrt(best) });
     }
 });
+
+test("freehand fitting preserves corners, endpoints and sandbox spacing", async () => {
+  const { fitStroke } = await load("freehand");
+  const corners = [[0, 0], [60, 0], [60, 60], [0, 60], [0, 0]];
+  assert.deepEqual(fitStroke(corners), corners);
+  assert.deepEqual(fitStroke([[0, 0], [2, 2], [4, 4]]), []);
+  const samples = Array.from({ length: 1500 }, (_, i) => [
+    Math.round(140 * Math.sin(i / 42)), Math.round(110 * Math.sin(i / 17)),
+  ]);
+  const road = fitStroke(samples);
+  assert.equal(road.length, 40);
+  assert.deepEqual(road[0], samples[0]);
+  assert.deepEqual(road.at(-1), samples.at(-1));
+  for (let i = 1; i < road.length; i++) {
+    assert.ok(Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]) >= 12);
+  }
+});

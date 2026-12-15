@@ -256,6 +256,29 @@ for x, y, z, w, h, p, color in [
     l.data.size_y = h
     l.data.energy = p
     l.data.color = color
+# A ringed enamel globe and seven gold meridians for the world tour.
+if "tour" in args:
+    s.render.resolution_x = s.render.resolution_y = 512
+    s.cycles.samples = 48
+    s.camera.location.z += 0.42
+    s.camera.data.ortho_scale = 4.36
+    label.body = "PR"
+    label.size = 0.38
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=0.70, location=(0, 0, 3.19))
+    attach(bpy.context.object, enamel)
+    bpy.ops.object.shade_smooth()
+    for j in range(7):
+        ring(3.19, 0.702, 0.014, alloy)
+        bpy.context.object.rotation_euler = (pi/2, 0, j*pi/7)
+    for z in [0, 0.26, 0.48, 0.63]:
+        ring(3.19+z, (0.702**2-z**2)**0.5, 0.014, alloy)
+    ring(3.19, 0.90, 0.038, alloy)
+    bpy.context.object.rotation_euler = (0.33, -0.44, 0)
+    root.rotation_euler.z = -0.16
+    s.render.filepath = os.path.join(out, "championship.png")
+    bpy.ops.render.render(write_still=True)
+    sys.exit(0)
+
 for rank, (name, color) in enumerate(
     [
         ("gold", (1, 0.57, 0.075)),

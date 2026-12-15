@@ -46,6 +46,10 @@ import { GarageLoader } from "./garage";
 import { CarPicker } from "./car-picker";
 import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
+import type { Briefing } from "./championship";
+const Championship = dynamic(() =>
+  import("./championship").then((m) => m.Championship),
+);
 const Events = dynamic(() => import("./events").then((m) => m.Events));
 const Standings = dynamic(() => import("./standings").then((m) => m.Standings));
 const Leaderboard = dynamic(() =>
@@ -130,6 +134,8 @@ function RallyGame() {
     ...presets.Finland,
   });
   const championship = useRef(false);
+  const [briefing, setBriefing] = useState<Briefing | null>(null);
+  const [finalDetails, setFinalDetails] = useState(false);
   const {
     controls,
     setControls,
@@ -151,10 +157,10 @@ function RallyGame() {
   const [ghostShown, setGhostShown] = useState(true);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!ready || mode !== "garage") return;
+    if (!ready || mode !== "garage" || briefing) return;
     const timer = setTimeout(() => void api.current?.prepareRace(), 200);
     return () => clearTimeout(timer);
-  }, [ready, selected, selection, ghostSource, mode]);
+  }, [ready, selected, selection, ghostSource, mode, briefing]);
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
   const [replayEnabled, setReplayEnabled] = useState(true);
@@ -229,6 +235,8 @@ function RallyGame() {
               // Fetch results and replay UI during countdown, before the finish.
               void import("./race-results").catch(() => {});
               setLeaderboard(false);
+              if (championship.current)
+                void import("./championship").catch(() => {});
               if (api.current) results.start(api.current, championship.current);
             },
             finish: (...args) => {
@@ -241,6 +249,10 @@ function RallyGame() {
             ghost: setGhostStatus,
             ghostVisibility: setGhostShown,
             mode: (next) => {
+              if (next === "countdown") {
+                setBriefing(null);
+                setFinalDetails(false);
+              }
               if (next !== "finished") setWatchingReplay(false);
               if (next === "garage" || next === "countdown") setNotice("");
               setMode(next);
@@ -383,6 +395,11 @@ function RallyGame() {
     report?.advanced && report.saved && report.times.length < 7
       ? locations[report.times.length]
       : undefined;
+  const complete =
+    !!report?.advanced && report.times.length === locations.length;
+  const finale =
+    complete && mode === "finished" && !finalDetails && !watchingReplay;
+  const touring = !!briefing || finale;
   const place = !yard ? destination(selection) : undefined;
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
   const selectionChange = useRef(0);
@@ -433,9 +450,12 @@ function RallyGame() {
     event?: {
       car: number;
       cup: boolean;
+      times?: number[];
     },
   ) => {
     championship.current = event?.cup ?? false;
+    const times = event?.times;
+    if (times) setBriefing({ times, status: "loading" });
     if (isCircuit(next)) return;
     if (editingPractice) {
       setSelection(next);
@@ -449,18 +469,28 @@ function RallyGame() {
       setTimeout(async () => {
         if (change !== selectionChange.current || !api.current) return;
         const world = api.current;
-        if (
-          !(await world.configure(next, event?.car)) ||
-          change !== selectionChange.current ||
-          world !== api.current
-        )
+        const mounted = await world.configure(next, event?.car);
+        if (change !== selectionChange.current || world !== api.current) return;
+        if (times) {
+          const ready = mounted && (await world.prepareRace());
+          if (change === selectionChange.current && world === api.current) {
+            setPreparing("");
+            setBriefing(
+              (current) =>
+                current && { times, status: ready ? "ready" : "failed" },
+            );
+          }
           return;
+        }
+        if (!mounted) return;
         if (event) void world.requestStart();
         else void world.prepareRace();
       }, 0),
     );
   };
   const mainMenu = () => {
+    setBriefing(null);
+    setFinalDetails(false);
     if (api.current) {
       api.current.challenge = undefined;
       setGhostSource(api.current.ghostSource);
@@ -473,7 +503,7 @@ function RallyGame() {
   const onMenuKey = useMenuNavigation(
     game,
     api,
-    menus,
+    { ...menus, open: menus.open || touring },
     mode,
     ready,
     garageShown,
@@ -575,7 +605,7 @@ function RallyGame() {
               )}
             </div>
           )}
-        {!watchingReplay && !(mode === "celebrating") && (
+        {!touring && !watchingReplay && !(mode === "celebrating") && (
           <div
             className={styles.topbar}
             aria-label="Game controls"
@@ -739,13 +769,13 @@ function RallyGame() {
           )}
         <PreparationBar
           step={
-            !showingArtwork && preparing
+            !touring && !showingArtwork && preparing
               ? quotes[loadingSeed % quotes.length]
               : ""
           }
           onCancel={() => api.current?.cancelPreparation()}
         />
-        {showingArtwork && (
+        {!touring && showingArtwork && (
           <GarageLoader
             compact={garageShown}
             selection={selection}
@@ -757,7 +787,7 @@ function RallyGame() {
             <h2>{error || "Sculpting the stage…"}</h2>
           </div>
         )}
-        {ready && garageShown && mode === "garage" && (
+        {!touring && ready && garageShown && mode === "garage" && (
           <GarageMenu
             selected={selected}
             selection={selection}
@@ -890,7 +920,36 @@ function RallyGame() {
             <b>▶ {"Replay"}</b>
           </div>
         )}
-        {mode === "finished" && !watchingReplay && (
+        {briefing && (
+          <Championship
+            times={briefing.times}
+            status={briefing.status}
+            exit={() => {
+              championship.current = false;
+              setBriefing(null);
+              if (briefing.status === "failed") changeStage(selection);
+            }}
+            launch={() => {
+              if (briefing.status === "failed")
+                changeStage(selection, {
+                  car: selected,
+                  cup: true,
+                  times: briefing.times,
+                });
+              else if (briefing.status === "ready")
+                void api.current?.requestStart();
+            }}
+          />
+        )}
+        {finale && report && (
+          <Championship
+            times={report.times}
+            saving={save?.status === "saving"}
+            exit={mainMenu}
+            launch={() => setFinalDetails(true)}
+          />
+        )}
+        {mode === "finished" && !watchingReplay && !touring && (
           <RaceResults
             world={api.current}
             result={result}
@@ -903,12 +962,18 @@ function RallyGame() {
             time={stats.time}
             preparing={Boolean(preparing)}
             nextStage={Boolean(nextStage)}
+            complete={complete}
             race={() => {
-              if (nextStage) {
+              if (complete) {
+                setFinalDetails(false);
+                return;
+              }
+              if (nextStage && report) {
                 mainMenu();
                 changeStage(presets[nextStage.name], {
                   car: selected,
                   cup: true,
+                  times: report.times,
                 });
               } else {
                 if (report?.advanced) championship.current = false;

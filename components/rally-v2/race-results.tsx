@@ -27,6 +27,7 @@ type ResultsProps = {
   time: number;
   preparing: boolean;
   nextStage: boolean;
+  complete: boolean;
   race: () => void;
   watchReplay: () => void;
   openBoard: () => void;
@@ -45,6 +46,7 @@ export function RaceResults({
   time,
   preparing,
   nextStage,
+  complete,
   race,
   watchReplay,
   openBoard,
@@ -99,24 +101,40 @@ export function RaceResults({
             )}
           </p>
         )}
-        <details
-          onToggle={(event) => {
-            if (report && event.currentTarget.open)
-              event.currentTarget.scrollIntoView({ block: "nearest" });
-          }}
-        >
-          <summary>Details</summary>
+        <div data-run-meta="">
+          <div>
+            <span>
+              <HudIcon name={selection.reverse ? "left" : "right"} />
+              {selection.reverse ? "Reverse" : "Forward"}
+            </span>
+            <span>
+              <i
+                style={{
+                  backgroundImage:
+                    "url(/rally-v2/conditions/" + selection.weather + ".webp)",
+                }}
+              />
+              {weatherNames[selection.weather]}
+            </span>
+            <span>
+              <i
+                style={{
+                  backgroundImage:
+                    "url(/rally-v2/conditions/" +
+                    timeOfDay(selection) +
+                    ".webp)",
+                }}
+              />
+              {timeNames[timeOfDay(selection)]}
+            </span>
+            {!!result?.penalty && (
+              <span>
+                <HudIcon name="recover" />+{result.penalty.toFixed(2)}s
+              </span>
+            )}
+          </div>
           {world && result?.eligible && <ShareResult world={world} />}
-          <p>
-            {weatherNames[selection.weather]} ·{" "}
-            {timeNames[timeOfDay(selection)]} ·{" "}
-            {selection.reverse ? "Reverse" : "Forward"}
-            {""}
-          </p>
-          {!!result?.penalty && (
-            <p>Recovery +{result.penalty.toFixed(2)}s included</p>
-          )}
-        </details>
+        </div>
       </div>
       <div className={styles.resultActions} data-replay-actions={"true"}>
         <button
@@ -125,7 +143,8 @@ export function RaceResults({
           disabled={preparing}
           onClick={race}
         >
-          {nextStage ? "Next stage" : "Race again"} <HudIcon name="right" />
+          {complete ? "Tour results" : nextStage ? "Next stage" : "Race again"}{" "}
+          <HudIcon name="right" />
         </button>
         {
           <button

@@ -74,16 +74,38 @@ export function ShareResult({ world }: { world: RallyWorld }) {
       return;
     }
     const file = new File([blob], "rally-time.png", { type: "image/png" });
+    const url = "https://www.markwhitley.design/playground/rally-v2";
+    const payload = { files: [file], text, url };
     try {
-      if (navigator.canShare?.({ files: [file] }))
-        await navigator.share({ files: [file], text });
-      else download(file);
+      if (navigator.canShare?.(payload)) await navigator.share(payload);
+      else if (navigator.canShare?.({ files: [file] }))
+        await navigator.share({ files: [file], text: text + " " + url });
+      else {
+        download(file);
+        try {
+          await navigator.clipboard.writeText(url);
+          setMessage("Link copied");
+        } catch {
+          setMessage("Saved image");
+        }
+      }
     } catch (e) {
       if ((e as Error).name !== "AbortError") download(file);
     }
   }
   return (
     <button className={s.shareTime} onClick={share}>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3" />
+      </svg>
       {message || "Share time"}
     </button>
   );
