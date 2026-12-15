@@ -1,8 +1,8 @@
 import { daylight } from "./daylight";
 import { passingCars } from "./traffic";
 import * as T from "three";
-import { RouteIndex } from "../rally/route-index";
-import type { RallyWorld } from "../rally/world";
+import { RouteIndex } from "../rally-core/route-index";
+import type { RallyWorld } from "./world";
 
 type Place = (
   key: string,

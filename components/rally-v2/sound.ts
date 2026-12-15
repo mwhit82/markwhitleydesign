@@ -1,7 +1,7 @@
 import {character} from "./driving";
-import type { DriveSound, soundMix } from "../rally/audio";
-import type { Mode } from "../rally/data";
-import type { StageSelection } from "../rally/stages";
+import type { DriveSound, soundMix } from "./audio";
+import type { Mode } from "../rally-core/data";
+import type { StageSelection } from "../rally-core/stages";
 
 type Mix = ReturnType<typeof soundMix>;
 type Layer = {

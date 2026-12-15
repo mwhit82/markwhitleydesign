@@ -1,14 +1,12 @@
 "use client";
+import { sandbox } from "./setup";
 import Image from "next/image";
-import { DrivePad } from "./drive-pad";
-import { Instruments, Speedometer, PauseGlass } from "./instruments";
-import { RallyGame } from "../rally/rally-game";
-import { SeasonalPresentation } from "./presentation";
-import styles from "./seasons.module.css";
-import type { StageSelection } from "../rally/stages";
 
-import { destination, locations, presets, sandbox } from "./destinations";
-import { courseScale, stagePoints } from "../rally/stages";
+import styles from "./seasons.module.css";
+import type { StageSelection } from "../rally-core/stages";
+
+import { destination, locations, presets } from "../rally-core/destinations";
+import { courseScale, stagePoints } from "../rally-core/stages";
 import { useMemo } from "react";
 
 const photos = {
@@ -17,7 +15,7 @@ const photos = {
   mountain: "autumn",
   alpine: "winter",
 };
-function SeasonSelect({
+export function SeasonSelect({
   selection,
   change,
 }: {
@@ -114,25 +112,7 @@ export function GarageLoader({
   );
 }
 
-const edition = {
-  presets,
-  GarageLoader,
-  Presentation: SeasonalPresentation,
-  SeasonSelect,
-  DrivePad,
-  Instruments,
-  Speedometer,
-  PauseGlass,
-  initial: presets.Finland,
-  preview(stage: string) {
-    const name = photos[stage as keyof typeof photos];
-    return name ? `/rally-v2/${name.toLowerCase()}.webp` : undefined;
-  },
-};
-export function FourSeasons() {
-  return (
-    <div className={styles.preview}>
-      <RallyGame immersive edition={edition} />
-    </div>
-  );
+export function preview(stage: string) {
+  const name = photos[stage as keyof typeof photos];
+  return name ? `/rally-v2/${name}.webp` : undefined;
 }

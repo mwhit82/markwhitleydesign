@@ -1,44 +1,15 @@
+import { daily, matches, tourStage } from "../rally-core/competition";
+export { daily, matches, tourStage };
 import { pace } from "./driving";
-import { locations, presets, courseWeather } from "./destinations";
+import { locations, presets, courseWeather } from "../rally-core/destinations";
 import {
   boardKey,
   stagePoints,
   surfaceGrip,
   type StageSelection,
-} from "../rally/stages";
+} from "../rally-core/stages";
 
 export const medals = ["Gold", "Silver", "Bronze"];
-const london = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/London",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-export function daily(now = new Date()) {
-  const date = london.format(now).split("/").reverse().join("-");
-  const day = Math.floor(Date.parse(date) / 86400000);
-  const base = presets[locations[day % locations.length].name];
-  const conditions = courseWeather(base);
-  const selection: StageSelection = {
-    ...base,
-    track: (1 + (Math.floor(day / 7) % 3)) as 1 | 2 | 3,
-    reverse: day % 2 === 1,
-    weather: conditions[Math.floor(day / 21) % conditions.length],
-  };
-  return { date, selection, car: day % 8 };
-}
-export function matches(
-  s: StageSelection,
-  car: number,
-  event: ReturnType<typeof daily>,
-) {
-  return car === event.car && boardKey(s) === boardKey(event.selection);
-}
-export function tourStage(s: StageSelection) {
-  return (
-    locations.findIndex((l) => boardKey(presets[l.name]) === boardKey(s)) + 1
-  );
-}
 export function targets(s: StageSelection) {
   // Budget time for the launch and the cumulative change of heading.
   // A flowing route should demand a higher average than tight, icy bends.
@@ -72,7 +43,7 @@ type Profile = {
   times: number[];
   car: number;
   bestTotal: number;
-  ideal?: Record<string,number[]>;
+  ideal?: Record<string, number[]>;
   sectors: Record<string, number[]>;
 };
 const positive = (v: number) => Number.isFinite(v) && v > 0 && v <= 600;
@@ -117,7 +88,12 @@ export function profile(): Profile {
       !Array.isArray(data.sectors)
     )
       p.sectors = data.sectors;
-    if(data.ideal && typeof data.ideal==="object"&&!Array.isArray(data.ideal))p.ideal=data.ideal;
+    if (
+      data.ideal &&
+      typeof data.ideal === "object" &&
+      !Array.isArray(data.ideal)
+    )
+      p.ideal = data.ideal;
   } catch {}
   return p;
 }
@@ -144,11 +120,14 @@ export function recordFinish(
     Array.isArray(prior) && prior.length === 3 && prior.every(positive)
       ? prior
       : [];
-  const bestSectors=p.ideal??={};
-  const previous=bestSectors[id];
-  const benchmark=Array.isArray(previous)&&previous.length===3&&previous.every(positive)?previous:splits;
-  const ideal=sectors.map((t,i)=>Math.min(t,benchmark[i]??Infinity));
-  if(ideal.length===3)bestSectors[id]=ideal;
+  const bestSectors = (p.ideal ??= {});
+  const previous = bestSectors[id];
+  const benchmark =
+    Array.isArray(previous) && previous.length === 3 && previous.every(positive)
+      ? previous
+      : splits;
+  const ideal = sectors.map((t, i) => Math.min(t, benchmark[i] ?? Infinity));
+  if (ideal.length === 3) bestSectors[id] = ideal;
   const goals = targets(s),
     level = goals.findIndex(
       (t) => Math.round(time * 100) <= Math.round(t * 100),
@@ -184,7 +163,16 @@ export function recordFinish(
   } catch {
     saved = false;
   }
-  return { sectors, splits, ideal, level, goals, advanced, times: p.times, saved };
+  return {
+    sectors,
+    splits,
+    ideal,
+    level,
+    goals,
+    advanced,
+    times: p.times,
+    saved,
+  };
 }
 
 // Read existing local bests on demand so earlier runs count too. A new

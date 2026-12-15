@@ -1,4 +1,4 @@
-import {courseWeather,regions,type Region,type Yard} from "../rally-v2/destinations";
+import {courseWeather,regions,type Region,type Yard} from "./destinations";
 import { CatmullRomCurve3, Vector3 } from 'three';
 export const stages = [
   { id:'forest', name:'Forest Run', surface:'Gravel', ground:'#87966d', road:'#baa17e', edge:'#ae9472', sky:'#c6c5a8', dust:'#cab998', grip:1, conditions:['clear','rain','fog'], points:[[-64,55],[-66,18],[-45,-5],[-64,-34],[-35,-58],[1,-48],[24,-66],[61,-48],[64,-14],[36,0],[60,23],[41,55],[5,42],[-20,62],[-49,48]] },

@@ -1,4 +1,4 @@
-import {compatibleCar,validSelection} from '../../components/rally/stages';
+import {compatibleCar,validSelection} from '../../components/rally-core/stages';
 import type {RaceRoom} from '../../components/rally/room-types';
 import {validateRun} from './validation';
 export function sweepRoom(r:RaceRoom,now:number){

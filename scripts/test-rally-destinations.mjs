@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { moduleUrl } from "./rally-test-loader.mjs";
 const load = async (n) => import(await moduleUrl(resolve(n + ".ts")));
-const { presets, sandbox } = await load("components/rally-v2/destinations");
+const {sandbox}=await load("components/rally-v2/setup");
+const { presets } = await load("components/rally-core/destinations");
 const { stagePoints, boardKey, validSelection } = await load(
-  "components/rally/stages",
+  "components/rally-core/stages",
 );
 const { pace } = await load("components/rally-v2/driving");
 const { validateRun } = await load("lib/rally/validation");
@@ -83,7 +84,7 @@ test("Practice layouts are bounded and never ranked", () => {
 });
 
 test("Every default destination gains distance and a longer sustained throttle section", async () => {
-  const { routeLength } = await load("components/rally/stages");
+  const { routeLength } = await load("components/rally-core/stages");
   function openSection(selection) {
     const points = stagePoints(selection),
       step = routeLength(selection) / (points.length - 1),
@@ -110,7 +111,7 @@ test("Every default destination gains distance and a longer sustained throttle s
 
 test("Landmarks leave both directions clear and broad climbs preserve the jump run-ups", async () => {
   const { finishLayout } = await load("components/rally/atmosphere");
-  const { selectRamps } = await load("components/rally/jumps");
+  const { selectRamps } = await load("components/rally-core/jumps");
   const { climbs, sitesFor } = await load("components/rally-v2/landmarks");
   for (const preset of Object.values(presets))
     for (const track of [1, 2, 3])
@@ -208,7 +209,7 @@ test("Mobile terrain keeps visible triangles through camera turns and resizes", 
 
 test("Long mountain grades mirror on reverse runs without changing the launch ramps", async () => {
   const { gradeHeight, rampHeight, selectRamps } = await load(
-    "components/rally/jumps",
+    "components/rally-core/jumps",
   );
   const { climbs } = await load("components/rally-v2/landmarks");
   for (const [id, preset] of Object.entries(presets))
@@ -244,7 +245,7 @@ test("Long mountain grades mirror on reverse runs without changing the launch ra
 });
 
 test("V2 setup, daily challenges, validation and standings agree on destination weather", async () => {
-  const { courseWeather } = await load("components/rally-v2/destinations");
+  const { courseWeather } = await load("components/rally-core/destinations");
   const { daily } = await load("components/rally-v2/competition");
   const expected = {
     Finland: ["clear", "rain", "fog", "snow"],
@@ -280,10 +281,10 @@ test("V2 setup, daily challenges, validation and standings agree on destination 
 
 test("Rain adds varied standing water only on level road and snow brightens the racing surface", async () => {
   const { roadPixels } = await load("components/rally-v2/road");
-  const { SurfaceEffects } = await load("components/rally/surface-effects");
-  const { selectRamps, rampHeight } = await load("components/rally/jumps");
+  const { SurfaceEffects } = await load("components/rally-core/surface-effects");
+  const { selectRamps, rampHeight } = await load("components/rally-core/jumps");
   const { climbs } = await load("components/rally-v2/landmarks");
-  const { releaseVisual } = await load("components/rally/visual-resources");
+  const { releaseVisual } = await load("components/rally-core/visual-resources");
   const points = stagePoints(presets.Finland);
   const ramps = selectRamps(points, presets.Finland, true);
   ramps.push(...climbs(points, presets.Finland, ramps));
@@ -322,7 +323,7 @@ test("Medals use hundredths, separate tiers, and the correct sector durations", 
     "components/rally-v2/competition",
   );
   const { CheckpointNotifications } = await load(
-    "components/rally/checkpoints",
+    "components/rally-core/checkpoints",
   );
   const w = {
     selection: presets.Finland,

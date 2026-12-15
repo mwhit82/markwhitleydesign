@@ -1,8 +1,8 @@
-import {daily,matches,tourStage} from '../../../../components/rally-v2/competition';
+import {daily,matches,tourStage} from '../../../../components/rally-core/competition';
 import {competition,supportsStage} from '../../../../lib/rally/edition';
 import {boardWindow,readBoardWindow,periodBoardKey} from '../../../../lib/rally/period';
 import { configured, player, redis, rateLimit, sameOrigin } from '../../../../lib/rally/store';
-import { boardKey, validSelection, type StageSelection } from '../../../../components/rally/stages';
+import { boardKey, validSelection, type StageSelection } from '../../../../components/rally-core/stages';
 import { validName, validateRun, validCar, replayAgrees } from '../../../../lib/rally/validation';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';

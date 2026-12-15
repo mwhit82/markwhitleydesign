@@ -1,5 +1,5 @@
 import * as T from "three";
-import { RouteIndex } from "../rally/route-index";
+import { RouteIndex } from "../rally-core/route-index";
 import { Model } from "./park";
 
 type Point = { x: number; z: number };

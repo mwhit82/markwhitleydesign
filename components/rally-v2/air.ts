@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { RallyWorld } from "../rally/world";
+import type { RallyWorld } from "./world";
 import type { Field } from "./landscape";
 
 // Shared by the air and foliage so gusts move down the stage together.

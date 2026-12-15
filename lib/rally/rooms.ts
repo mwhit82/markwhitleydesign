@@ -1,7 +1,7 @@
 import {sweepRoom as sweep} from './room-state';
 import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {Redis} from '@upstash/redis';
-import {validSelection,compatibleCar} from '../../components/rally/stages';
+import {validSelection,compatibleCar} from '../../components/rally-core/stages';
 import type {RaceRoom} from '../../components/rally/room-types';
 export type StoredRoom=RaceRoom&{secrets:Record<string,string>};
 export const roomRedis=()=>new Redis({url:(process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL)!,token:(process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN)!});

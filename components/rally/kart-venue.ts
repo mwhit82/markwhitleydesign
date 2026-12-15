@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type {StageSelection} from './stages';
+import type {StageSelection} from '../rally-core/stages';
 // Each route/direction exits through a clear straight beside the start, then
 // crosses underneath that straight into its own service bay.
 const exits=[[40,-1,40,1],[35,-1,60,1],[40,-1,35,1]] as const;

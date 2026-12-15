@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
-const source = await readFile(new URL('../components/rally/handling.ts', import.meta.url), 'utf8');
+const source = await readFile(new URL('../components/rally-core/handling.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.ESNext}}).outputText;
 const {handling, engine} = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 test('coasting keeps momentum; corners allow modest slip and recover grip', () => {

@@ -9,9 +9,9 @@ async function load(path){
  for(const match of [...code.matchAll(/from ["']([^"']+)["']/g)]){const spec=match[1];code=code.replace(match[0],`from '${spec.startsWith('.')?await load(resolve(dirname(path),spec+'.ts')):import.meta.resolve(spec)}'`);}
  return 'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 }
-const {lighting,WeatherParticles}=await import(await load(resolve('components/rally/conditions.ts')));
-const {CheckpointEffects}=await import(await load(resolve('components/rally/checkpoint-effects.ts')));
-const {stages,timesOfDay,stageTimes}=await import(await load(resolve('components/rally/stages.ts')));
+const {lighting,WeatherParticles}=await import(await load(resolve('components/rally-core/conditions.ts')));
+const {CheckpointEffects}=await import(await load(resolve('components/rally-core/checkpoint-effects.ts')));
+const {stages,timesOfDay,stageTimes}=await import(await load(resolve('components/rally-core/stages.ts')));
 const paint={fillRect(){},fillText(){},createRadialGradient(){return {addColorStop(){}};}};
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>paint})};
 test('408 legacy lighting configurations keep a readable ambient floor and bounded headlights',()=>{
@@ -40,8 +40,8 @@ test('checkpoint flags persist, bursts deduplicate and cap at 96; reset restores
  effect.reset();assert.equal(meshes[0].material,original);assert.equal(effect.states.size,0);
  const reduced=new CheckpointEffects(true);reduced.emit([{checkpoint:1,outcome:'accepted',time:1}]);assert.equal(reduced.cursor,0);
 });
-const {SurfaceEffects,TRACK_CAP,SPLASH_CAP,createMud}=await import(await load(resolve('components/rally/surface-effects.ts')));
-const {stagePoints}=await import(await load(resolve('components/rally/stages.ts')));
+const {SurfaceEffects,TRACK_CAP,SPLASH_CAP,createMud}=await import(await load(resolve('components/rally-core/surface-effects.ts')));
+const {stagePoints}=await import(await load(resolve('components/rally-core/stages.ts')));
 test('rain-only puddles follow each route; mud, tracks and splash pools are bounded and pause/reset',()=>{
  for(const stage of stages.filter(s=>!['kart','nyc','neon','mx'].includes(s.id)))for(const reverse of [true,false])for(const track of [1,2,3]){
   const selection={stage:stage.id,weather:'rain',reverse,track},points=stagePoints(selection),effect=new SurfaceEffects(selection,points,false);

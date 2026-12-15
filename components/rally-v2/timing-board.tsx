@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import { cars, formatTime } from "../rally/data";
+import { cars, formatTime } from "../rally-core/data";
 import {
   courseScale,
   stagePoints,
@@ -9,8 +9,8 @@ import {
   timeOfDay,
   timeNames,
   type StageSelection,
-} from "../rally/stages";
-import { destination, locations } from "./destinations";
+} from "../rally-core/stages";
+import { destination, locations } from "../rally-core/destinations";
 import type { BoardPeriod } from "../../lib/rally/period";
 import s from "./timing.module.css";
 

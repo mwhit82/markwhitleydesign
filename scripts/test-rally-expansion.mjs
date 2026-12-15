@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {resolve,dirname} from 'node:path';import ts from 'typescript';import * as T from 'three';
 const cache=new Map();async function load(path){if(cache.has(path))return cache.get(path);let code=ts.transpileModule(await readFile(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;for(const m of [...code.matchAll(/from ["']([^"']+)["']/g)])code=code.replace(m[0],`from '${m[1].startsWith('.')?await load(resolve(dirname(path),m[1]+'.ts')):import.meta.resolve(m[1])}'`);const url='data:text/javascript;base64,'+Buffer.from(code).toString('base64');cache.set(path,url);return url;}
-const {stages,stagePoints,boardKey,validSelection,compatibleCar}=await import(await load(resolve('components/rally/stages.ts')));
-const {surfaceAccumulation,createSnow}=await import(await load(resolve('components/rally/surface-effects.ts')));
+const {stages,stagePoints,boardKey,validSelection,compatibleCar}=await import(await load(resolve('components/rally-core/stages.ts')));
+const {surfaceAccumulation,createSnow}=await import(await load(resolve('components/rally-core/surface-effects.ts')));
 const {elevationPose,rampHeight,StageScenery}=await import(await load(resolve('components/rally/scenery.ts')));
 const {RallyAudio}=await import(await load(resolve('components/rally/audio.ts')));
 test('legacy routes and keys are retained; new routes are distinct; kart is isolated',()=>{

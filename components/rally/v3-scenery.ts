@@ -1,7 +1,7 @@
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {miniatureTrees,masonryTexture} from './miniature';
+import {miniatureTrees,masonryTexture} from '../rally-core/terrain-materials';
 import * as T from 'three';
-import type {StageSelection} from './stages';
+import type {StageSelection} from '../rally-core/stages';
 export function environmentScenery(s:StageSelection,points:T.Vector3[],reserved:(x:number,z:number)=>boolean){
  const group=new T.Group(),geometries=new Map<string,T.BufferGeometry>(),materials=new Map<string,T.MeshStandardMaterial>();
  const box=(w:number,h:number,d:number,color:string,x:number,y:number,z:number)=>{const key=`${w},${h},${d}`;if(!geometries.has(key))geometries.set(key,new RoundedBoxGeometry(w,h,d,1,Math.min(.13,w*.15,h*.15,d*.15)));if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.92}));const m=new T.Mesh(geometries.get(key),materials.get(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;};

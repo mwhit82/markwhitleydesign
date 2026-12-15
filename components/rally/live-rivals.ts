@@ -1,6 +1,6 @@
-import {cloneGhost,releaseVisual} from './visual-resources';
+import {cloneGhost,releaseVisual} from '../rally-core/visual-resources';
 import * as T from 'three';
-import {headingBetween} from './replay';
+import {headingBetween} from '../rally-core/replay';
 import {loadVehicle} from './vehicle-visual';
 import type {LivePose} from './room-types';
 type Rival={car:T.Group;materials:T.Material[];samples:{pose:LivePose;received:number}[];fadeAt:number};

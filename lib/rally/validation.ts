@@ -1,6 +1,6 @@
-import {advanceCheckpoints,segmentDistance} from '../../components/rally/checkpoints';
-import { matchingReplay } from "../../components/rally/replay";
-import { courseScale,lapCount, checkpointIndices, stagePoints, validSelection, compatibleCar, type StageSelection } from '../../components/rally/stages';
+import {advanceCheckpoints,segmentDistance} from '../../components/rally-core/checkpoints';
+import { matchingReplay } from "../../components/rally-core/replay";
+import { courseScale,lapCount, checkpointIndices, stagePoints, validSelection, compatibleCar, type StageSelection } from '../../components/rally-core/stages';
 export function validName(name: unknown): name is string { return typeof name==='string' && /^[\p{L}\p{N} _.-]{2,20}$/u.test(name.trim()); }
 export function validCar(car: unknown,selection?:StageSelection): car is number { return Number.isInteger(car) && Number(car)>=0 && Number(car)<11 && (!selection||compatibleCar(selection,Number(car))); }
 export function validateRun(selection: StageSelection, time: unknown, trace: unknown, elapsed: number) {

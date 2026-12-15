@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {miniatureTrees} from './miniature';
-import type {StageSelection} from './stages';
+import {miniatureTrees} from '../rally-core/terrain-materials';
+import type {StageSelection} from '../rally-core/stages';
 /** Static, instanced scenery. No extra lights, reflection passes or frame updates. */
 export function specialScenery(s:StageSelection,points:T.Vector3[],reserved:(x:number,z:number)=>boolean){
  const group=new T.Group(),neon=s.stage==='neon',dummy=new T.Object3D();group.name='special-stage-scenery';

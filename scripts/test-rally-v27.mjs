@@ -12,7 +12,7 @@ async function moduleUrl(path){
  const url='data:text/javascript;base64,'+Buffer.from(code).toString('base64');cache.set(path,url);return url;
 }
 const {kartFinishLayout,kartFloor,kartLapProgress,kartBarrierSegments,kartFlagPosition}=await import(await moduleUrl(resolve('components/rally/kart-venue.ts')));
-const {stagePoints,checkpointIndices}=await import(await moduleUrl(resolve('components/rally/stages.ts')));
+const {stagePoints,checkpointIndices}=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));
 const {Atmosphere}=await import(await moduleUrl(resolve('components/rally/atmosphere.ts')));
 const T=await import('three');
 test('six kart underpasses leave the racing surface intact, open real ramps and reach the service bay',()=>{

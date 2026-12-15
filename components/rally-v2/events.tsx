@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { cars, formatTime } from "../rally/data";
+import { cars, formatTime } from "../rally-core/data";
 import {
   boardKey,
   trackName,
@@ -8,10 +8,10 @@ import {
   weatherNames,
   timeOfDay,
   type StageSelection,
-} from "../rally/stages";
+} from "../rally-core/stages";
 import { cabinet, medals, daily, profile, total, targets } from "./competition";
-import { locations, presets, destination } from "./destinations";
-import styles from "../rally/rally.module.css";
+import { locations, presets, destination } from "../rally-core/destinations";
+import styles from "../rally-core/rally.module.css";
 import s from "./events.module.css";
 
 type Row = { name: string; rank: number; time: number; mine: boolean };

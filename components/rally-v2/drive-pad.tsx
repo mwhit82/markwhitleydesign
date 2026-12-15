@@ -6,9 +6,9 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import type { RallyWorld } from "../rally/world";
-import { HudIcon } from "../rally/ui";
-import styles from "../rally/rally.module.css";
+import type { RallyWorld } from "./world";
+import { HudIcon } from "../rally-core/ui";
+import styles from "../rally-core/rally.module.css";
 import type { Command } from "./drive-input";
 
 export function DrivePad({ world }: { world: RallyWorld }) {

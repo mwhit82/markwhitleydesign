@@ -1,7 +1,7 @@
 import {competition,supportsStage} from '../../../../lib/rally/edition';
 import { randomUUID } from 'node:crypto';
 import { configured, player, redis, rateLimit, sameOrigin } from '../../../../lib/rally/store';
-import { validSelection } from '../../../../components/rally/stages';
+import { validSelection } from '../../../../components/rally-core/stages';
 import { validCar } from '../../../../lib/rally/validation';
 export const runtime='nodejs';
 export async function POST(request:Request) {

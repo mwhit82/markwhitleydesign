@@ -1,7 +1,7 @@
 "use client";
 import {useRef,useState,useEffect} from 'react';
-import {wheelDelta,wheelInput} from './controls';
-import styles from './rally.module.css';
+import {wheelDelta,wheelInput} from '../rally-core/controls';
+import styles from '../rally-core/rally.module.css';
 // Relative angle drag, angle wrapping, pointer ownership and release-to-centre follow
 // the familiar touchscreen-wheel interaction (Unity steering-wheel example, thread 512970).
 export function TouchWheel({sensitivity,onInput}:{sensitivity:number;onInput:(value:number,held:boolean)=>void}){

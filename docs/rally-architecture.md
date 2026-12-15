@@ -1,0 +1,20 @@
+# Pocket Rally client boundaries
+
+| | Classic | V2 |
+| --- | --- | --- |
+| Page | `app/playground/rally/page.tsx` | `app/playground/rally-v2/page.tsx` |
+| Client | `components/rally/` | `components/rally-v2/` |
+| Runtime assets | `public/rally/` | `public/rally-v2/` |
+| Server competition | `rally` | `rally2` |
+
+Each client owns its menu, controls integration, world, renderer, model loader, audio playback and leaderboard views. Classic owns circuits, special vehicles, cockpit cameras and friend rooms. V2 owns the destination garage, sandbox, stage handling, adaptive graphics, replay director and music. A client must run with the other client's public folder unavailable.
+
+## Shared code
+
+Both pages ship in the same Next.js site. Keep reusable code in `components/rally-core/`. This includes stage definitions, the vehicle catalogue, checkpoint and replay rules, input and handling helpers, terrain materials, effects, base styles and UI primitives. Changes here can affect both clients. Keep cross-edition imports out of the clients and keep the core independent of both. The V2 setup module owns browser access for saved practice routes.
+
+The site serves both clients through `/api/rally` and `lib/rally`. The player cookie is shared. V2 sends `edition: "v2"` for scored runs and uses the `rally2:` storage prefix. Omitted edition remains Classic for existing clients. Keep board keys, replay versions, checkpoint order and run validation compatible with historical data. Daily and tour rules live in `rally-core/competition.ts` so the server can use them without loading either game's renderer.
+
+## Verification
+
+Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm run build`. The boundary tests follow both page imports, including dynamic imports, and check the V2 sample bank. When changing shared code, exercise both pages. Use a local test leaderboard or intercept score requests during automated driving so test runs stay off public boards.

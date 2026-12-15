@@ -1,4 +1,4 @@
-import { isCircuit, type StageSelection } from "../../components/rally/stages";
+import { isCircuit, type StageSelection } from "../../components/rally-core/stages";
 
 // Omitted edition is the original client. Never accept a client-supplied Redis prefix.
 export function competition(value: unknown) {

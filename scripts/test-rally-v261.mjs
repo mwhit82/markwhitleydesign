@@ -10,9 +10,9 @@ async function moduleUrl(path){
  for(const match of [...code.matchAll(/from ["']([^"']+)["']/g)]){const spec=match[1],url=spec.startsWith('.')?await moduleUrl(resolve(dirname(path),spec+'.ts')):import.meta.resolve(spec);code=code.replace(match[0],`from '${url}'`);}
  const url='data:text/javascript;base64,'+Buffer.from(code).toString('base64');cache.set(path,url);return url;
 }
-const {paceNotes,PaceScheduler}=await import(await moduleUrl(resolve('components/rally/codriver.ts')));
-const {hapticCapability}=await import(await moduleUrl(resolve('components/rally/controls.ts')));
-const {stagePoints}=await import(await moduleUrl(resolve('components/rally/stages.ts')));
+const {paceNotes,PaceScheduler}=await import(await moduleUrl(resolve('components/rally-core/codriver.ts')));
+const {hapticCapability}=await import(await moduleUrl(resolve('components/rally-core/controls.ts')));
+const {stagePoints}=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));
 test('all 24 rally directions have ordered, available calls and correct turn sides',async()=>{
  for(const stage of ['forest','mountain','alpine','desert'])for(const track of [1,2,3])for(const reverse of [false,true]){
   const selection={stage,track,reverse,weather:'clear'},notes=paceNotes(selection),points=stagePoints(selection);

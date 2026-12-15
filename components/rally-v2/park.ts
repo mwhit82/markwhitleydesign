@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { Atmosphere } from "../rally/atmosphere";
+import type { Atmosphere } from "./atmosphere";
 
 // Bake small props into one vertex-coloured mesh per landmark. No scene
 // traversal or material changes per window, wheel, roof panel or tool.

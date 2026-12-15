@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, useRef, type PointerEvent } from "react";
-import { stageCurve, stagePoints, type StageSelection } from "../rally/stages";
-import { yardPath } from "./destinations";
+import { stageCurve, stagePoints, type StageSelection } from "../rally-core/stages";
+import { yardPath } from "./setup";
 import styles from "./seasons.module.css";
 
 type Point = [number, number];

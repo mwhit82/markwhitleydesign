@@ -8,16 +8,16 @@ import { groundContacts, shadeDirect, sunlightShadows, tuft } from "./undergrowt
 import { TerrainWindow } from "./terrain-window";
 import { valueNoise } from "./noise";
 import { landmark, hillsideDetails } from "./landmarks";
-import { courseScale, mountainStage } from "../rally/stages";
-import { regions } from "./destinations";
+import { courseScale, mountainStage } from "../rally-core/stages";
+import { regions } from "../rally-core/destinations";
 import { daylight } from "./daylight";
 import * as T from "three";
 import { streams, serviceRoad } from "./verges";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import type { RallyWorld } from "../rally/world";
-import { RouteIndex } from "../rally/route-index";
-import { type StageSelection } from "../rally/stages";
-import { releaseVisual } from "../rally/visual-resources";
+import type { RallyWorld } from "./world";
+import { RouteIndex } from "../rally-core/route-index";
+import { type StageSelection } from "../rally-core/stages";
+import { releaseVisual } from "../rally-core/visual-resources";
 
 const ground = {
   forest: 0x6c813b,

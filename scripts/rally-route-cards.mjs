@@ -3,7 +3,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import ts from 'typescript';
 const cache=new Map();async function moduleUrl(path){if(cache.has(path))return cache.get(path);let code=ts.transpileModule(await readFile(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;for(const m of [...code.matchAll(/from ["']([^"']+)["']/g)]){const spec=m[1],url=spec.startsWith('.')?await moduleUrl(resolve(dirname(path),spec+'.ts')):import.meta.resolve(spec);code=code.replace(m[0],`from '${url}'`);}const url='data:text/javascript;base64,'+Buffer.from(code).toString('base64');cache.set(path,url);return url;}
-const S=await import(await moduleUrl(resolve('components/rally/stages.ts')));await mkdir('public/rally/previews/routes',{recursive:true});
+const S=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));await mkdir('public/rally/previews/routes',{recursive:true});
 for(const stage of S.stages)for(const track of S.stageLayouts(stage.id))for(const reverse of [false,true]){
  const points=S.stagePoints({stage:stage.id,track,reverse,weather:'clear',...(S.isCircuit({stage:stage.id})?{circuitVersion:2,laps:3}:{})});const xs=points.map(p=>p.x),ys=points.map(p=>p.z),minX=Math.min(...xs),minY=Math.min(...ys),w=Math.max(...xs)-minX,h=Math.max(...ys)-minY,scale=Math.min(1020/w,500/h),dx=(1280-w*scale)/2,dy=(720-h*scale)/2;
  const p=points.map(v=>[dx+(v.x-minX)*scale,dy+(v.z-minY)*scale]);const line=p.filter((_,i)=>i%2===0).map(v=>v.map(n=>n.toFixed(1)).join(',')).join(' ');

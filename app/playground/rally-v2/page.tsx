@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { FourSeasons } from "@/components/rally-v2/four-seasons";
+import { PocketRallyV2 } from "@/components/rally-v2/rally-game";
 
 export const metadata: Metadata = {
   title: "Pocket Rally V2 | Mark Whitley",
@@ -16,5 +16,5 @@ export const viewport: Viewport = {
   themeColor: "#090909",
 };
 export default function Page() {
-  return <FourSeasons />;
+  return <PocketRallyV2 />;
 }

@@ -19,13 +19,13 @@ const load = async (name) =>
 const { Field, terrain, isScenic } = await load("rally-v2/landscape");
 const { surface, SeasonalSound } = await load("rally-v2/sound");
 const { SeasonalPresentation, Gantry } = await load("rally-v2/presentation");
-const { RallyWorld } = await load("rally/world");
-const { replayKey } = await load("rally/replay");
-const { stagePoints, stages, boardKey } = await load("rally/stages");
-const { releaseVisual } = await load("rally/visual-resources");
-const { soundMix } = await load("rally/audio");
+const { RallyWorld } = await load("rally-v2/world");
+const { replayKey } = await load("rally-core/replay");
+const { stagePoints, stages, boardKey } = await load("rally-core/stages");
+const { releaseVisual } = await load("rally-core/visual-resources");
+const { soundMix } = await load("rally-v2/audio");
 const { WheelWake } = await load("rally-v2/wake");
-const { finishLayout } = await load("rally/atmosphere");
+const { finishLayout } = await load("rally-v2/atmosphere");
 const buffer = await readFile("public/rally-v2/field.glb");
 const parse = (b) =>
   new GLTFLoader().parseAsync(
@@ -354,7 +354,7 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
     callbacks: {},
     scene: new T.Scene(),
     camera: new T.OrthographicCamera(),
-    rivals: { hidePool() {} },
+
     checkpointEffects: {
       warm() {
         warmed++;
@@ -373,7 +373,8 @@ test("V2 prepares only the isometric view and never warms a rival pool", async (
       sounds++;
     },
   });
-  world.toggleCamera();
+  assert.equal(world.toggleCamera, undefined);
+  assert.equal(world.rivals, undefined);
   assert.equal(world.driverCamera, undefined);
   assert.ok(await world.prepareRace());
   assert.ok(await world.prepareRace());
@@ -457,7 +458,7 @@ test("Touch detection survives rotation and a connected pointer without penalisi
 
 test("Auto ignores isolated pauses, limits repeated stalls and restores detail after sustained headroom", async () => {
   const { MobileBudget } = await load("rally-v2/mobile");
-  const { MiniatureRenderer } = await load("rally/miniature");
+  const { MiniatureRenderer } = await load("rally-v2/miniature");
   const budget = new MobileBudget();
   assert.equal(budget.sample(1.8, 1), 1);
   assert.deepEqual(
@@ -474,8 +475,6 @@ test("Auto ignores isolated pauses, limits repeated stalls and restores detail a
     renderer,
     new T.Scene(),
     camera,
-    new T.DirectionalLight(),
-    "rally2:",
     true,
   );
   mini.resize(874, 402);
@@ -496,8 +495,8 @@ test("Auto ignores isolated pauses, limits repeated stalls and restores detail a
 });
 
 test("Auto resists isolated stalls, steps down under load, then restores detail", async () => {
-  const { FrameBudget } = await load("rally/miniature");
-  const budget = new FrameBudget();
+  const { MobileBudget } = await load("rally-v2/mobile");
+  const budget = new MobileBudget();
   let tier = 0;
   function frames(n, dt) {
     for (let i = 0; i < n; i++) tier = budget.sample(dt, tier);
@@ -505,13 +504,13 @@ test("Auto resists isolated stalls, steps down under load, then restores detail"
   frames(1, 0.11);
   frames(140, 1 / 60);
   assert.equal(tier, 0);
-  frames(240, 1 / 40);
+  frames(12, 1 / 40);
   assert.equal(tier, 1);
-  frames(220, 1 / 40);
+  frames(12, 1 / 40);
   assert.equal(tier, 2);
   frames(480, 1 / 60);
   assert.equal(tier, 2);
-  frames(1140, 1 / 60);
+  frames(1600, 1 / 60);
   assert.equal(tier, 0);
 });
 
@@ -553,9 +552,9 @@ test("Mobile race view shows 6–7% more road in both orientations", async () =>
 
 async function checkScenery(mobile) {
   const { raceZoom } = await load("rally-v2/mobile");
-  const { Atmosphere } = await load("rally/atmosphere");
+  const { Atmosphere } = await load("rally-v2/atmosphere");
   const { Supporters } = await load("rally-v2/supporters");
-  const { RouteIndex } = await load("rally/route-index");
+  const { RouteIndex } = await load("rally-core/route-index");
   const original = T.TextureLoader.prototype.load;
   T.TextureLoader.prototype.load = (_path, onLoad) => {
     onLoad();
@@ -784,7 +783,7 @@ test("Wheel spray follows the material, responds to braking and stops uploading 
 });
 
 test("Dry tarmac stays clear until a slide or shoulder contact, and water splashes sleep between puddles", async () => {
-  const { SurfaceEffects } = await load("rally/surface-effects");
+  const { SurfaceEffects } = await load("rally-core/surface-effects");
   const fx = new SurfaceEffects(selection, stagePoints(selection), false);
   const p = new T.Vector3(100, 0, 100);
   const buffer = fx.splashes.instanceMatrix;
@@ -821,7 +820,7 @@ test("Dry tarmac stays clear until a slide or shoulder contact, and water splash
 });
 
 test("The wet stage clips the mirror to visible water and restores the main render state", async () => {
-  const { TrialWater } = await load("rally/clay-trial-water");
+  const { TrialWater } = await load("rally-core/clay-trial-water");
   const pools = [
     { x: 6, z: 0, level: 0.078, rx: 4, rz: 5.2 },
     { x: -120, z: 80, level: 0.078, rx: 4, rz: 5.2 },
@@ -871,7 +870,7 @@ test("The wet stage clips the mirror to visible water and restores the main rend
 });
 
 test("V2 deadlines follow the actual display phase without 8/25 ms judder", async () => {
-  const { pacedFrame } = await load("rally/frame-pacing");
+  const { pacedFrame } = await load("rally-core/frame-pacing");
   for (const hz of [59.94, 60, 90, 119.88, 120, 144]) {
     for (const phase of [0, 6.32, 11, 14.4]) {
       let previous = 0,
@@ -1069,8 +1068,8 @@ test("Each rear tyre samples its own soil, standing water and asphalt edge", () 
 });
 
 test("Flat-road shortcut agrees with the rendered mesh including shoulders and crests", async () => {
-  const { roadRelief } = await load("rally/road-relief");
-  const { selectRamps } = await load("rally/jumps");
+  const { roadRelief } = await load("rally-core/road-relief");
+  const { selectRamps } = await load("rally-core/jumps");
   let probes = 0,
     skipped = 0;
   for (const stage of ["forest", "mountain", "alpine", "desert"]) {
@@ -1199,7 +1198,7 @@ test("Full pace at race sampling intervals passes server verification", async ()
 });
 
 test("Replay gates change only at their crossing and rewind on loop", async () => {
-  const { CheckpointEffects } = await load("rally/checkpoint-effects");
+  const { CheckpointEffects } = await load("rally-core/checkpoint-effects");
   const fx = new CheckpointEffects(true, true);
   const gates = [new T.Mesh(), new T.Mesh()];
   gates.forEach((mesh, i) => fx.register(i, mesh));
@@ -1372,6 +1371,9 @@ test("Watch replay restarts the recording and preserves the run and background p
     vehicle: new T.Group(),
     atmosphere: { layout: { center, angle: 0.3 } },
     backgroundReplay: true,
+    checkpointEffects: { seek() {} },
+    velocity: new T.Vector3(),
+    unlockAudio() {},
     replayClock: 12,
     time: 22,
     keys: new Set(),
@@ -1454,8 +1456,8 @@ test("brake alone starts reverse promptly without extra pull at speed or with Go
 });
 
 test("Jump photographers fire locally during flight and respect reduced motion", async () => {
-  const { Atmosphere } = await load("rally/atmosphere");
-  const { selectRamps } = await load("rally/jumps");
+  const { Atmosphere } = await load("rally-v2/atmosphere");
+  const { selectRamps } = await load("rally-core/jumps");
   const points = stagePoints(selection);
   const ramps = selectRamps(points, selection, true);
   const fans = { mesh: new T.Group(), add() {}, move() {} };
@@ -1494,7 +1496,7 @@ test("Wheel tracks age independently, freeze when paused and expire even at rest
 });
 
 test("Playback uses recorded travel for wheel spray and clears it when parked",async()=>{
-  const {replayPose}=await load("rally/replay");
+  const {replayPose}=await load("rally-core/replay");
   const pose=replayPose({version:1,time:1,samples:[[0,0,0,0],[1,-6,18,0]]},.5);
   assert.equal(pose.vx,-6);
   assert.equal(pose.vz,18);
@@ -1510,7 +1512,7 @@ test("Playback uses recorded travel for wheel spray and clears it when parked",a
 
 test("Auto preserves capped frame rates and defers High and Ultra upgrades to the mobile garage", async () => {
   const { MobileBudget } = await load("rally-v2/mobile");
-  const { MiniatureRenderer } = await load("rally/miniature");
+  const { MiniatureRenderer } = await load("rally-v2/miniature");
   const budget = new MobileBudget();
   let tier = 1;
   for (let i = 0; i < 12; i++) tier = budget.sample(1 / 35, tier);
@@ -1527,8 +1529,6 @@ test("Auto preserves capped frame rates and defers High and Ultra upgrades to th
     renderer,
     new T.Scene(),
     camera,
-    new T.DirectionalLight(),
-    "rally2:",
     true,
   );
   mini.resize(1366, 1024);
@@ -1545,7 +1545,7 @@ test("Auto preserves capped frame rates and defers High and Ultra upgrades to th
 });
 
 test("Replay engine and dial follow the recorded run through a lift and loop", async () => {
-  const { replayMotor } = await load("rally/replay");
+  const { replayMotor } = await load("rally-core/replay");
   const samples = [
     { time: 0.05, speed: 2, rpm: 1400, throttle: 1, limited: false },
     { time: 1, speed: 22, rpm: 6600, throttle: 1, limited: true },
@@ -1560,8 +1560,9 @@ test("Replay engine and dial follow the recorded run through a lift and loop", a
 });
 
 test("night lighting covers the route in both directions and keeps towers off the racing line", async () => {
-  const { presets, sandbox } = await load("rally-v2/destinations");
-  const { courseScale } = await load("rally/stages");
+  const {sandbox}=await load("rally-v2/setup");
+  const { presets } = await load("rally-core/destinations");
+  const { courseScale } = await load("rally-core/stages");
   const { planLights, bakeLights } = await load("rally-v2/floodlights");
   const routes = [sandbox()];
   for (const preset of Object.values(presets))
@@ -1834,7 +1835,7 @@ test("Floodlight lenses aim down at the road on either bank, including sloped gr
 });
 
 test("V2 turn dial follows the stage in driving order across all 42 layouts", async () => {
-  const { presets } = await load("rally-v2/destinations");
+  const { presets } = await load("rally-core/destinations");
   const { stageCalls, nextTurn } = await load("rally-v2/navigation");
   for (const preset of Object.values(presets))
     for (const track of [1, 2, 3])
@@ -1873,7 +1874,7 @@ test("V2 turn dial follows the stage in driving order across all 42 layouts", as
 });
 
 test("Destination props use one bounded geometry per place", async () => {
-  const { presets } = await load("rally-v2/destinations");
+  const { presets } = await load("rally-core/destinations");
   const { roadside } = await load("rally-v2/roadside");
   for (const preset of Object.values(presets)) {
     const geometry = roadside(preset);
@@ -1885,7 +1886,7 @@ test("Destination props use one bounded geometry per place", async () => {
 });
 
 test("Each destination has a single culled wildlife batch on clear ground", async () => {
-  const { presets } = await load("rally-v2/destinations");
+  const { presets } = await load("rally-core/destinations");
   const { species } = await load("rally-v2/wildlife");
   const old = T.TextureLoader.prototype.load;
   T.TextureLoader.prototype.load = () =>

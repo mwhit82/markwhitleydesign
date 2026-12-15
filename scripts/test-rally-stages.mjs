@@ -7,13 +7,13 @@ const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.ESN
 const uri=s=>`data:text/javascript;base64,${Buffer.from(s).toString('base64')}`;
 import {moduleUrl} from "./rally-test-loader.mjs";
 import {resolve} from "node:path";
-const stageUri=await moduleUrl(resolve('components/rally/stages.ts'));
+const stageUri=await moduleUrl(resolve('components/rally-core/stages.ts'));
 const {stages,stagePoints,boardKey,validSelection,surfaceGrip,timesOfDay,stageTimes}=await import(stageUri);
-const replayCode=compile(await readFile(new URL('../components/rally/replay.ts',import.meta.url),'utf8')).replace("'./stages'",JSON.stringify(stageUri));
+const replayCode=compile(await readFile(new URL('../components/rally-core/replay.ts',import.meta.url),'utf8')).replace("'./stages'",JSON.stringify(stageUri));
 const replayUri=uri(replayCode);
 const {validReplay,replayPose,matchingReplay,checkpointSplits}=await import(replayUri);
-const checkpointUri=uri(compile(await readFile(new URL('../components/rally/checkpoints.ts',import.meta.url),'utf8')));
-const validation=compile(await readFile(new URL('../lib/rally/validation.ts',import.meta.url),'utf8')).replace("'../../components/rally/stages'",JSON.stringify(stageUri)).replace('"../../components/rally/replay"',JSON.stringify(replayUri)).replace("'../../components/rally/checkpoints'",JSON.stringify(checkpointUri));
+const checkpointUri=uri(compile(await readFile(new URL('../components/rally-core/checkpoints.ts',import.meta.url),'utf8')));
+const validation=compile(await readFile(new URL('../lib/rally/validation.ts',import.meta.url),'utf8')).replace("'../../components/rally-core/stages'",JSON.stringify(stageUri)).replace('"../../components/rally-core/replay"',JSON.stringify(replayUri)).replace("'../../components/rally-core/checkpoints'",JSON.stringify(checkpointUri));
 const {validateRun,validName,replayAgrees}=await import(uri(validation));
 test('408 legacy configurations, reversed endpoints, bounded roads and valid completion traces',()=>{
  const keys=new Set();
@@ -38,9 +38,9 @@ test('reject invalid conditions and names; wet roads reduce grip',()=>{
 });
 
 const kartVenueUri=uri(compile(await readFile(new URL('../components/rally/kart-venue.ts',import.meta.url),'utf8')).replace("from 'three'",`from '${import.meta.resolve('three')}'`));
-const effectsUri=uri(compile(await readFile(new URL('../components/rally/rally-effects.ts',import.meta.url),'utf8')).replace("from 'three'",`from '${import.meta.resolve('three')}'`));
+const effectsUri=uri(compile(await readFile(new URL('../components/rally-core/rally-effects.ts',import.meta.url),'utf8')).replace("from 'three'",`from '${import.meta.resolve('three')}'`));
 const atmosphereCode=compile(await readFile(new URL('../components/rally/atmosphere.ts',import.meta.url),'utf8')).replace("from 'three'",`from '${import.meta.resolve('three')}'`);
-const {Atmosphere,finishLayout,fanProgress}=await import(uri(atmosphereCode.replace("'./rally-effects'",JSON.stringify(effectsUri)).replace('"./kart-venue"',JSON.stringify(kartVenueUri))));
+const {Atmosphere,finishLayout,fanProgress}=await import(uri(atmosphereCode.replace("'../rally-core/rally-effects'",JSON.stringify(effectsUri)).replace('"./kart-venue"',JSON.stringify(kartVenueUri))));
 test('finish areas follow all endpoints; crowd remains outside roads and arrival corridor',()=>{
  for(const stage of stages.filter(s=>!['nyc','neon','mx'].includes(s.id)))for(const weather of stage.conditions)for(const reverse of [false,true])for(const track of [1,2,3]){
   const points=stagePoints({stage:stage.id,weather,reverse,track}),atmosphere=new Atmosphere(points);

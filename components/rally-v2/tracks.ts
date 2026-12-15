@@ -1,5 +1,5 @@
 import * as T from "three";
-import { courseScale, type StageSelection } from "../rally/stages";
+import { courseScale, type StageSelection } from "../rally-core/stages";
 
 // One continuous pair of tyre ribbons per stage. Only upload the newly driven
 // segment. On very long excursions the oldest section is reused in place.

@@ -1,6 +1,6 @@
-import { destination } from "./destinations";
+import { destination } from "../rally-core/destinations";
 import * as T from "three";
-import type { StageSelection } from "../rally/stages";
+import type { StageSelection } from "../rally-core/stages";
 
 // The race camera sees very little sky. Carry the horizon into the distance
 // fog, the paint reflections and the billboards used for distant trees.

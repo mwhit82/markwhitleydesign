@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { RallyWorld } from "../rally/world";
-import { cars, formatTime } from "../rally/data";
-import { trackName, stagePoints } from "../rally/stages";
-import { destination } from "./destinations";
+import type { RallyWorld } from "./world";
+import { cars, formatTime } from "../rally-core/data";
+import { trackName, stagePoints } from "../rally-core/stages";
+import { destination } from "../rally-core/destinations";
 import s from "./seasons.module.css";
 
 function download(file: File) {

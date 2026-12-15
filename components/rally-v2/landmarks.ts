@@ -1,9 +1,9 @@
 import * as T from "three";
-import { mountainStage, type StageSelection } from "../rally/stages";
-import type { Ramp } from "../rally/jumps";
+import { mountainStage, type StageSelection } from "../rally-core/stages";
+import type { Ramp } from "../rally-core/jumps";
 import { Model } from "./park";
-import { RouteIndex } from "../rally/route-index";
-import type { Atmosphere } from "../rally/atmosphere";
+import { RouteIndex } from "../rally-core/route-index";
+import type { Atmosphere } from "./atmosphere";
 
 export type Site = { x: number; z: number; anchor: number; radius: number };
 export function sitesFor(points: T.Vector3[], a: Atmosphere) {

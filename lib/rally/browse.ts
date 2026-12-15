@@ -1,6 +1,6 @@
-import {courseWeather,regions,type Region} from "../../components/rally-v2/destinations";
+import {courseWeather,regions,type Region} from "../../components/rally-core/destinations";
 import {competition} from './edition';
-import {weatherNames,type Weather,stages,stageLayouts,isCircuit,compatibleCar,timesOfDay,stageTimes,boardKey,type StageSelection} from '../../components/rally/stages';
+import {weatherNames,type Weather,stages,stageLayouts,isCircuit,compatibleCar,timesOfDay,stageTimes,boardKey,type StageSelection} from '../../components/rally-core/stages';
 export function browseRequest(q:URLSearchParams){
  const space=competition(q.get('edition'));
  if(!space || (space==='rally2' && (q.has('laps')||Number(q.get('car'))>=8||stages.some(s=>s.id===q.get('stage')&&isCircuit({stage:s.id})))))return null;

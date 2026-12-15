@@ -1,5 +1,5 @@
 import * as T from "three";
-import { insidePuddle, type Puddle } from "../rally/puddles";
+import { insidePuddle, type Puddle } from "../rally-core/puddles";
 import { turbulence } from "./wake";
 
 // Eight tiny ballistic droplets ride in the same draw as each segment of spray.

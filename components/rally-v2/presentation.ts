@@ -6,7 +6,7 @@ import { shareGroundShade } from "./undergrowth";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
-import { courseScale, mountainStage } from "../rally/stages";
+import { courseScale, mountainStage } from "../rally-core/stages";
 import {
   planLights,
   bakeLights,
@@ -16,12 +16,12 @@ import {
   reflectivity,
 } from "./floodlights";
 import { Shallows } from "./water";
-import { TrialWater } from "../rally/clay-trial-water";
-import { insidePuddle } from "../rally/puddles";
-import type { StageSelection } from "../rally/stages";
-import type { SurfaceEffects } from "../rally/surface-effects";
-import type { CheckpointEffects } from "../rally/checkpoint-effects";
-import type { RallyWorld } from "../rally/world";
+import { TrialWater } from "../rally-core/clay-trial-water";
+import { insidePuddle } from "../rally-core/puddles";
+import type { StageSelection } from "../rally-core/stages";
+import type { SurfaceEffects } from "../rally-core/surface-effects";
+import type { CheckpointEffects } from "../rally-core/checkpoint-effects";
+import type { RallyWorld } from "./world";
 import {
   Field,
   discardField,
@@ -36,7 +36,7 @@ import { saturation } from "./driving";
 import { seasonalRoad, surfaces } from "./road";
 import { valueNoise } from "./noise";
 import { RunningGear } from "./running-gear";
-import { ghostOpacity } from "../rally/visual-resources";
+import { ghostOpacity } from "../rally-core/visual-resources";
 import { servicePark, fireworks } from "./park";
 import { WheelWake } from "./wake";
 import { SeasonalSound } from "./sound";

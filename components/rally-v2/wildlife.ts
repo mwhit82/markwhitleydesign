@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { StageSelection } from "../rally/stages";
+import type { StageSelection } from "../rally-core/stages";
 import { Model } from "./park";
 
 export function species(s: StageSelection) {

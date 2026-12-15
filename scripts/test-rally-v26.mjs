@@ -11,8 +11,8 @@ async function moduleUrl(path){
  for(const match of [...code.matchAll(/from ["']([^"']+)["']/g)]){const spec=match[1],url=spec.startsWith('.')?await moduleUrl(resolve(dirname(path),spec+'.ts')):import.meta.resolve(spec);code=code.replace(match[0],`from '${url}'`);}
  const url='data:text/javascript;base64,'+Buffer.from(code).toString('base64');cache.set(path,url);return url;
 }
-const {stagePoints,boardKey,lapCount,stages,stageTimes,checkpointIndices,validSelection}=await import(await moduleUrl(resolve('components/rally/stages.ts')));
-const {advanceCheckpoints}=await import(await moduleUrl(resolve('components/rally/checkpoints.ts')));
+const {stagePoints,boardKey,lapCount,stages,stageTimes,checkpointIndices,validSelection}=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));
+const {advanceCheckpoints}=await import(await moduleUrl(resolve('components/rally-core/checkpoints.ts')));
 const {validateRun}=await import(await moduleUrl(resolve('lib/rally/validation.ts')));
 const {finishLayout,Atmosphere}=await import(await moduleUrl(resolve('components/rally/atmosphere.ts')));
 const {bridgeIndices}=await import(await moduleUrl(resolve('components/rally/scenery.ts')));
@@ -56,7 +56,7 @@ test('all route bridges clear other road sections and finish crowds have safe re
  }
 });
 test('road relief adds bounded local geometry with continuous texture coordinates',async()=>{
- const {roadRelief}=await import(await moduleUrl(resolve('components/rally/road-relief.ts')));
+ const {roadRelief}=await import(await moduleUrl(resolve('components/rally-core/road-relief.ts')));
  for(const stage of stages.filter(s=>!['kart','nyc','neon','mx'].includes(s.id)))for(const track of [1,2,3])for(const reverse of [false,true]){
   const {road,earth}=roadRelief(stagePoints({stage:stage.id,track,reverse,weather:'clear'}));
   assert.ok(road.attributes.position.count<600);assert.ok(earth.attributes.position.count<600);

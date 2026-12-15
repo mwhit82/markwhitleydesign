@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 const load = async (n) =>
   import(await moduleUrl(resolve("components/" + n + ".ts")));
 const { Crest, Relief } = await load("rally-v2/crest"),
-  { trackNames, stagePoints } = await load("rally/stages"),
-  { selectRamps } = await load("rally/jumps"),
-  { roadRelief } = await load("rally/road-relief");
+  { trackNames, stagePoints } = await load("rally-core/stages"),
+  { selectRamps } = await load("rally-core/jumps"),
+  { roadRelief } = await load("rally-core/road-relief");
 let jumps = 0,
   runs = 0,
   air = 0,

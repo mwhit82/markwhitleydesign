@@ -1,6 +1,6 @@
 import './rally-test-canvas.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {resolve} from 'node:path';import {readFile} from 'node:fs/promises';import {moduleUrl} from './rally-test-loader.mjs';
-const load=async p=>import(await moduleUrl(resolve(p))),S=await load('components/rally/stages.ts'),J=await load('components/rally/jumps.ts'),R=await load('components/rally/replay.ts'),V=await load('lib/rally/validation.ts'),B=await load('lib/rally/browse.ts'),A=await load('components/rally/atmosphere.ts');
+const load=async p=>import(await moduleUrl(resolve(p))),S=await load('components/rally-core/stages.ts'),J=await load('components/rally-core/jumps.ts'),R=await load('components/rally-core/replay.ts'),V=await load('lib/rally/validation.ts'),B=await load('lib/rally/browse.ts'),A=await load('components/rally/atmosphere.ts');
 test('special circuits close, validate ordered laps and retain legacy records',()=>{
  for(const stage of ['neon','mx'])for(const reverse of [false,true])for(const laps of [1,3,5]){
   const s={stage,weather:'clear',reverse,laps,circuitVersion:2},points=S.stagePoints(s);assert.ok(points[0].distanceTo(points.at(-1))<1e-8);assert.equal(S.lapCount(s),laps);assert.ok(S.compatibleCar(s,stage==='neon'?9:10));assert.equal(S.compatibleCar(s,0),false);assert.equal(S.validSelection({...s,track:2}),false);
@@ -23,7 +23,7 @@ test('special GLBs retain articulated parts within mobile budgets',async()=>{
  for(const [id,names] of [[9,['cockpit_anchor']],[10,['cockpit_anchor','wheel_front_left','wheel_rear_left','rider','handlebar']]]){const data=await readFile(`public/rally/${id===9?'v51':'v5'}/car-${id}.glb`),json=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)));assert.ok(data.length<300000);for(const name of names)assert.ok(json.nodes.some(n=>new RegExp('^'+name+'(?:[_.]?[0-9]+)?$').test(n.name)),name);const tris=json.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+json.accessors[p.indices].count/3,0);assert.ok(tris<15000);console.log(id,data.length,tris);}
 });
 test('special scenery and lighting stay bounded in every supported condition',async()=>{
- const {specialScenery}=await load('components/rally/special-scenery.ts'),{lighting}=await load('components/rally/conditions.ts');
+ const {specialScenery}=await load('components/rally/special-scenery.ts'),{lighting}=await load('components/rally-core/conditions.ts');
  for(const stage of ['neon','mx'])for(const reverse of [false,true])for(const weather of ['clear','rain','fog'])for(const timeOfDay of S.timesOfDay){const selection={stage,weather,reverse,timeOfDay},p=lighting(selection);assert.ok(p.ambient>=.5);assert.ok(p.near<p.far);const scene=specialScenery(selection,S.stagePoints(selection),()=>false);let lights=0,meshes=0;scene.traverse(o=>{if(o.isLight)lights++;if(o.isMesh)meshes++;});assert.equal(lights,0);assert.ok(meshes<=(stage==='neon'?4:50));scene.traverse(o=>{if(o.isMesh)assert.ok(o.isInstancedMesh);});}
 });
 test('special previews and cockpit assets are complete and lightweight',async()=>{

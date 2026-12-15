@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {TrialDust} from './clay-trial-atmosphere';
 import {TrialFocus} from './clay-trial-focus';
-import {TrialWater} from './clay-trial-water';
+import {TrialWater} from '../rally-core/clay-trial-water';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {TrialDrive,TrialTerrain,terrainHeight,puddleRadius} from './clay-trial-physics';
 export function createTrial(element:HTMLElement,report:(text:string)=>void){

@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from "three";
-import { replayPose, type Replay } from "../rally/replay";
+import { replayPose, type Replay } from "../rally-core/replay";
 
 // Fixed roadside camera stations. Pan from one position through the pass.
 // Choose the outside of each bend from the recorded path.

@@ -6,9 +6,9 @@ const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.ESN
 const uri=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 import {moduleUrl} from "./rally-test-loader.mjs";
 import {resolve} from "node:path";
-const stageUri=await moduleUrl(resolve('components/rally/stages.ts'));
+const stageUri=await moduleUrl(resolve('components/rally-core/stages.ts'));
 const {stages,stagePoints,checkpointIndices}=await import(stageUri);
-const {advanceCheckpoints,forwardGateCrossing,CheckpointNotifications}=await import(uri(compile(await readFile('components/rally/checkpoints.ts','utf8'))));
+const {advanceCheckpoints,forwardGateCrossing,CheckpointNotifications}=await import(uri(compile(await readFile('components/rally-core/checkpoints.ts','utf8'))));
 test('all 24 routes accept centreline and wide on-road passes exactly once',()=>{
  for(const stage of stages.filter(s=>!['neon','mx'].includes(s.id)))for(const weather of stage.conditions)for(const reverse of [false,true])for(const offset of [0,4.5,-4.5]){
   const points=stagePoints({stage:stage.id,weather,reverse});

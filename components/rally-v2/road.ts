@@ -1,5 +1,5 @@
 import type { Vector3 } from "three";
-import { courseScale, type StageSelection } from "../rally/stages";
+import { courseScale, type StageSelection } from "../rally-core/stages";
 import { valueNoise } from "./noise";
 
 export const surfaces = {

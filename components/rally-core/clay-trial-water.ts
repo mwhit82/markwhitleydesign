@@ -1,5 +1,4 @@
 import * as T from 'three';
-import type {TrialTerrain} from './clay-trial-physics';
 /** One throttled planar reflection shared by the two shallow pools. */
 export class TrialWater {
  readonly group=new T.Group();
@@ -11,7 +10,7 @@ export class TrialWater {
  private waveData=Array.from({length:32},()=>new T.Vector4(0,0,5,0));
  private uniforms={reflection:{value:this.target.texture},reflectionMatrix:{value:this.matrix},time:{value:0},eye:{value:new T.Vector3()},tint:{value:new T.Color('#667c80')},waves:{value:this.waveData},sun:{value:new T.Vector3(-.4,.8,-.2).normalize()}};
  private center=new T.Vector3();
- constructor(puddles:TrialTerrain['puddles'],private focusPools=false){
+ constructor(puddles:{x:number;z:number;rx:number;rz:number;level:number;depth:number}[],private focusPools=false){
   if(focusPools)this.target.setSize(256,256);
   for(const p of puddles){const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:this.uniforms,vertexShader:`
    varying vec3 world; varying vec2 local; varying vec4 reflectionUv; uniform mat4 reflectionMatrix;

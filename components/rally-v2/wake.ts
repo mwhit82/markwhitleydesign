@@ -1,6 +1,6 @@
 import * as T from "three";
-import type { RallyWorld } from "../rally/world";
-import { insidePuddle, type Puddle } from "../rally/puddles";
+import type { RallyWorld } from "./world";
+import { insidePuddle, type Puddle } from "../rally-core/puddles";
 import { surfaces } from "./road";
 import {windScale} from "./air";
 import { valueNoise } from "./noise";

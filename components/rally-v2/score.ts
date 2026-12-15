@@ -1,4 +1,4 @@
-import type { RaceResult } from "../rally/leaderboard";
+import type { RaceResult } from "./leaderboard";
 
 export function validAlias(name: string) {
   return /^[\p{L}\p{N} _.-]{2,20}$/u.test(name.trim());

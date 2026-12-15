@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { StageSelection } from "../rally/stages";
+import type { StageSelection } from "../rally-core/stages";
 import { surfaces } from "./road";
 import { valueNoise } from "./noise";
 

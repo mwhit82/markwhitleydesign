@@ -1,6 +1,6 @@
-import { formatTime } from "../rally/data";
+import { formatTime } from "../rally-core/data";
 import { useMemo } from "react";
-import type { StageSelection } from "../rally/stages";
+import type { StageSelection } from "../rally-core/stages";
 import { medals, targets, total, type recordFinish } from "./competition";
 import s from "./seasons.module.css";
 

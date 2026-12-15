@@ -7,7 +7,7 @@ import ts from "typescript";
 import * as crypto from "node:crypto";
 
 const load = async (name) => import(await moduleUrl(resolve(name + ".ts")));
-const stages = await load("components/rally/stages");
+const stages = await load("components/rally-core/stages");
 const { SeasonalSound, playlist } = await load("components/rally-v2/sound");
 const selection = {
   stage: "forest",
@@ -115,7 +115,7 @@ test("V2 clean runs, weekly and personal ranks, leader replay and one-time submi
     edition: await load("lib/rally/edition"),
     period: await load("lib/rally/period"),
     validation: await load("lib/rally/validation"),
-    replay: await load("components/rally/replay"),
+    replay: await load("components/rally-core/replay"),
   };
   async function route(name) {
     const js = ts.transpileModule(
@@ -207,7 +207,7 @@ test("Tour resumes in order with the same car and saves aggregate and splits", a
   const { recordFinish, profile, tourStage } = await load(
     "components/rally-v2/competition",
   );
-  const { presets } = await load("components/rally-v2/destinations");
+  const { presets } = await load("components/rally-core/destinations");
   const values = new Map(),
     old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {

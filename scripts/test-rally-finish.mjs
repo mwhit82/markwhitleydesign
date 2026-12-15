@@ -323,10 +323,10 @@ test("Trackside cameras hold each shot, slow at jumps and normalise on flat grou
 });
 
 test("The cabinet recognises existing personal bests once per course and keeps Classic separate", async (t) => {
-  const { presets } = await load("destinations");
+  const { presets } = await load("../rally-core/destinations");
   const { cabinet } = await load("competition");
   const { boardKey } = await import(
-    await moduleUrl(resolve("components/rally/stages.ts"))
+    await moduleUrl(resolve("components/rally-core/stages.ts"))
   );
   const saved = globalThis.localStorage;
   t.after(() => {
@@ -351,7 +351,7 @@ test("The cabinet recognises existing personal bests once per course and keeps C
 
 test("Haze stays at the same depth relative to the driver across replay cuts", async () => {
   const { daylight, followHaze } = await load("daylight");
-  const { presets } = await load("destinations");
+  const { presets } = await load("../rally-core/destinations");
   const camera = new T.OrthographicCamera();
   const fog = new T.Fog(0xffffff);
   const car = new T.Vector3(64, 15, -40);

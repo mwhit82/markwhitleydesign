@@ -1,9 +1,9 @@
 import {periodBoardKey,readBoardWindow} from "../../../../lib/rally/period";
 import {competition,supportsStage} from '../../../../lib/rally/edition';
 import { configured, player, redis } from '../../../../lib/rally/store';
-import { validSelection, boardKey } from '../../../../components/rally/stages';
+import { validSelection, boardKey } from '../../../../components/rally-core/stages';
 import { validCar } from '../../../../lib/rally/validation';
-import { matchingReplay } from '../../../../components/rally/replay';
+import { matchingReplay } from '../../../../components/rally-core/replay';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 // Read the leader, metadata and recording atomically so a concurrent PB cannot mix runs.

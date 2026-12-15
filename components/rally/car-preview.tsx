@@ -2,8 +2,8 @@
 import {useEffect,useRef,useState} from 'react';
 import * as T from 'three';
 import {loadVehicle} from './vehicle-visual';
-import {releaseVisual} from './visual-resources';
-import {cars} from './data';
+import {releaseVisual} from '../rally-core/visual-resources';
+import {cars} from '../rally-core/data';
 
 /** One on-demand renderer for the open selector; no animation loop or shadows. */
 export function CarPreview({car}:{car:number}){

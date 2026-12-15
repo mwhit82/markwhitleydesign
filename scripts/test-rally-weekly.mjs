@@ -67,7 +67,7 @@ test('stale weekly pagination and invalid period are rejected before reading rec
  }
  assert.equal(commands.length,0);
 });
-const {stagePoints}=await import(await moduleUrl(resolve('components/rally/stages.ts')));
+const {stagePoints}=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));
 test('verified submission writes all-time and run-start weekly boards in one atomic operation',async()=>{
  const choice={stage:'forest',weather:'clear',reverse:false};
  const points=stagePoints(choice);let time=0;

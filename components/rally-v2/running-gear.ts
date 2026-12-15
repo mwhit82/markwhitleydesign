@@ -1,6 +1,6 @@
 import {character} from "./driving";
 import * as T from "three";
-import type { RallyWorld } from "../rally/world";
+import type { RallyWorld } from "./world";
 
 // Calculate the moving parts once, before steering, body roll or garage orbit.
 // Older imports have a reversed, non-uniformly scaled parent.

@@ -1,4 +1,4 @@
-import type { Mode } from "./data";
+import type { Mode } from "../rally-core/data";
 
 export type DriveSound = {
   speed: number;
@@ -50,14 +50,6 @@ export class RallyAudio {
   private ambience = new Audio("/rally/forest-birds.wav");
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  // A separate tap ahead of the music and voice mix. No microphone access.
-  clipAudio(){
-    const engine=this.sound?.engine,ctx=this.context;
-    if(!engine||!ctx||ctx.state!=="running"||!ctx.createMediaStreamDestination)return;
-    const output=ctx.createMediaStreamDestination();
-    engine.connect(output);
-    return {track:output.stream.getAudioTracks()[0],disconnect:()=>engine.disconnect(output)};
-  }
   private buffers = new Map<string, AudioBuffer>();
   private preload: Promise<Map<string, ArrayBuffer> | null>;
   private decoding: Promise<void> | null = null;
@@ -83,14 +75,12 @@ export class RallyAudio {
   private playing = false;
   private recovering=false;
   private car = 0;
-  private modelIndex=0;
   private indoor=false;
   private mode: Mode = "garage";
   // The render loop only publishes these numbers. Audio work is bounded to 20 Hz.
-  replayMotor=false;
   drive: DriveSound = { speed: 0, throttle: 0, brake: 0, sliding: false };
 
-  constructor(private onError: () => void, private onPlayback: (active:boolean)=>void = ()=>{}, private sound?: import("../rally-v2/sound").SeasonalSound) {
+  constructor(private onError: () => void, private onPlayback: (active:boolean)=>void = ()=>{}) {
     this.ambience.loop = true;
     this.ambience.preload = "auto";
     this.ambience.load();
@@ -168,7 +158,6 @@ export class RallyAudio {
       this.master = this.context.createGain();
       this.master.gain.value = 0.45;
       this.master.connect(this.context.destination);
-      this.sound?.connect(this.context,this.master);
       this.voiceBus=this.context.createGain();this.voiceBus.gain.value=.50;this.voiceBus.connect(this.master);
     }
     this.decoding ??= this.decode();
@@ -234,15 +223,8 @@ export class RallyAudio {
       source.loop = true;
       const gain = context.createGain();
       gain.gain.value = 0;
-      if(this.sound && name.endsWith("-load") && context.createBiquadFilter){
-        const exhaust=context.createBiquadFilter();
-        exhaust.type="peaking";
-        exhaust.frequency.value=[125,330,190,460,98,620,810,545][this.modelIndex]??260;
-        exhaust.gain.value=this.modelIndex===4?5:3.6;
-        exhaust.Q.value=1.35;
-        source.connect(exhaust).connect(gain);
-      }else source.connect(gain);
-      gain.connect(this.sound?.engine??this.master!);
+      source.connect(gain);
+      gain.connect(this.master!);
       source.start();
       return { source, gain };
     });
@@ -256,8 +238,8 @@ export class RallyAudio {
   }
 
   setEnvironment(stage: string) {
-    this.indoor=stage==="kart";this.ambience.volume=this.sound ? .29 : 1;
-    const next = ["nyc","neon"].includes(stage) ? "/rally/nyc-ambience.wav" : stage === "forest" || (!this.sound && stage === "alpine") || ["kart","mx"].includes(stage) ? "/rally/forest-birds.wav" : "/rally/open-wind.wav";
+    this.indoor=stage==="kart";this.ambience.volume=1;
+    const next = ["nyc","neon"].includes(stage) ? "/rally/nyc-ambience.wav" : stage === "forest" || stage === "alpine" || ["kart","mx"].includes(stage) ? "/rally/forest-birds.wav" : "/rally/open-wind.wav";
     if (this.ambience.getAttribute("src") === next) return;
     this.ambience.pause();
     this.ambience.src=next;
@@ -265,13 +247,12 @@ export class RallyAudio {
     if(this.playing||this.enabling) this.playAmbience();
   }
   setCar(car: number) {
-    this.modelIndex=car;
     this.car = [0,1,2,3,1,3,2,0,4,5,6][car]??0;
     if (this.playing) this.installLayers();
   }
   private crowdSource(name:string,volume:number,loop=false):Layer|null{
     if(!this.context||!this.master||!this.buffers.has(name))return null;
-    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=this.buffers.get(name)!;source.loop=loop;gain.gain.value=volume;source.connect(gain);gain.connect(name.startsWith("crowd-")&&this.sound?.crowd?this.sound.crowd:this.master);source.start();return {source,gain};
+    const source=this.context.createBufferSource(),gain=this.context.createGain();source.buffer=this.buffers.get(name)!;source.loop=loop;gain.gain.value=volume;source.connect(gain);gain.connect(this.master);source.start();return {source,gain};
   }
   private cheer(name:string,volume:number){
     if(!this.playing)return;
@@ -294,10 +275,7 @@ export class RallyAudio {
     for(const [i,clip] of clips.slice(0,2).entries()){
       const name=`voice-${i&&clip!=="finish"?"into-":""}${clip}`,buffer=this.buffers.get(name);if(!buffer)continue;
       const source=this.context.createBufferSource();source.buffer=buffer;source.connect(this.voiceBus);this.voiceLayers.push(source);
-      source.onended=()=>{source.disconnect();this.voiceLayers=this.voiceLayers.filter(l=>l!==source);};const urgent=this.sound&&/^(hairpin|1-|2-)/.test(clip);
-      const rate=urgent?1.065:this.sound&&i?1.035:1;
-      if(this.sound)source.playbackRate.value=rate;
-      source.start(at);at+=buffer.duration/rate+(urgent?.07:.13);
+      source.onended=()=>{source.disconnect();this.voiceLayers=this.voiceLayers.filter(l=>l!==source);};source.start(at);at+=buffer.duration+.13;
     }
     if(this.diagnostics.firstVoiceMs===null&&this.voiceLayers.length){this.diagnostics.firstVoiceMs=performance.now()-began;performance.mark('rally-first-codriver-call');}
   }
@@ -320,10 +298,8 @@ export class RallyAudio {
   }
   private update() {
     if (!this.playing || !this.context || this.layers.length !== 4) return;
-    const motorMode=this.replayMotor&&this.mode==="finished"?"race":this.mode;
-    const mix = soundMix(this.drive, motorMode, this.car);
+    const mix = soundMix(this.drive, this.mode, this.car);
     const time = this.context.currentTime;
-    this.sound?.mix(mix,this.drive,motorMode,this.modelIndex,this.voiceLayers.length>0);
     this.layers[0].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[1].source.playbackRate.setTargetAtTime(mix.rate, time, 0.09);
     this.layers[0].gain.gain.setTargetAtTime(mix.idle, time, 0.08);
@@ -332,13 +308,9 @@ export class RallyAudio {
     this.layers[3].source.playbackRate.setTargetAtTime(mix.rate,time,.14);
     this.layers[3].gain.gain.setTargetAtTime(mix.lift,time,.12);
     const celebration=this.mode==='celebrating'||this.mode==='finished';
-    const crowd=motorMode==='race'?crowdLevel(this.crowdDistance):celebration?.04*Math.max(0,Math.min(1,(this.finishUntil-time)/3)):0;
-    this.crowdLoop?.gain.gain.setTargetAtTime(this.sound?crowd*(1+.28*Math.min(1,this.drive.speed/24)):crowd,time,this.sound?.16:.3);
-    if(motorMode==='race'&&this.crowdDistance<25&&time>=this.nextCheer){
-      const excitement=this.sound&&this.drive.speed>10&&(this.drive.sliding||(this.drive.corner??0)>.7);
-      this.nextCheer=time+(excitement?4:7);
-      this.cheer('crowd-cheer',crowdLevel(this.crowdDistance)*(excitement?1.95:1.4));
-    }
+    const crowd=this.mode==='race'?crowdLevel(this.crowdDistance):celebration?.04*Math.max(0,Math.min(1,(this.finishUntil-time)/3)):0;
+    this.crowdLoop?.gain.gain.setTargetAtTime(crowd,time,.3);
+    if(this.mode==='race'&&this.crowdDistance<25&&time>=this.nextCheer){this.nextCheer=time+7;this.cheer('crowd-cheer',crowdLevel(this.crowdDistance)*1.4);}
     if(celebration)for(const layer of this.cheers)layer.gain.gain.setTargetAtTime(this.finishGain*Math.max(0,Math.min(1,(this.finishUntil-time)/2)),time,.3);
   }
   pause() {
@@ -350,7 +322,6 @@ export class RallyAudio {
     if (this.interval !== null) window.clearInterval(this.interval);
     this.interval = null;
     this.ambience.pause();
-    this.sound?.silence();
     if(this.context){for(const layer of [...this.layers,...this.cheers,...(this.crowdLoop?[this.crowdLoop]:[])]){layer.gain.gain.cancelScheduledValues(this.context.currentTime);layer.gain.gain.setValueAtTime(0,this.context.currentTime);}}
     if (this.context?.state === "running")
       void this.context.suspend().catch(() => {});
@@ -358,7 +329,6 @@ export class RallyAudio {
   dispose() {
     this.disposed = true;
     this.pause();
-    this.sound?.dispose();
     this.abort.abort();
     for (const layer of this.layers) {
       layer.source.stop();

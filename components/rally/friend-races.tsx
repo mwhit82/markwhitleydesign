@@ -1,16 +1,16 @@
 'use client';
-import {stageVehicle,compatibleCar} from './stages';
+import {stageVehicle,compatibleCar} from '../rally-core/stages';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {RallyWorld} from './world';
 import type {RaceRoom,LivePose} from './room-types';
-import {lapCount,isCircuit,boardKey,trackName,timeNames,timeOfDay,weatherNames,type StageSelection} from './stages';
-import {cars,formatTime} from './data';
-import styles from './rally.module.css';
-import {HudIcon} from './ui';
+import {lapCount,isCircuit,boardKey,trackName,timeNames,timeOfDay,weatherNames,type StageSelection} from '../rally-core/stages';
+import {cars,formatTime} from '../rally-core/data';
+import styles from '../rally-core/rally.module.css';
+import {HudIcon} from '../rally-core/ui';
 import {SelectionCard} from './selection-card';
 import {CarPreview} from './car-preview';
 import {previewImage} from './preview-manifest';
-import {stages,stageDefinition,stageTimes,trackNames} from './stages';
+import {stages,stageDefinition,stageTimes,trackNames} from '../rally-core/stages';
 const rivalColors=['#68c4d0','#e6ad5c','#cfa1e2','#a8ce78'];
 type Session={room:RaceRoom;id:string;token:string};
 export function FriendRaces({openRequest,world,selection,car,ready,mode,onSetup,onActive}:{openRequest:number;world:()=>RallyWorld|null;selection:StageSelection;car:number;ready:boolean;mode:string;onSetup:(s:StageSelection,car:number)=>void;onActive:(active:boolean)=>void}){

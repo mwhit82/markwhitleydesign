@@ -1,8 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- Pre-sized local WebP screenshots, no image service required. */
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {HudIcon} from './ui';
-import styles from './rally.module.css';
+import {HudIcon} from '../rally-core/ui';
+import styles from '../rally-core/rally.module.css';
 export type CardOption={value:string;label:string;detail:string;selected:boolean;image:string;icon?:string};
 export function SelectionCard({title,options,onSelect,onClose,renderPreview}:{title:string;options:CardOption[];onSelect:(value:string)=>void;onClose:()=>void;renderPreview?:(value:string)=>ReactNode}){
  const [index,setIndex]=useState(Math.max(0,options.findIndex(o=>o.selected))),[failed,setFailed]=useState(false);const start=useRef<number|null>(null);const option=options[index];const step=(d:number)=>setIndex(i=>(i+d+options.length)%options.length);

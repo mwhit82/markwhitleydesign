@@ -1,14 +1,13 @@
-import { formatTime } from "../rally/data";
-import type { CheckpointNotice } from "../rally/checkpoints";
-import type { RaceStats } from "../rally/hud-store";
-import { HudIcon } from "../rally/ui";
+import { formatTime } from "../rally-core/data";
+import type { CheckpointNotice } from "../rally-core/checkpoints";
+import type { RaceStats } from "./hud-store";
+import { HudIcon } from "../rally-core/ui";
 import styles from "./seasons.module.css";
 
 type Props = {
   freePlay?: boolean;
   stats: RaceStats;
   best: number;
-  laps: number;
   practice: boolean;
   checkpoint?: CheckpointNotice;
   notice: string;
@@ -22,7 +21,6 @@ export function Instruments({
   freePlay,
   stats,
   best,
-  laps,
   practice,
   checkpoint,
   notice,
@@ -44,14 +42,7 @@ export function Instruments({
         <div className={styles.timing}>
           <div className={styles.chrono}>
             <div className={styles.clockLabel}>
-              {laps > 1 ? "Race time" : "Stage time"}
-              {practice ? (
-                <b>Practice</b>
-              ) : laps > 1 ? (
-                <b>
-                  Lap {stats.lap}/{laps}
-                </b>
-              ) : null}
+              Stage time {practice && <b>Practice</b>}
             </div>
             <strong>{formatTime(stats.time)}</strong>
             <button
@@ -140,18 +131,73 @@ const arrows = [
 ];
 function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
   const { side, grade, metres } = turn;
-  if(turn.returnAngle!==undefined)return <div className={styles.turnPanel} role="img" aria-label={`Rejoin stage in ${metres} metres`}>
-  <svg viewBox="0 0 100 100"><path d="M50 57V12M30 34L50 12L70 34" transform={`rotate(${turn.returnAngle} 50 35)`} stroke="var(--accent)" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" style={{filter:"drop-shadow(0 1px 2px #000)"}}/>
-  <text x="50" y="85" fontSize="21" fontWeight="900" textAnchor="middle" fill="white">Rejoin</text></svg></div>;
+  if (turn.returnAngle !== undefined)
+    return (
+      <div
+        className={styles.turnPanel}
+        role="img"
+        aria-label={`Rejoin stage in ${metres} metres`}
+      >
+        <svg viewBox="0 0 100 100">
+          <path
+            d="M50 57V12M30 34L50 12L70 34"
+            transform={`rotate(${turn.returnAngle} 50 35)`}
+            stroke="var(--accent)"
+            strokeWidth="9"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            style={{ filter: "drop-shadow(0 1px 2px #000)" }}
+          />
+          <text
+            x="50"
+            y="85"
+            fontSize="21"
+            fontWeight="900"
+            textAnchor="middle"
+            fill="white"
+          >
+            Rejoin
+          </text>
+        </svg>
+      </div>
+    );
   const label = grade ? side + " " + grade : "hairpin " + side;
   return (
     <div
       className={styles.turnPanel}
-      data-turn={label} data-brake={turn.urgent}
+      data-turn={label}
+      data-brake={turn.urgent}
       role="img"
-      aria-label={`${label} in ${metres} metres${turn.urgent?", brake":""}${turn.after?", then "+turn.after.side+" "+(turn.after.grade||"hairpin"):""}`}
+      aria-label={`${label} in ${metres} metres${turn.urgent ? ", brake" : ""}${turn.after ? ", then " + turn.after.side + " " + (turn.after.grade || "hairpin") : ""}`}
     >
-      {turn.after && <div className={styles.afterTurn}><svg viewBox="0 0 100 100" aria-hidden="true"><path d={arrows[turn.after.grade]} transform={turn.after.side==="left"?"translate(88 6) scale(-1 1)":"translate(12 6)"} stroke="white" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/><text x="50" y="95" textAnchor="middle" fontSize="31" fontWeight="900" fill="white">{turn.after.grade||"H"}</text></svg></div>}
+      {turn.after && (
+        <div className={styles.afterTurn}>
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <path
+              d={arrows[turn.after.grade]}
+              transform={
+                turn.after.side === "left"
+                  ? "translate(88 6) scale(-1 1)"
+                  : "translate(12 6)"
+              }
+              stroke="white"
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <text
+              x="50"
+              y="95"
+              textAnchor="middle"
+              fontSize="31"
+              fontWeight="900"
+              fill="white"
+            >
+              {turn.after.grade || "H"}
+            </text>
+          </svg>
+        </div>
+      )}
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <g
           fill="none"

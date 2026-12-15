@@ -1,6 +1,6 @@
 import type { Vector3 } from "three";
-import type { PaceNote } from "../rally/codriver";
-import type { Ramp } from "../rally/jumps";
+import type { PaceNote } from "../rally-core/codriver";
+import type { Ramp } from "../rally-core/jumps";
 
 export type Turn = {
   side: "left" | "right";
