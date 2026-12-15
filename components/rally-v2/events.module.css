@@ -5,23 +5,100 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.events nav,
 .goals {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   gap: 6px;
 }
-.events nav button {
-  padding: 0 10px;
-  min-height: 44px;
-  font-weight: 750;
-  border-radius: 12px;
-  font-size: clamp(12px, 3.4vw, 15px);
+.panel header h2 {
+  flex: 1;
 }
-.events nav button[aria-pressed="true"] {
-  background: #ffe0001f;
-  color: var(--accent, #ffe000);
-  border-color: currentColor;
+.panel header button {
+  display: grid;
+  place-items: center;
+}
+.choices {
+  display: grid;
+  gap: 10px;
+}
+.panel[role="dialog"][aria-label="Race modes"]
+  .events
+  .choices
+  button[data-mode-name] {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: clamp(88px, 15vh, 136px);
+  gap: 5px;
+  text-align: left;
+  padding: 16px 36px 16px 16px;
+  color: white;
+  border: var(--rally-edge);
+  border-radius: var(--rally-control);
+  text-shadow: 0 1px 6px #000;
+}
+.choices strong {
+  font-size: clamp(19px, 5vw, 26px);
+  font-weight: 950;
+  font-style: italic;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+.choices small {
+  font-size: 13px;
+  font-weight: 650;
+}
+.choices svg {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  color: var(--accent);
+}
+.recordsLink {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  min-height: 46px;
+  border-radius: var(--rally-control);
+  border: var(--rally-edge);
+  background: var(--rally-tile);
+  font-weight: 700;
+  text-align: left;
+}
+.recordsLink svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.choices button:is(:hover, :focus-visible),
+.recordsLink:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .panel[aria-label="Race modes"] {
+    width: min(750px, 100%);
+  }
+  .choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .panel[role="dialog"][aria-label="Race modes"]
+    .events
+    .choices
+    button[data-mode-name] {
+    min-height: clamp(104px, 36vh, 164px);
+    padding: 10px;
+    justify-content: flex-end;
+  }
+  .choices strong {
+    font-size: clamp(15px, 2.4vw, 21px);
+  }
+  .choices small {
+    font-size: 11px;
+  }
 }
 .events section {
   display: grid;
@@ -86,42 +163,55 @@
   color: #ffea36;
 }
 .cups {
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:6px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 .cups div {
-  padding:10px 2px;
-  text-align:center;
-  background:linear-gradient(150deg,#ffffff19,#ffffff04);
-  border:1px solid #ffffff24;
-  border-radius:14px;
+  padding: 10px 2px;
+  text-align: center;
+  background: linear-gradient(150deg, #ffffff19, #ffffff04);
+  border: 1px solid #ffffff24;
+  border-radius: 14px;
 }
 .cups img {
-  width:min(17vw,84px);
-  height:auto;
-  display:block;
-  margin:0 auto 6px;
+  width: min(17vw, 84px);
+  height: auto;
+  display: block;
+  margin: 0 auto 6px;
 }
 .events .records li {
-  align-items:center;
-  padding:10px;
+  align-items: center;
+  padding: 10px;
 }
 .records small {
-  display:block;
-  margin-top:4px;
-  color:var(--rally-muted,#dedde5);
+  display: block;
+  margin-top: 4px;
+  color: var(--rally-muted, #dedde5);
 }
 .records b {
-  text-align:right;
-  font-size:16px;
-  font-style:italic;
+  text-align: right;
+  font-size: 16px;
+  font-style: italic;
 }
 .events progress {
-  width:100%;
-  height:8px;
-  accent-color:var(--accent,#ffe000);
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent, #ffe000);
 }
-.period {display:flex;gap:8px}
-.period button {flex:1;min-height:44px;border:var(--rally-edge);border-radius:12px;background:var(--rally-tile);color:white}
-.period button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.period {
+  display: flex;
+  gap: 8px;
+}
+.period button {
+  flex: 1;
+  min-height: 44px;
+  border: var(--rally-edge);
+  border-radius: 12px;
+  background: var(--rally-tile);
+  color: white;
+}
+.period button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}

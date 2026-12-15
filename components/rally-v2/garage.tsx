@@ -159,8 +159,3 @@ export function GarageLoader({
     </div>
   );
 }
-
-export function preview(stage: string) {
-  const name = photos[stage as keyof typeof photos];
-  return name ? `/rally-v2/${name}.webp` : undefined;
-}

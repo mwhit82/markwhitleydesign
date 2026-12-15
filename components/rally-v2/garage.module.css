@@ -208,7 +208,7 @@
   }
   .picks button.car,
   .picks button.track {
-    min-height: 88px;
+    min-height: clamp(74px, calc(100dvh - 246px), 88px);
     padding: 8px;
   }
   .picks button > span {
@@ -217,7 +217,7 @@
     font-size: 12px;
   }
   .car img {
-    height: 58px;
+    height: min(58px, 15dvh);
   }
   .picks label[data-driver-name] {
     display: flex;
@@ -280,5 +280,66 @@
   }
   .picks button.car > svg {
     display: none;
+  }
+}
+
+.picks .modes {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 60px;
+  padding: 6px 10px;
+  text-align: left;
+  border: var(--rally-edge);
+  border-radius: var(--rally-control);
+  background:
+    linear-gradient(110deg, #8050d161, transparent 55%), var(--rally-tile);
+}
+.modes img {
+  width: 38px;
+  height: 38px;
+}
+.modes div {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.modes strong {
+  font-size: 17px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+.picks button.modes > svg {
+  position: static;
+  flex-shrink: 0;
+}
+.picks .modes small {
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 410px) {
+  .picks .modes {
+    gap: 6px;
+    padding: 6px;
+  }
+  .modes img {
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .picks .modes {
+    min-height: 44px;
+    padding: 4px 8px;
+  }
+  .modes img {
+    width: 30px;
+    height: 30px;
+  }
+  .modes strong {
+    font-size: 14px;
   }
 }

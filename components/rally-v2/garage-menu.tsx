@@ -19,6 +19,7 @@ type GarageProps = {
   driver: string;
   preparing: boolean;
   loadingCar: boolean;
+  openModes: (button: HTMLButtonElement) => void;
   openCars: (button: HTMLButtonElement) => void;
   setDriver: (value: string) => void;
   saveDriver: (value: string) => void;
@@ -33,6 +34,7 @@ export function GarageMenu({
   driver,
   preparing,
   loadingCar,
+  openModes,
   openCars,
   setDriver,
   saveDriver,
@@ -73,6 +75,23 @@ export function GarageMenu({
               {timeNames[timeOfDay(selection)]}
               {selection.reverse && " · Reverse"}
             </small>
+            <HudIcon name="next" />
+          </button>
+          <button
+            className={g.modes}
+            aria-haspopup="dialog"
+            onClick={(e) => openModes(e.currentTarget)}
+          >
+            <img
+              src="/rally-v2/trophies/gold-still.webp"
+              alt=""
+              width="44"
+              height="44"
+            />
+            <div>
+              <strong>Race modes</strong>
+              <small>Single race · Daily challenge · Championship</small>
+            </div>
             <HudIcon name="next" />
           </button>
           <label data-driver-name="">

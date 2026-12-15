@@ -42,7 +42,7 @@ import {
 import type { GhostSource } from "../rally-core/replay";
 import { DrivePad } from "./drive-pad";
 import { Instruments, Speedometer, PauseGlass } from "./instruments";
-import { GarageLoader, preview } from "./garage";
+import { GarageLoader } from "./garage";
 import { CarPicker } from "./car-picker";
 import { GarageMenu } from "./garage-menu";
 import seasonStyles from "./seasons.module.css";
@@ -639,29 +639,6 @@ function RallyGame() {
                 </button>
                 {
                   <button
-                    title="Events"
-                    aria-label="Events"
-                    onClick={(e) => {
-                      setupReturn.current = e.currentTarget;
-                      setEvents(true);
-                    }}
-                  >
-                    <svg
-                      width="23"
-                      height="23"
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#ffe000"
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v6m-5 1h10" />
-                    </svg>
-                  </button>
-                }
-                {
-                  <button
                     aria-label="Leaderboards"
                     title="Leaderboards"
                     onClick={() => setAllBoards(true)}
@@ -788,6 +765,10 @@ function RallyGame() {
             placeLabel={placeLabel}
             preparing={Boolean(preparing)}
             loadingCar={loadingCar}
+            openModes={(button) => {
+              setupReturn.current = button;
+              setEvents(true);
+            }}
             openCars={(button) => {
               setupReturn.current = button;
               menus.setCarPanel(true);
@@ -995,7 +976,12 @@ function RallyGame() {
         {events && (
           <Events
             car={selected}
-            preview={preview}
+            selection={selection}
+            single={() => {
+              setEvents(false);
+              if (selection.yard) changeStage(presets.Finland);
+              setSetupPanel(true);
+            }}
             close={() => setEvents(false)}
             launch={(stage, car, cup) => {
               setEvents(false);

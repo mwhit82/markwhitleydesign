@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { cars, formatTime } from "../rally-core/data";
 import {
   boardKey,
@@ -11,12 +11,19 @@ import {
 } from "../rally-core/stages";
 import { cabinet, medals, daily, profile, total, targets } from "./competition";
 import { locations, presets, destination } from "../rally-core/destinations";
+import { HudIcon } from "../rally-core/ui";
 import styles from "../rally-core/rally.module.css";
 import s from "./events.module.css";
 
 type Row = { name: string; rank: number; time: number; mine: boolean };
 
-function EventBoard({ event,weekly=false }: {weekly?:boolean; event?: ReturnType<typeof daily> }) {
+function EventBoard({
+  event,
+  weekly = false,
+}: {
+  weekly?: boolean;
+  event?: ReturnType<typeof daily>;
+}) {
   const [board, setBoard] = useState<{
     entries: Row[];
     me: Row | null;
@@ -27,7 +34,7 @@ function EventBoard({ event,weekly=false }: {weekly?:boolean; event?: ReturnType
       edition: "v2",
       ...(event
         ? { daily: event.date, car: String(event.car) }
-        : { championship: weekly?"weekly":"1" }),
+        : { championship: weekly ? "weekly" : "1" }),
     });
     for (const [key, value] of Object.entries(
       event?.selection ?? presets.Finland,
@@ -43,7 +50,7 @@ function EventBoard({ event,weekly=false }: {weekly?:boolean; event?: ReturnType
         if (!controller.signal.aborted) setBoard(null);
       });
     return () => controller.abort();
-  }, [event,weekly]);
+  }, [event, weekly]);
   if (!board)
     return (
       <p role="status">
@@ -122,16 +129,20 @@ export function Events({
   car,
   close,
   launch,
-  preview,
+  selection,
+  single,
 }: {
   car: number;
   close: () => void;
   launch: (selection: StageSelection, car: number, cup: boolean) => void;
-  preview: (stage: string) => string | undefined;
+  selection: StageSelection;
+  single: () => void;
 }) {
-  const [tab, setTab] = useState(0),
+  const [tab, setTab] = useState<
+      "Daily challenge" | "Championship" | "Records" | null
+    >(null),
     [event, setEvent] = useState(() => daily()),
-    [weekly,setWeekly]=useState(true),
+    [weekly, setWeekly] = useState(true),
     [p] = useState(profile);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -144,41 +155,113 @@ export function Events({
   const index = p.times.length % 7;
   const chosen = index ? p.car : car;
   const place = destination(stage)!;
+  const singlePlace = selection.yard ? locations[0] : destination(selection)!;
+  const singleTrack = selection.yard ? presets.Finland : selection;
+  const modes = [
+    [
+      "Single race",
+      singlePlace.name + " · " + trackName(singleTrack),
+      "/rally-v2/loading/" + singlePlace.name.toLowerCase() + ".webp",
+    ],
+    [
+      "Daily challenge",
+      place.name + " · " + trackName(stage),
+      "/rally-v2/loading/" + place.name.toLowerCase() + "-portrait.webp",
+    ],
+    [
+      "Championship",
+      index ? `Resume stage ${index + 1} of 7` : "World tour · 7 stages",
+      "/rally-v2/cover.webp",
+    ],
+  ] as const;
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef("Single race");
+  useEffect(() => {
+    const root = panel.current;
+    if (!root) return;
+    root.scrollTop = 0;
+    const target = tab
+      ? "[data-menu-back]"
+      : `[data-mode-name="${opener.current}"]`;
+    root
+      .querySelector<HTMLButtonElement>(target)
+      ?.focus({ preventScroll: true });
+  }, [tab]);
   return (
     <div className={styles.optionScrim}>
       <div
-        className={styles.optionPanel}
+        ref={panel}
+        className={styles.optionPanel + " " + s.panel}
         role="dialog"
-        aria-label="Events"
+        aria-label={tab ?? "Race modes"}
         aria-modal="true"
         data-rally-menu="true"
       >
         <header>
-          <h2>Events</h2>
-          <button aria-label="Close events" data-menu-back onClick={close}>
+          {tab && (
+            <button
+              data-menu-back
+              aria-label="Back to race modes"
+              onClick={() => setTab(null)}
+            >
+              <HudIcon name="left" />
+            </button>
+          )}
+          <h2>{tab ?? "Race modes"}</h2>
+          <button
+            aria-label="Close race modes"
+            data-menu-back={!tab || undefined}
+            onClick={close}
+          >
             ×
           </button>
         </header>
         <div className={s.events}>
-          <nav aria-label="Event type">
-            {["Daily", "Championship", "Records"].map((t, i) => (
+          {!tab ? (
+            <>
+              <div className={s.choices}>
+                {modes.map(([label, detail, image]) => (
+                  <button
+                    key={label}
+                    data-mode-name={label}
+                    data-menu-default={label === "Single race" || undefined}
+                    style={{
+                      backgroundImage: `linear-gradient(90deg,#080710df,#09081142 68%,#08071022),linear-gradient(0deg,#09081180,transparent 60%),url(${image})`,
+                      backgroundSize: "cover",
+                      backgroundPosition: "center 52%",
+                    }}
+                    onClick={() => {
+                      if (label === "Single race") single();
+                      else {
+                        opener.current = label;
+                        setTab(label);
+                      }
+                    }}
+                  >
+                    <strong>{label}</strong>
+                    <small>{detail}</small>
+                    <HudIcon name="next" />
+                  </button>
+                ))}
+              </div>
               <button
-                key={t}
-                aria-pressed={tab === i}
-                data-menu-default={i === 0 || undefined}
-                onClick={() => setTab(i)}
+                className={s.recordsLink}
+                data-mode-name="Records"
+                onClick={() => {
+                  opener.current = "Records";
+                  setTab("Records");
+                }}
               >
-                {t}
+                Trophy cabinet &amp; driver records <HudIcon name="next" />
               </button>
-            ))}
-          </nav>
-          {tab === 0 ? (
+            </>
+          ) : tab === "Daily challenge" ? (
             <>
               <section
                 style={{
                   backgroundImage:
                     "linear-gradient(110deg,#07060de8,#07060d55),url(" +
-                    (preview(stage.stage) || "/rally-v2/cover.webp") +
+                    `/rally-v2/loading/${place.name.toLowerCase()}.webp` +
                     ")",
                 }}
               >
@@ -214,7 +297,7 @@ export function Events({
               <p>Resets at midnight UK time</p>
               <EventBoard key={event.date} event={event} />
             </>
-          ) : tab === 1 ? (
+          ) : tab === "Championship" ? (
             <>
               <h3>World tour</h3>
               <b>
@@ -232,6 +315,19 @@ export function Events({
                 device within 30 days of each stage for a ranked time.
               </p>
               <b>{cars[chosen].name}</b>
+              <button
+                data-launch
+                className={styles.start}
+                onClick={() =>
+                  launch(presets[locations[index].name], chosen, true)
+                }
+              >
+                {index
+                  ? "Resume stage " + (index + 1)
+                  : p.times.length
+                    ? "New championship"
+                    : "Start championship"}
+              </button>
               <ol>
                 {locations.map((l, i) => (
                   <li key={l.name} data-current={i === p.times.length}>
@@ -250,26 +346,22 @@ export function Events({
                 Total {formatTime(total(p.times))}
                 {p.bestTotal > 0 && " · Best " + formatTime(p.bestTotal)}
               </p>
-              <button
-                data-launch
-                className={styles.start}
-                onClick={() =>
-                  launch(presets[locations[index].name], chosen, true)
-                }
-              >
-                {index
-                  ? "Resume stage " + (index + 1)
-                  : p.times.length
-                    ? "New championship"
-                    : "Start championship"}
-              </button>
               <b>Championship standings</b>
               <div className={s.period}>
-                <button aria-pressed={weekly} onClick={()=>setWeekly(true)}>This week</button>
-                <button aria-pressed={!weekly} onClick={()=>setWeekly(false)}>All time</button>
+                <button aria-pressed={weekly} onClick={() => setWeekly(true)}>
+                  This week
+                </button>
+                <button aria-pressed={!weekly} onClick={() => setWeekly(false)}>
+                  All time
+                </button>
               </div>
-              {weekly&&<p>Start all seven stages in the same week to enter. Resets Monday at midnight UK time.</p>}
-              <EventBoard key={String(weekly)} weekly={weekly}/>
+              {weekly && (
+                <p>
+                  Start all seven stages in the same week to enter. Resets
+                  Monday at midnight UK time.
+                </p>
+              )}
+              <EventBoard key={String(weekly)} weekly={weekly} />
             </>
           ) : (
             <>

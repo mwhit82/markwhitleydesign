@@ -978,7 +978,7 @@
   }
 }
 
-.preview [data-mode][data-quality] [aria-label="Events"] button[data-launch] {
+.preview [data-mode][data-quality] :is([aria-label="Daily challenge"], [aria-label="Championship"]) button[data-launch] {
   background: var(--accent);
   color: #080808;
   justify-content: center;
