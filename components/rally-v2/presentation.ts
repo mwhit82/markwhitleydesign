@@ -374,7 +374,7 @@ export class SeasonalPresentation {
     w: RallyWorld,
     road: T.Mesh,
     base: T.Mesh | undefined,
-    fallback: T.Object3D[],
+    fallback: T.Group,
     fx: SurfaceEffects,
     sun: T.DirectionalLight,
     hemi: T.HemisphereLight,
@@ -682,13 +682,11 @@ export class SeasonalPresentation {
       this.hidden.push(this.shallows.sheets);
     }
     const generation = this.generation;
-    this.ready = fieldLibrary()
+    const isCurrent = () => generation === this.generation && !w.disposed && w.mode === "garage";
+    this.ready = fieldLibrary(isCurrent)
       .then((lib) => {
-        if (
-          generation !== this.generation ||
-          w.disposed ||
-          w.mode !== "garage"
-        ) {
+        if (!lib) return;
+        if (!isCurrent()) {
           discardField(lib);
           return;
         }
@@ -715,12 +713,8 @@ export class SeasonalPresentation {
           if (bank instanceof T.Mesh) shareGroundShade(bank, shade, extent);
         }
         finish.map.needsUpdate = true;
-        for (const o of fallback) {
-          if (w.miniature.mobile) {
-            o.removeFromParent();
-            w.release(o);
-          } else o.visible = false;
-        }
+        fallback.removeFromParent();
+        w.release(fallback);
         w.root.add(this.field.group);
         // Tiny roadside debris is subpixel in the reflected camera.
         for (const cell of this.field.cells)

@@ -658,7 +658,7 @@ async function checkScenery(mobile) {
               mesh.instanceMatrix.version,
               mesh.instanceColor.version,
             ];
-            scatter.select(field.projection, detail ? 5 : 1);
+            scatter.select(field.visibility.projection, detail ? 5 : 1);
             assert.deepEqual(
               [mesh.instanceMatrix.version, mesh.instanceColor.version],
               versions,

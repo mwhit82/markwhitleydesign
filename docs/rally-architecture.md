@@ -50,4 +50,8 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 
 The frame loop uses instance-owned simulation, input and camera objects. Keep storage reads, score requests and result updates outside the per-frame work. The HUD subscribes to its own store. Preserve this boundary when changing the menu.
 
-For the next profiling pass, measure repeated destination changes on physical iOS devices. Stage selection builds fallback scenery, then installs a detailed field once the library loads. Mobile releases the fallback objects while desktop hides them. Compare peak GPU resources and first-race frame times before changing either path. In `landscape.ts`, isolate field construction from the visibility and detail updates so each can be measured separately.
+Stage selection builds a temporary group of props in `stage-scenery.ts`. Keep its materials independent of shared stage textures so the entire group can be released after detailed scenery loads on either device class. A failed load leaves the group in place. The field library shares the download across selections and checks that the stage is still current before and after parsing.
+
+`landscape.ts` builds the field and advances wind, traffic and tyre trails. `field-visibility.ts` handles the terrain window, camera margins, speed-dependent density and partial instance uploads. Call `invalidate()` when a canopy atlas becomes available, even if the camera is stationary.
+
+When profiling destination changes, compare the same stage after a full rotation through all seven locations. Check scene object counts, geometry and texture counts, and first-race frame times separately. Desktop browser touch emulation does not measure physical iOS GPU performance.

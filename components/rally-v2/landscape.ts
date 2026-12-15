@@ -5,7 +5,7 @@ import { windScale } from "./air";
 import { canyonLandmark, desertProp, sandstoneGrain, shadeCanyon } from "./badlands";
 import { Model,spectatorRail } from "./park";
 import { groundContacts, shadeDirect, sunlightShadows, tuft } from "./undergrowth";
-import { TerrainWindow } from "./terrain-window";
+import {FieldVisibility, Scatter, type Cell} from "./field-visibility";
 import { valueNoise } from "./noise";
 import { landmark, hillsideDetails } from "./landmarks";
 import { courseScale, mountainStage } from "../rally-core/stages";
@@ -368,7 +368,7 @@ function gridPosition(value: number) {
 }
 
 let library: Promise<ArrayBuffer> | undefined;
-export async function fieldLibrary() {
+export async function fieldLibrary(isCurrent: () => boolean) {
   if (!library)
     library = fetch("/rally-v2/field.glb", {
       signal: AbortSignal.timeout(9000),
@@ -381,8 +381,9 @@ export async function fieldLibrary() {
         library = undefined;
         throw e;
       });
-  return (await new GLTFLoader().parseAsync((await library).slice(0), ""))
-    .scene;
+  const buffer = await library;
+  if (!isCurrent()) return;
+  return (await new GLTFLoader().parseAsync(buffer.slice(0), "")).scene;
 }
 
 type Placement = {
@@ -393,96 +394,6 @@ type Placement = {
   angle: number;
   tint: number;
 };
-type Cell = {
-  mesh: T.InstancedMesh;
-  canopy?: T.InstancedMesh;
-  x: number;
-  z: number;
-  detail: boolean;
-  count: number;
-  shadow: boolean;
-  scatter?: Scatter;
-};
-// One GPU batch per ground-cover species. Compact the original transforms
-// into the visible prefix, leaving a margin for camera lead and steering.
-class Scatter {
-  private transforms: Float32Array;
-  private colors: Float32Array;
-  private bounds: Float32Array;
-  private order: Int32Array;
-  constructor(
-    private mesh: T.InstancedMesh,
-    useBounds = false,
-  ) {
-    this.transforms = new Float32Array(mesh.instanceMatrix.array);
-    this.colors = new Float32Array(mesh.instanceColor!.array);
-    // Large props vary widely in size. Bake individual bounds once so a
-    // single tall cactus doesn't expand the whole batch's visibility margin.
-    this.bounds = new Float32Array(mesh.count * 4);
-    this.order = new Int32Array(mesh.count).fill(-1);
-    const sphere = new T.Sphere(), matrix = new T.Matrix4();
-    for (let i = 0; i < mesh.count; i++) {
-      if (useBounds) {
-        mesh.getMatrixAt(i, matrix);
-        sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
-        sphere.center.toArray(this.bounds, i * 4);
-        this.bounds[i * 4 + 3] = sphere.radius + 3;
-      } else {
-        this.bounds.set(this.transforms.subarray(i * 16 + 12, i * 16 + 15), i * 4);
-        this.bounds[i * 4 + 3] = 4.9;
-      }
-    }
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
-  }
-  select(projection: T.Matrix4, stride: number, leadX=0, leadY=0) {
-    const m = projection.elements,
-      src = this.transforms,
-      dst = this.mesh.instanceMatrix;
-    const rgb = this.mesh.instanceColor!,
-      scaleX = Math.hypot(m[0], m[4], m[8]),
-      scaleY = Math.hypot(m[1], m[5], m[9]);
-    let count = 0, first = Infinity, last = -1;
-    const bounds = this.bounds;
-    for (let k = 0; k < bounds.length; k += stride * 4) {
-      const x = bounds[k], y = bounds[k + 1], z = bounds[k + 2], margin = bounds[k + 3];
-      if (
-        Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12]-leadX) > 1 + Math.abs(leadX) + margin * scaleX ||
-        Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13]-leadY) > 1 + Math.abs(leadY) + margin * scaleY
-      )
-        continue;
-      // Static placements keep the same matrix and tint until a different
-      // instance takes their slot. Avoid uploading untouched batches.
-      if (this.order[count] === k) {
-        count++;
-        continue;
-      }
-      this.order[count] = k;
-      first = Math.min(first, count);
-      last = count;
-      const i = k * 4;
-      for (let j = 0; j < 16; j++) dst.array[16 * count + j] = src[i + j];
-      const c = (i / 16) * 3;
-      rgb.setXYZ(
-        count++,
-        this.colors[c],
-        this.colors[c + 1],
-        this.colors[c + 2],
-      );
-    }
-    this.mesh.count = count;
-    if (last < 0) return;
-    for (const attr of [dst, rgb]) {
-      // A culled mesh can still have a pending upload from a previous frame.
-      const pending = attr.updateRanges[0];
-      const start = Math.min(first * attr.itemSize, pending?.start ?? Infinity);
-      const end = Math.max((last + 1) * attr.itemSize, pending ? pending.start + pending.count : 0);
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(start, end - start);
-      attr.needsUpdate = true;
-    }
-  }
-}
 const groundCover = /^(grass|sedge|straw|flowers|agave|grit|bracken|fern)$/;
 const botanical =
   /^(beech|fir|frost|maple|grass|sedge|straw|flowers|agave|bracken|fern)$/;
@@ -494,11 +405,7 @@ export class Field {
   wind = { value: 0 };
   readonly cloudTime={value:0};
   private driver = { value: new T.Vector3() };
-  private projection = new T.Matrix4();
-  private currentProjection = new T.Matrix4();
-  private lastX = Infinity;
-  private groundWindow?: TerrainWindow;
-  private lastZ = Infinity;
+  readonly visibility: FieldVisibility;
   private traffic?: (time: number, x: number) => void;
   readonly chimneys: T.Vector3[] = [];
   readonly bridges: T.Vector3[] = [];
@@ -509,7 +416,6 @@ export class Field {
   resetTrail() {
     for (const sample of this.trail.value) sample.w = 0;
   }
-  private low = false;
   // Static sightline and passing-audio proxies. Only nearby props participate.
   private readonly markers: {x:number;z:number;roof:number;r:number}[]=[];
   clearance(x:number,z:number) {
@@ -529,7 +435,6 @@ export class Field {
     return (1-Math.sqrt(closest)/12)*pan;
   }
   private readonly exposure={value:new T.Vector3()};
-  private detailStep=1;
   private readonly mobile: boolean;
   constructor(
     world: RallyWorld,
@@ -543,8 +448,7 @@ export class Field {
     wear?: T.DataTexture,
   ) {
     this.mobile = !!world.miniature?.mobile;
-    if (this.mobile && base.geometry instanceof T.PlaneGeometry)
-      this.groundWindow = new TerrainWindow(base.geometry);
+    this.visibility = new FieldVisibility(this.mobile, this.cells, base.geometry);
     const index = new RouteIndex(world.points),
       random = randomSource(1848);
     const buckets = new Map<string, { key: string; items: Placement[] }>();
@@ -1271,7 +1175,7 @@ export class Field {
         const map = new T.TextureLoader().load(
           "/rally-v2/" + (sakura ? "sakura" : key) + ".webp",
           () => {
-            this.lastX = Infinity;
+            this.visibility.invalidate();
             ready();
           },
           undefined,
@@ -1514,12 +1418,6 @@ export class Field {
   ) {
     if(velocity && dt>0 && !low) this.exposure.value.copy(velocity).multiplyScalar(.009*T.MathUtils.smoothstep(velocity.lengthSq(),225,850));
     else this.exposure.value.setScalar(0);
-    // Thin small ground cover at speed, with separate entry and exit thresholds.
-    const step=low ? (this.mobile?5:3) : this.mobile && velocity && velocity.lengthSq()>(this.detailStep===2?415:560) ? 2 : 1;
-    if (step!==this.detailStep) {
-      this.detailStep=step;
-      this.lastX=Infinity;
-    }
     this.wind.value += dt;
     const samples = this.trail.value;
     if (!velocity) this.resetTrail();
@@ -1536,61 +1434,7 @@ export class Field {
     }
     this.traffic?.(this.wind.value, car.x);
     this.driver.value.copy(car);
-    if (camera) {
-      camera.updateMatrixWorld();
-      this.currentProjection.multiplyMatrices(
-        camera.projectionMatrix,
-        camera.matrixWorldInverse,
-      );
-      const a = this.currentProjection.elements,
-        b = this.projection.elements;
-      if (
-        Math.abs(a[12] - b[12]) > Math.min(.12, 2.6 * Math.hypot(a[0],a[4],a[8])) ||
-        Math.abs(a[13] - b[13]) > Math.min(.1, 2.6 * Math.hypot(a[1],a[5],a[9])) ||
-        Math.abs(a[8] - b[8]) > .0005 ||
-        Math.abs(a[9] - b[9]) > .0005 ||
-        Math.abs(a[0] - b[0]) > 0.0005 ||
-        Math.abs(a[5] - b[5]) > 0.0005
-      )
-        this.lastX = Infinity;
-    }
-    if (
-      Math.abs(car.x - this.lastX) + Math.abs(car.z - this.lastZ) < 4 &&
-      low === this.low
-    )
-      return;
-    this.projection.copy(this.currentProjection);
-    if (camera) this.groundWindow?.select(this.projection);
-    this.low = low;
-    this.lastX = car.x;
-    this.lastZ = car.z;
-    // Extend only the leading edge by a quarter second of travel.
-    const e=this.projection.elements;
-    const leadX=velocity ? .125*(velocity.x*e[0]+velocity.z*e[8]) : 0;
-    const leadY=velocity ? .125*(velocity.x*e[1]+velocity.z*e[9]) : 0;
-    for (const c of this.cells) {
-      if (camera && c.scatter) {
-        c.scatter.select(
-          this.projection,
-          c.detail ? step : 1, leadX, leadY,
-        );
-        c.mesh.visible = c.mesh.count > 0;
-        continue;
-      }
-      const distance = Math.hypot(car.x - c.x, car.z - c.z);
-      const visible = distance < (c.detail ? (low ? 43 : 69) : low ? 81 : 113);
-      const shadow = c.shadow && distance < (low ? 42 : 65);
-      const useAtlas =
-        c.canopy &&
-        Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
-      if (c.canopy) {
-        c.canopy.visible = visible && !!useAtlas;
-        c.canopy.castShadow = shadow;
-      }
-      c.mesh.visible = visible && !useAtlas;
-      c.mesh.castShadow = shadow;
-      c.mesh.count = c.detail && low ? Math.ceil(c.count * 0.32) : c.count;
-    }
+    this.visibility.update(car, low, camera, velocity);
   }
 }
 export function discardField(library: T.Group) {

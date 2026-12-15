@@ -34,7 +34,8 @@ function placeProps(world: Scenery) {
   const yard = world.selection.yard,
     stage = stageDefinition(world.selection),
     extent = courseScale(world.selection);
-  const propsStart = world.root.children.length;
+  const props = new T.Group();
+  props.name = "fallback-scenery";
   world.obstacles.push(...world.sites);
   const treePlaces: {
     x: number;
@@ -58,9 +59,9 @@ function placeProps(world: Scenery) {
     world.obstacles.push({ x, z, radius: 1.5 });
     const h = 3 + random() * 5;
     if (stage.id === "desert") {
-      world.box(0.9, h, 0.9, "#74836a", x, h / 2, z);
-      world.box(2.5, 0.6, 0.6, "#74836a", x + 0.6, h * 0.55, z);
-      world.box(0.6, 1.6, 0.6, "#74836a", x + 1.5, h * 0.7, z);
+      world.box(0.9, h, 0.9, "#74836a", x, h / 2, z, props);
+      world.box(2.5, 0.6, 0.6, "#74836a", x + 0.6, h * 0.55, z, props);
+      world.box(0.6, 1.6, 0.6, "#74836a", x + 1.5, h * 0.7, z, props);
       continue;
     }
     if (stage.id === "mountain") {
@@ -71,13 +72,13 @@ function placeProps(world: Scenery) {
       rock.position.set(x, 1.5, z);
       rock.scale.y = 1.5;
       rock.castShadow = true;
-      world.root.add(rock);
+      props.add(rock);
       continue;
     }
     treePlaces.push({ x, z, h });
   }
-  world.root.add(miniatureTrees(treePlaces, stage.id === "alpine"));
-  world.root.add(
+  props.add(miniatureTrees(treePlaces, stage.id === "alpine"));
+  props.add(
     roadsideDetails(
       world.points,
       (x, z) => world.atmosphere.reserved(x, z),
@@ -106,10 +107,10 @@ function placeProps(world: Scenery) {
     rock.position.set(x, 0.3, z);
     rock.scale.y = 0.65;
     rock.castShadow = true;
-    world.root.add(rock);
+    props.add(rock);
   }
-  const fallbackScenery = world.root.children.slice(propsStart);
-  return fallbackScenery;
+
+  return props;
 }
 
 function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
@@ -202,7 +203,9 @@ export function buildStageScenery(
   placeGates(world, ramps, presentation);
   world.atmosphere.group.visible = !yard;
   world.root.add(world.atmosphere.group);
+  // Keep the temporary props independent of the stage's shared clay maps.
   if (!world.miniature.mobile) textureClay(world.root, clayMaps());
+  world.root.add(fallbackScenery);
   if (["forest", "desert", "alpine"].includes(world.selection.stage))
     world.root.add(
       roughShoulders(world.points, stage.edge, (x, z) =>

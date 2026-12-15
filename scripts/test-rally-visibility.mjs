@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import * as T from "three";
+import { moduleUrl } from "./rally-test-loader.mjs";
+
+const load = async (name) =>
+  import(await moduleUrl(resolve("components", name + ".ts")));
+const { FieldVisibility, Scatter } = await load("rally-v2/field-visibility");
+
+function field(xs, mobile = true) {
+  const mesh = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    xs.length,
+  );
+  xs.forEach((x, i) => {
+    mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 0, 0));
+    mesh.setColorAt(i, new T.Color(i / xs.length, 0, 0));
+  });
+  const cell = {
+    mesh,
+    x: 0,
+    z: 0,
+    detail: true,
+    count: xs.length,
+    shadow: true,
+    scatter: new Scatter(mesh),
+  };
+  const visibility = new FieldVisibility(
+    mobile,
+    [cell],
+    new T.BufferGeometry(),
+  );
+  const camera = new T.OrthographicCamera(-10, 10, 10, -10);
+  const car = new T.Vector3();
+  return { mesh, camera, car, visibility };
+}
+
+test("stationary field keeps uploads idle and camera movement updates transforms and tints together", () => {
+  const { mesh, camera, car, visibility } = field([0, 30]);
+  visibility.update(car, false, camera);
+  assert.equal(mesh.count, 1);
+  const versions = () => [
+    mesh.instanceMatrix.version,
+    mesh.instanceColor.version,
+  ];
+  const initial = versions();
+  visibility.update(car, false, camera);
+  visibility.invalidate();
+  visibility.update(car, false, camera);
+  assert.deepEqual(versions(), initial);
+  camera.position.x = 30;
+  visibility.update(car, false, camera);
+  assert.equal(mesh.count, 1);
+  assert.equal(mesh.instanceMatrix.array[12], 30);
+  assert.equal(mesh.instanceColor.array[0], 0.5);
+  assert.deepEqual(
+    versions(),
+    initial.map((v) => v + 1),
+  );
+  visibility.update(car, false);
+  assert.equal(mesh.count, 2);
+  visibility.update(car, false, camera);
+  assert.equal(mesh.count, 1);
+});
+
+test("mobile ground cover uses different speed thresholds to avoid detail flicker", () => {
+  const { mesh, camera, car, visibility } = field(
+    Array.from({ length: 10 }, (_, i) => i),
+  );
+  const count = (speed, low = false) => {
+    visibility.update(car, low, camera, new T.Vector3(speed, 0, 0));
+    return mesh.count;
+  };
+  assert.deepEqual(
+    [count(22), count(24), count(22), count(20), count(20, true), count(20)],
+    [10, 5, 5, 10, 2, 10],
+  );
+});
+
+test("desktop keeps full ground cover at speed and extends the leading edge only", () => {
+  const { mesh, camera, car, visibility } = field([-18, 0, 1, 18], false);
+  visibility.update(car, false, camera, new T.Vector3(30, 0, 0));
+  assert.equal(mesh.count, 3);
+  assert.equal(mesh.instanceMatrix.array[12], 0);
+  assert.equal(mesh.instanceMatrix.array[44], 18);
+});
