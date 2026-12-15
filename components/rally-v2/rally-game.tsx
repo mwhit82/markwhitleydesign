@@ -5,9 +5,11 @@ import {
   useModalViewport,
   useModalIsolation,
 } from "../rally-core/modal-viewport";
-import { ReplayTools, ShareResult } from "./replay-tools";
+import { ReplayTools } from "./replay-tools";
+import { RaceResults, type ScoreSave } from "./race-results";
+import { PauseMenu } from "./pause-menu";
 import { Events } from "./events";
-import { FinishBanner, Podium } from "./podium";
+import { FinishBanner } from "./podium";
 import { recordFinish } from "./competition";
 import { locations, destination, presets } from "../rally-core/destinations";
 import { quotes } from "./setup";
@@ -25,7 +27,7 @@ import {
   type ControlSettings,
 } from "../rally-core/controls";
 import { Standings } from "./standings";
-import { cars, formatTime, type Mode } from "../rally-core/data";
+import { cars, type Mode } from "../rally-core/data";
 import styles from "../rally-core/rally.module.css";
 import {
   isCircuit,
@@ -40,7 +42,6 @@ import { driverAlias, recordTime, validAlias } from "./score";
 import { Leaderboard, type RaceResult } from "./leaderboard";
 import { HudIcon } from "../rally-core/ui";
 import {
-  reasonText,
   type CheckpointNotice,
   type RunReason,
 } from "../rally-core/checkpoints";
@@ -133,10 +134,7 @@ function RallyGame() {
     alias.current = driverAlias();
     setDriver(alias.current);
   }, []);
-  const [save, setSave] = useState<{
-    attempt: RaceResult;
-    status: "saving" | "saved" | "failed" | "offline";
-  }>();
+  const [save, setSave] = useState<ScoreSave>();
   const publishTime = (attempt: RaceResult) => {
     setSave({ attempt, status: "saving" });
     void recordTime(attempt, alias.current).then(async (saved) => {
@@ -435,6 +433,10 @@ function RallyGame() {
   const car = cars[selected];
   const stage = stageDefinition(selection);
   const yard = selection.yard;
+  const nextStage =
+    report?.advanced && report.saved && report.times.length < 7
+      ? locations[report.times.length]
+      : undefined;
   const place = !yard ? destination(selection) : undefined;
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
   const selectionChange = useRef(0);
@@ -1207,63 +1209,16 @@ function RallyGame() {
           </HudRead>
         )}
         {mode === "paused" && !editingPractice && (
-          <div
-            className={styles.overlay}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Pause menu"
-            data-rally-menu="true"
-          >
-            <div className={styles.pauseCard} data-season-pause={"true"}>
-              <span className={styles.tag}>{"Service break"}</span>
-              <h2>
-                {"Paused"}
-                <span>.</span>
-              </h2>
-              <p>
-                {trackName(selection)} · {timeNames[timeOfDay(selection)]}
-                {!yard && " / " + formatTime(stats.time)}
-              </p>
-              <button
-                className={styles.start}
-                data-menu-default="true"
-                onClick={() => api.current?.pause()}
-              >
-                {"Resume"}{" "}
-                <span>
-                  <HudIcon name="right" />
-                </span>
-              </button>
-              <button
-                className={styles.menuButton}
-                onClick={() => api.current?.start()}
-              >
-                {yard ? "Return to start" : "Restart stage"} <span>↻</span>
-              </button>
-              <button className={styles.menuButton} onClick={mainMenu}>
-                Main menu <small>Ends this run</small>
-              </button>
-              <div
-                className={`${styles.secondaryTiles} ${styles.menuUtilities}`}
-              >
-                <button onClick={() => setSettingsPanel(true)}>
-                  <HudIcon name="wheel" />
-                  Control
-                </button>
-                {yard ? (
-                  <button onClick={openPractice}>
-                    <HudIcon name="settings" />
-                    Sandbox setup
-                  </button>
-                ) : (
-                  <button onClick={() => setAllBoards(true)}>
-                    <HudIcon name="list" />
-                    Leaderboards
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <PauseMenu
+            selection={selection}
+            time={stats.time}
+            resume={() => api.current?.pause()}
+            restart={() => api.current?.start()}
+            mainMenu={mainMenu}
+            openControls={() => setSettingsPanel(true)}
+            openPractice={openPractice}
+            openBoards={() => setAllBoards(true)}
+          />
         )}
         {watchingReplay && (
           <HudRead store={hud}>
@@ -1315,124 +1270,35 @@ function RallyGame() {
           </div>
         )}
         {mode === "finished" && !watchingReplay && (
-          <div
-            className={`${styles.overlay} ${styles.finishResults}`}
-            role="dialog"
-            aria-label="Race results"
-            data-rally-menu="true"
-          >
-            <div
-              className={styles.resultSummary}
-              data-podium={report ? "true" : undefined}
-            >
-              {report && result ? (
-                <Podium report={report} time={result.time} best={best} />
-              ) : (
-                <>
-                  <small>
-                    {result?.eligible ? "Stage complete" : "Practice finish"}
-                  </small>
-                  <h2>{formatTime(result?.time ?? stats.time)}</h2>
-                </>
-              )}
-              <p>
-                {trackName(selection)} · {car.name}
-              </p>
-              {result && !result.eligible ? (
-                <p className={styles.practiceReason}>
-                  {result.reasons.map((r) => reasonText[r]).join(" · ")} — not
-                  ranked
-                </p>
-              ) : (
-                !report && (
-                  <p>{best ? "Best " + formatTime(best) : "First finish"}</p>
-                )
-              )}
-              {save && save.attempt === result && (
-                <p data-ranking={save.status} role="status">
-                  {save.status === "saved" ? (
-                    <>
-                      <HudIcon name="check" /> Recorded · {alias.current}
-                    </>
-                  ) : save.status === "saving" ? (
-                    "Saving time…"
-                  ) : save.status === "failed" ? (
-                    <button onClick={() => publishTime(save.attempt)}>
-                      Time not posted · Retry
-                    </button>
-                  ) : (
-                    "Offline · Time not posted"
-                  )}
-                </p>
-              )}
-              <details
-                onToggle={(event) => {
-                  if (report && event.currentTarget.open)
-                    event.currentTarget.scrollIntoView({ block: "nearest" });
-                }}
-              >
-                <summary>Details</summary>
-                {api.current && result?.eligible && (
-                  <ShareResult world={api.current} />
-                )}
-                <p>
-                  {weatherNames[selection.weather]} ·{" "}
-                  {timeNames[timeOfDay(selection)]} ·{" "}
-                  {selection.reverse ? "Reverse" : "Forward"}
-                  {""}
-                </p>
-                {Boolean(result?.penalty) && (
-                  <p>Recovery +{result!.penalty!.toFixed(2)}s included</p>
-                )}
-              </details>
-            </div>
-            <div className={styles.resultActions} data-replay-actions={"true"}>
-              <button
-                className={styles.start}
-                data-menu-default
-                disabled={Boolean(preparing)}
-                onClick={() => {
-                  if (
-                    report?.advanced &&
-                    report.saved &&
-                    report.times.length < 7
-                  ) {
-                    mainMenu();
-                    changeStage(presets[locations[report.times.length].name], {
-                      car: selected,
-                      cup: true,
-                    });
-                  } else {
-                    if (report?.advanced) championship.current = false;
-                    void api.current?.requestStart();
-                  }
-                }}
-              >
-                {report?.advanced && report.saved && report.times.length < 7
-                  ? "Next stage"
-                  : "Race again"}{" "}
-                <HudIcon name="right" />
-              </button>
-              {
-                <button
-                  type="button"
-                  data-watch-replay
-                  disabled={Boolean(preparing)}
-                  onClick={() => showReplay(true)}
-                >
-                  <HudIcon name="replay" /> Watch replay
-                </button>
+          <RaceResults
+            world={api.current}
+            result={result}
+            report={report}
+            save={save}
+            driver={alias.current}
+            best={best}
+            selection={selection}
+            carName={car.name}
+            time={stats.time}
+            preparing={Boolean(preparing)}
+            nextStage={Boolean(nextStage)}
+            race={() => {
+              if (nextStage) {
+                mainMenu();
+                changeStage(presets[nextStage.name], {
+                  car: selected,
+                  cup: true,
+                });
+              } else {
+                if (report?.advanced) championship.current = false;
+                void api.current?.requestStart();
               }
-              <button onClick={() => setLeaderboard(true)}>
-                <HudIcon name="list" />
-                {"Leaderboard"}
-              </button>
-              <button onClick={mainMenu}>
-                <HudIcon name="left" />
-                Main menu
-              </button>
-            </div>
-          </div>
+            }}
+            watchReplay={() => showReplay(true)}
+            openBoard={() => setLeaderboard(true)}
+            mainMenu={mainMenu}
+            publishTime={publishTime}
+          />
         )}
 
         {

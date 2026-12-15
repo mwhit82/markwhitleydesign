@@ -190,3 +190,148 @@ test("Audio errors surface only after unlock and never after mute or disposal", 
   session.audioFailed();
   assert.equal(errors, 1);
 });
+
+const { WorldLoop } = await load("rally-v2/world-loop");
+const { ControlSampler } = await load("rally-v2/control-sampler");
+const { DriveInput } = await load("rally-v2/drive-input");
+
+test("Controller actions fire once per press, preserve touch priority and reset on disconnect", () => {
+  const sampler = new ControlSampler(),
+    menu = [],
+    connections = [];
+  let blurred = 0;
+  const world = {
+    mode: "garage",
+    keys: new Set(),
+    controls: { sensitivity: 1.2 },
+    driveInput: new DriveInput(),
+    touchSteer: 0,
+    blur: () => blurred++,
+    callbacks: { menu: (v) => menu.push(v), pad: (v) => connections.push(v) },
+  };
+  const pad = {
+    axes: [0.6],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+  };
+  const read = () => sampler.sample(world, 1 / 60, pad);
+  pad.buttons[13].pressed = true;
+  read();
+  read();
+  pad.buttons[13].pressed = false;
+  read();
+  pad.buttons[13].pressed = true;
+  read();
+  assert.deepEqual(menu, ["next", "next"]);
+  world.mode = "race";
+  pad.buttons[7].value = 0.7;
+  assert.equal(read().steer, 0.6);
+  world.keys.add("ArrowRight");
+  world.driveInput.press(1, "go");
+  world.driveInput.press(2, "left");
+  assert.equal(read().steer, -1);
+  world.driveInput.release(2);
+  assert.equal(read().steer, 1);
+  assert.equal(read().throttle, 1);
+  world.driveInput.release(1);
+  assert.equal(read().throttle, 0.7);
+  sampler.sample(world, 1 / 60);
+  sampler.sample(world, 1 / 60);
+  assert.equal(blurred, 1);
+  world.mode = "garage";
+  read();
+  assert.deepEqual(menu, ["next", "next", "next"]);
+  assert.deepEqual(connections, [
+    "Controller connected",
+    "Controller disconnected",
+    "Controller connected",
+  ]);
+});
+
+test("World loop owns one frame and one listener set across restart, pacing and teardown", () => {
+  const frames = new Map(),
+    updates = [];
+  let id = 0,
+    disconnected = 0,
+    resizes = 0,
+    events = 0;
+  const onEvent = () => events++;
+  const world = {
+    host: {},
+    mode: "garage",
+    resize: () => resizes++,
+    keydown: onEvent,
+    keyup: onEvent,
+    blur: onEvent,
+    visibility: onEvent,
+  };
+  const mocks = {
+    window: new EventTarget(),
+    document: Object.assign(new EventTarget(), { hidden: false }),
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {
+        disconnected++;
+      }
+    },
+    requestAnimationFrame: (callback) => {
+      frames.set(++id, callback);
+      return id;
+    },
+    cancelAnimationFrame: (key) => frames.delete(key),
+  };
+  const originals = Object.getOwnPropertyDescriptors(globalThis);
+  try {
+    Object.assign(globalThis, mocks);
+    const loop = new WorldLoop(world, (now, dt) => updates.push([now, dt]));
+    const tick = (now) => {
+      assert.equal(frames.size, 1);
+      const [[key, callback]] = frames;
+      frames.delete(key);
+      callback(now);
+    };
+    loop.start();
+    loop.start();
+    assert.equal(resizes, 1);
+    tick(100);
+    tick(116);
+    tick(133);
+    world.mode = "race";
+    tick(150);
+    document.hidden = true;
+    tick(300);
+    document.hidden = false;
+    tick(317);
+    assert.deepEqual(updates, [
+      [100, 0],
+      [133, 0.033],
+      [150, 0.017],
+      [317, 0.017],
+    ]);
+    const dispatch = () => {
+      for (const name of ["keydown", "keyup", "blur"])
+        window.dispatchEvent(new Event(name));
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    dispatch();
+    assert.equal(events, 4);
+    const stale = frames.get(id);
+    loop.dispose();
+    loop.dispose();
+    stale(350);
+    dispatch();
+    assert.equal(frames.size, 0);
+    assert.equal(events, 4);
+    assert.equal(disconnected, 1);
+    loop.start();
+    tick(500);
+    assert.deepEqual(updates.at(-1), [500, 0]);
+    loop.dispose();
+    assert.equal(disconnected, 2);
+  } finally {
+    for (const key of Object.keys(mocks)) {
+      if (originals[key])
+        Object.defineProperty(globalThis, key, originals[key]);
+      else delete globalThis[key];
+    }
+  }
+});
