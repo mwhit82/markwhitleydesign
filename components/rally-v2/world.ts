@@ -1,10 +1,10 @@
-import { saveBest, personalReplay } from "./personal-best";
-import { readPreference, savePreference } from "./preferences";
+import { RaceFlow } from "./race-flow";
+import { CheckpointRecovery } from "./checkpoint-recovery";
+import { CodriverSession } from "./codriver-session";
 import { ControlSampler } from "./control-sampler";
 
 import { WorldLoop } from "./world-loop";
 import { RenderPipeline } from "./render-pipeline";
-import { stageCalls, rejoin, nextTurn, type Turn } from "./navigation";
 import { ReplayPlayback } from "./replay-playback";
 import { StageSession } from "./stage-session";
 import { VehicleSession } from "./vehicle-session";
@@ -17,9 +17,7 @@ import { CameraRig } from "./camera-rig";
 import type { Graphics, MiniatureRenderer } from "./miniature";
 import { releaseVisual } from "../rally-core/visual-resources";
 import { GhostSession } from "./ghost-session";
-import { paceNotes, PaceScheduler } from "../rally-core/codriver";
 import * as T from "three";
-import { rampHeight } from "./scenery";
 import {
   RallyHaptics,
   defaultControls,
@@ -36,18 +34,13 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import type { Mode } from "../rally-core/data";
 import { AudioSession } from "./audio-session";
 import { StageProgress } from "./stage-progress";
-import { RunRecording } from "./run-recording";
 import {
   initialStage,
   checkpointIndices,
   type StageSelection,
 } from "../rally-core/stages";
 import type { Atmosphere } from "./atmosphere";
-import {
-  type Replay,
-  type GhostSource,
-  checkpointSplits,
-} from "../rally-core/replay";
+import { type Replay, type GhostSource } from "../rally-core/replay";
 type SampledControls = ReturnType<ControlSampler["sample"]>;
 type Callbacks = {
   preparation?: (text: string) => void;
@@ -91,67 +84,13 @@ export class RallyWorld {
   requestStart() {
     return this.preparation.requestStart(this.vehicles.pending);
   }
-  codriverEnabled = true;
-  private pace: PaceScheduler | null = null;
-  private routeDistances: number[] = [];
-  private subtitleUntil = 0;
-  private subtitleText = "";
-  private showSubtitle(text: string) {
-    if (text !== this.subtitleText) {
-      this.subtitleText = text;
-      this.callbacks.subtitle?.(text);
-    }
+  private readonly codriver: CodriverSession;
+  get codriverEnabled() {
+    return this.codriver.enabled;
   }
   private readonly simulation: RaceSimulation;
-  private returning = false;
-  private guidance(): Turn | undefined {
-    if (!this.pace) return;
-    const back = rejoin(
-      this.points,
-      this.checkpoints,
-      this.checkpoint,
-      this.vehicle.position,
-      Math.abs(this.camera.matrixWorld.elements[9]),
-    );
-    if (this.returning !== !!back) {
-      this.returning = !!back;
-      if (back) {
-        this.audio?.stopVoice();
-        this.showSubtitle("");
-      } else this.pace.resync(this.paceDistance(), true);
-    }
-    if (back)
-      return {
-        side: "right",
-        grade: 0,
-        metres: back.metres,
-        returnAngle: back.angle,
-      };
-    return nextTurn(
-      this.pace.notes,
-      this.paceDistance(),
-      this.velocity.length(),
-    );
-  }
-  private paceDistance() {
-    const index = Math.max(
-        0,
-        Math.min(650, this.routeProgress(this.vehicle.position)),
-      ),
-      i = Math.floor(index);
-    return (
-      (this.routeDistances[i] ?? 0) +
-      ((this.routeDistances[Math.min(650, i + 1)] ?? 0) -
-        (this.routeDistances[i] ?? 0)) *
-        (index - i)
-    );
-  }
   toggleCodriver() {
-    this.codriverEnabled = !this.codriverEnabled;
-    savePreference("rally-codriver", String(this.codriverEnabled));
-    this.audio?.stopVoice();
-    this.showSubtitle("");
-    this.pace?.resync(this.paceDistance());
+    this.codriver.toggle();
   }
   controls: ControlSettings = { ...defaultControls };
   readonly driveInput = new DriveInput();
@@ -201,7 +140,7 @@ export class RallyWorld {
   selected = 0;
   time = 0;
   countdown = 3;
-  private progress: StageProgress;
+  private readonly progress: StageProgress;
   get checkpoint() {
     return this.progress.checkpoint;
   }
@@ -246,7 +185,6 @@ export class RallyWorld {
   selection: StageSelection = { ...initialStage };
   precipitation: WeatherParticles | null = null;
   checkpointEffects!: CheckpointEffects;
-  resumeMode: "race" | "countdown" = "race";
   menuOpen = false;
   atmosphere!: Atmosphere;
   arrival = 0;
@@ -272,7 +210,8 @@ export class RallyWorld {
   set ghostVisible(value: boolean) {
     this.ghosts.visible = value;
   }
-  private recording = new RunRecording();
+  private readonly flow: RaceFlow;
+  private readonly recovery: CheckpointRecovery;
   constructor(
     public host: HTMLDivElement,
     public callbacks: Callbacks,
@@ -321,9 +260,30 @@ export class RallyWorld {
       this.progress,
       this.floor,
     );
+    this.codriver = new CodriverSession(this, this.pipeline);
+    this.recovery = new CheckpointRecovery(
+      this,
+      this.stage,
+      this.progress,
+      this.rig,
+      this.simulation,
+      presentation,
+      this.codriver,
+    );
+    this.flow = new RaceFlow(this, {
+      progress: this.progress,
+      playback: this.playback,
+      haptics: this.haptics,
+      pipeline: this.pipeline,
+      presentation,
+      ghosts: this.ghosts,
+      session: this.session,
+      stage: this.stage,
+      vehicles: this.vehicles,
+      codriver: this.codriver,
+    });
     this.stage.mount();
     this.loop = new WorldLoop(this, this.updateFrame);
-    this.codriverEnabled = readPreference("rally-codriver") !== "false";
     this.session.start();
     this.loop.start();
   }
@@ -376,58 +336,13 @@ export class RallyWorld {
     if (this.mode === "garage") void this.prepareRace();
   }
   completeRun() {
-    if (this.mode !== "race") return;
-    if (this.time > 600) this.progress.markPractice("time-limit");
-    const { replay, resultReplay } = this.recording.finish(this, this.cleanRun);
-    this.resultReplay = resultReplay;
-    this.replayClock = 0;
-    const personalBest = this.cleanRun && (!this.best || this.time < this.best);
-    this.audio?.finishResult(this.cleanRun, Boolean(personalBest));
-    if (personalBest) {
-      this.best = this.time;
-      saveBest(this, this.best, replay);
-      this.callbacks.best(this.best);
-    }
-    this.callbacks.finish?.(
-      this.time,
-      this.cleanRun ? this.recording.trace : [],
-      replay,
-      { eligible: this.cleanRun, reasons: [...this.progress.reasons] },
-    );
-    this.arrival = 0;
-    this.arrivalFrom.copy(this.vehicle.position);
-    this.arrivalAngle = this.angle;
-    this.velocity.set(0, 0, 0);
-    this.setMode("celebrating");
+    this.flow.completeRun();
   }
   skipCelebration() {
-    if (this.mode !== "celebrating") return;
-    this.vehicle.position.copy(this.atmosphere.layout.center);
-    this.vehicle.rotation.set(0, this.atmosphere.layout.angle, 0);
-    this.velocity.set(0, 0, 0);
-    this.atmosphere.celebrate();
-    this.setMode("finished");
+    this.flow.skipCelebration();
   }
   setMode(mode: Mode, freshRun = false) {
-    if (mode !== "finished") this.playback.stop();
-    if (!(this.mode === "countdown" && mode === "race")) {
-      this.keys.clear();
-      this.driveInput?.reset();
-      this.touchSteer = 0;
-      this.touchHeld = false;
-      this.touchActive = false;
-    }
-    this.haptics.stop();
-    if (mode !== "race") this.showSubtitle("");
-    if (mode === "race" && this.mode === "paused")
-      this.pace?.resync(this.paceDistance());
-    this.miniature?.setGarage?.(mode === "garage");
-    this.pipeline?.changeMode(mode, freshRun);
-    this.mode = mode;
-    this.presentation?.sound.changeMode(mode, freshRun);
-    this.audio?.setMode(mode);
-    this.callbacks.mode(mode);
-    if (mode === "finished") void this.ghosts.prepare();
+    this.flow.setMode(mode, freshRun);
   }
   toggleReplay() {
     this.playback.toggleReplay();
@@ -446,152 +361,21 @@ export class RallyWorld {
   }
   flightTime = 0;
   startBest: number | null = null;
-  private referenceTimes: number[] = [];
-  private buildReference(replay: Replay | null) {
-    this.startBest = this.best;
-    this.referenceTimes = [];
-    if (!this.best || !replay) return;
-    // Resample the PB by distance just once, even when racing another ghost.
-    let last = 0,
-      t = 0;
-    this.referenceTimes[0] = 0;
-    for (const [time, x, z] of replay.samples) {
-      const p = this.routeProgress({ x, z });
-      if (p <= last) continue;
-      for (let i = Math.floor(last) + 1; i <= p; i++)
-        this.referenceTimes[i] = t + ((time - t) * (i - last)) / (p - last);
-      last = p;
-      t = time;
-    }
-    for (let i = this.referenceTimes.length; i <= 650; i++)
-      this.referenceTimes[i] = this.best;
-  }
-  private liveDelta() {
-    if (!this.referenceTimes.length || !this.cleanRun || this.mode !== "race")
-      return;
-    const p = Math.max(0, this.routeProgress(this.vehicle.position)),
-      i = Math.min(649, Math.floor(p));
-    return (
-      this.time -
-      T.MathUtils.lerp(
-        this.referenceTimes[i],
-        this.referenceTimes[i + 1],
-        p - i,
-      )
-    );
-  }
-  clearFeedback() {
-    this.returning = false;
-    this.progress = new StageProgress(this.callbacks);
-    this.flightTime = 0;
-    this.referenceTimes = [];
-    this.recording = new RunRecording();
-    this.presentation?.clearTyres();
-    this.stage.effects.reset();
-    this.resultReplay = null;
-    this.replayClock = 0;
-    this.checkpointEffects?.reset();
-    this.callbacks.checkpoints?.([]);
-    this.callbacks.practice?.([]);
-  }
   private readonly rig = new CameraRig();
   resetPosition() {
-    this.rig?.reset();
-    this.crest?.reset();
-    this.simulation?.reset();
-
-    this.presentation?.recover();
-    this.stage.effects.surface.drag.reset();
-    if (this.mode === "race" && !this.selection.yard) {
-      this.progress.markPractice("car-recovered");
-      this.time += 1.5;
-      this.recoveryPenalty += 1.5;
-      this.callbacks.pad(
-        `RECOVER +1.50s · Total penalty +${this.recoveryPenalty.toFixed(2)}s · Practice run`,
-      );
-    }
-    const idx = this.checkpoint ? this.checkpoints[this.checkpoint - 1] : 0;
-    const p = this.points[idx],
-      next = this.points[Math.min(idx + 3, 650)];
-    this.vehicle.position.copy(p);
-    this.vehicle.position.y = rampHeight(idx, this.stage.ramps) + 0.08;
-    this.angle = Math.atan2(next.x - p.x, next.z - p.z);
-    this.vehicle.rotation.set(0, this.angle, 0, "XYZ");
-    this.velocity.set(0, 0, 0);
-    this.rpm = 950;
-    this.limited = false;
-    this.audio?.stopVoice();
-    this.showSubtitle("");
-    this.pace?.resync(this.paceDistance());
+    this.recovery.resetPosition();
   }
   uiCue(kind: "select" | "start" | "restart" = "select") {
     if (!this.muted) this.audio?.cue(kind);
   }
   start() {
-    this.uiCue(this.mode === "garage" ? "start" : "restart");
-    if (this.selection.yard) {
-      this.clearFeedback();
-      this.time = 0;
-      this.resetPosition();
-      this.setMode("race", true);
-      void this.ensureAudio().catch(() => this.session.audioFailed());
-      return;
-    }
-    const retry = this.mode === "finished" || this.mode === "paused";
-    this.setMode("countdown", true);
-    this.clearFeedback();
-    this.routeDistances = [0];
-    for (let i = 1; i < this.points.length; i++)
-      this.routeDistances.push(
-        this.routeDistances[i - 1] +
-          this.points[i].distanceTo(this.points[i - 1]),
-      );
-    this.pace = new PaceScheduler(
-      this.selection.tour && !this.selection.yard
-        ? stageCalls(this.points, this.routeDistances, this.stage.ramps)
-        : paceNotes(this.selection),
-    );
-    this.time = 0;
-    this.recoveryPenalty = 0;
-    this.countdown = retry ? 1 : 3;
-    this.atmosphere.reset();
-    const personal =
-      this.ghostSource === "personal" && !this.challenge && this.ghostReplay
-        ? this.ghostReplay
-        : this.best || (this.ghostSource === "off" && !this.challenge)
-          ? personalReplay(this)
-          : null;
-    this.buildReference(personal);
-    const reference = this.ghosts.reference(personal);
-    this.progress.splitReference = reference ? checkpointSplits(reference) : [];
-
-    this.ghosts.cancelPending();
-    if (this.ghostSource !== "off" && !this.ghostReplay)
-      this.callbacks.ghost?.("No ghost for this attempt");
-    this.callbacks.start?.();
-    this.resetPosition();
-    this.setMode("countdown");
-    void this.ensureAudio().catch(() => this.session.audioFailed());
+    this.flow.start();
   }
   garage() {
-    this.miniature.set(this.miniature.graphics);
-    this.cancelPreparation();
-    this.clearFeedback();
-    this.atmosphere.reset();
-    this.setMode("garage");
-    this.vehicles.retry();
-    this.ghosts.clear();
-    this.resetPosition();
-    void this.ensureAudio().catch(() => this.session.audioFailed());
+    this.flow.garage();
   }
   pause() {
-    if (this.mode === "paused") {
-      this.setMode(this.resumeMode);
-      void this.ensureAudio().catch(() => this.session.audioFailed());
-    } else if (this.mode === "race" || this.mode === "countdown") {
-      this.resumeMode = this.mode;
-      this.setMode("paused");
-    }
+    this.flow.pause();
   }
   sound(muted: boolean) {
     return this.session.sound(muted);
@@ -702,30 +486,6 @@ export class RallyWorld {
     this.camera.far = 350;
     this.camera.updateProjectionMatrix();
   }
-  private updateCodriver() {
-    if (
-      this.mode === "race" &&
-      !this.selection.yard &&
-      this.codriverEnabled &&
-      !this.returning
-    ) {
-      const note = this.pace?.update(
-        this.paceDistance(),
-        this.velocity.length(),
-        this.time,
-        true,
-      );
-      if (note) {
-        this.showSubtitle(note.text);
-        this.subtitleUntil = this.time + Math.max(2.5, note.clips.length * 1.7);
-        if (!this.muted) {
-          this.audio?.speak(note.clips);
-          if (this.audio) this.pipeline.metrics.voice(this.audio.diagnostics);
-        }
-      }
-      if (this.time >= this.subtitleUntil) this.showSubtitle("");
-    }
-  }
   private reportStats(now: number, dt: number, recordedSpeed?: number) {
     if (
       now - this.report > 70 ||
@@ -734,11 +494,8 @@ export class RallyWorld {
       this.report = now;
       this.callbacks.stats({
         playhead: this.playback.watching ? this.replayClock : undefined,
-        turn:
-          this.mode === "race" && this.pace && !this.selection.yard
-            ? this.guidance()
-            : undefined,
-        delta: this.liveDelta(),
+        turn: this.codriver.guidance(),
+        delta: this.flow.liveDelta(),
         time: this.time,
         speed: Math.round((recordedSpeed ?? this.velocity.length()) * 4),
         rpm: Math.round(this.rpm / 50) * 50,
@@ -789,7 +546,7 @@ export class RallyWorld {
     this.updateInputFeedback(now, dt, controls, pad);
     this.simulation.step(
       this.stage.effects.surface,
-      this.recording,
+      this.flow.recording,
       this.progress,
       !!this.stage.ramps[0]?.compact,
       controls,
@@ -798,12 +555,12 @@ export class RallyWorld {
     const recordedSpeed = this.playback.step(
       dt,
       controls,
-      this.recording,
+      this.flow.recording,
       this.stage.ramps,
     );
 
     const { steer, hand, brake } = controls;
-    this.updateCodriver();
+    this.codriver.update();
     this.progress.tick(dt, this.mode === "paused");
     const replaying = this.mode === "finished" && this.replayEnabled;
     const effectDt = this.mode === "paused" ? 0 : dt;

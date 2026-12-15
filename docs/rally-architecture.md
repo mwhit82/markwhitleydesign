@@ -26,7 +26,9 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 - `camera-rig.ts` owns chase smoothing and frames the garage, replay and finish. The replay director supplies cinematic shots. The rig and dynamics keep temporary vectors per instance.
 - `stage-road.ts` builds the textured road and earth. The world registers that same geometry for height sampling and releases it with the stage.
 - `stage-scenery.ts` places props, gates and flags. It returns fallback objects so the world can retire them when the detailed scenery loads.
-- `stage-progress.ts` tracks accepted and missed checkpoints, sector times, reference deltas, notifications and practice reasons. Each attempt gets fresh progress and recording objects.
+- `stage-progress.ts` tracks accepted and missed checkpoints, sector times, reference deltas, notifications and practice reasons. The stage and world share one progress object. Reset it in place between attempts.
+- `race-flow.ts` owns countdown, launch, pause, retry, finish and garage transitions. It starts a fresh recording per attempt and preserves held inputs across launch.
+- `checkpoint-recovery.ts` restores the car at the previous checkpoint and applies the practice penalty during timed races. `codriver-session.ts` manages turn calls, subtitles and rejoin guidance, rewinding calls after recovery.
 - `run-recording.ts` samples engine inputs and poses at separate rates. It keeps the exact finish in the validation trace and separates watchable footage from leaderboard data. The world applies the same pose logic to replays and ghosts, with terrain fallback for older recordings.
 - `audio-session.ts` handles autoplay, gesture unlock, mute persistence and playback failures. `audio.ts` owns the engine mix and `sound.ts` supplies the seasonal sound bank.
 - `world-loop.ts` owns animation scheduling, resize observation and keyboard, focus and visibility listeners. It passes elapsed seconds to the world at 30 Hz in the garage or pause menu and up to 60 Hz elsewhere. The world still applies the simulation time cap and replay rate.

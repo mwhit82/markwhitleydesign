@@ -21,6 +21,13 @@ export class StageProgress {
     return !this.reasons.length;
   }
   private notifications = new CheckpointNotifications();
+  reset() {
+    this.checkpoint = 0;
+    this.sectorGates.length = 0;
+    this.splitReference = [];
+    this.reasons.length = 0;
+    this.notifications.clear();
+  }
   markPractice(reason: RunReason) {
     if (!this.reasons.includes(reason)) {
       this.reasons.push(reason);

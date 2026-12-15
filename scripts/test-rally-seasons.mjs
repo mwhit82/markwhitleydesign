@@ -21,11 +21,14 @@ const { terrain, isScenic } = await load("rally-v2/terrain");
 const { surface, SeasonalSound } = await load("rally-v2/sound");
 const { SeasonalPresentation, Gantry } = await load("rally-v2/presentation");
 const { StageProgress } = await load("rally-v2/stage-progress");
-const { RunRecording } = await load("rally-v2/run-recording");
+const { RaceFlow } = await load("rally-v2/race-flow");
+const { CodriverSession } = await load("rally-v2/codriver-session");
 const { AudioSession } = await load("rally-v2/audio-session");
 const { ReplayPlayback } = await load("rally-v2/replay-playback");
 function bindPlayback(world, resetDust = () => {}) {
   world.playback = new ReplayPlayback(world, world.presentation, () => 0, (_x, _z, y) => y, resetDust);
+  world.codriver = new CodriverSession(world);
+  world.flow = new RaceFlow(world, world);
 }
 
 const { RallyWorld } = await load("rally-v2/world");
@@ -176,7 +179,6 @@ test("classic bests, ghost data and mute state stay isolated from the preview", 
       time: 65,
       selected: 0,
       progress: new StageProgress({}),
-      recording: new RunRecording(),
       best: null,
       vehicle: new T.Group(),
       velocity: new T.Vector3(),
@@ -188,9 +190,9 @@ test("classic bests, ghost data and mute state stay isolated from the preview", 
     });
     w.session = new AudioSession(w, w.presentation.sound);
     w.time = 0;
-    w.recording.sample(w, 0, false, 0, 0);
-    w.time = 65;
     bindPlayback(w);
+    w.flow.recording.sample(w, 0, false, 0, 0);
+    w.time = 65;
     w.completeRun();
     await w.sound(true);
     assert.equal(memory.get(key), "original");

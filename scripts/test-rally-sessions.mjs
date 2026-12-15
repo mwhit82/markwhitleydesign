@@ -137,7 +137,7 @@ test("cancelled vehicle downloads skip GLB parsing", async (t) => {
   assert.equal(await loadVehicle(1, () => false), undefined);
 });
 
-test("stage teardown cancels pending owners before releasing the scene once", () => {
+test("stage teardown cancels pending owners before releasing the scene once", async () => {
   const order = [];
   const root = new T.Group();
   root.add(new T.Mesh());
@@ -151,7 +151,9 @@ test("stage teardown cancels pending owners before releasing the scene once", ()
       order.push("root");
     },
   };
-  const progress = { checkpoint: 11 };
+  const { StageProgress } = await load("stage-progress");
+  const progress = new StageProgress({});
+  progress.checkpoint = 11;
   const session = new StageSession(
     w,
     { clearStage: () => order.push("presentation") },

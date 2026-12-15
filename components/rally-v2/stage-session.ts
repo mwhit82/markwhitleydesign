@@ -89,7 +89,7 @@ export class StageSession {
     w.obstacles = [];
     w.sites = [];
     w.precipitation = null;
-    this.progress.checkpoint = 0;
+    this.progress.reset();
     this.activeEffects = undefined;
     this.routeIndex = null;
     this.nearestCache.clear();
