@@ -7,6 +7,8 @@ import { moduleUrl } from "./rally-test-loader.mjs";
 const load = async (name) =>
   import(await moduleUrl(resolve("components", name + ".ts")));
 const { VehicleDynamics } = await load("rally-v2/vehicle-dynamics");
+const { MeshBuilder } = await load("rally-v2/mesh-builder");
+const { CameraViewport } = await load("rally-v2/camera-viewport");
 const { CameraRig } = await load("rally-v2/camera-rig");
 const { PuddleDrag } = await load("rally-core/puddles");
 const { presets } = await load("rally-core/destinations");
@@ -524,16 +526,7 @@ test("Night lights, brake glows and pose survive all eight detailed car swaps", 
       const { vehicle, brakeHalos, brakeLamps } = buildLocalCar({
         selected,
         selection: { ...presets.Finland, timeOfDay: "night" },
-        material: (color) => new T.MeshStandardMaterial({ color }),
-        box(w, h, d, color, x, y, z, parent) {
-          const mesh = new T.Mesh(
-            new T.BoxGeometry(w, h, d),
-            this.material(color),
-          );
-          mesh.position.set(x, y, z);
-          parent.add(mesh);
-          return mesh;
-        },
+        meshes: new MeshBuilder(new T.Group(), selected % 2 === 0),
       });
       assert.equal(brakeLamps.length, 2);
       assert.equal(brakeHalos.length, 2);
@@ -837,4 +830,72 @@ test("Rain uses replay time, halves the particle budget on low quality and freez
   assert.equal(counts[2], 100);
   object.geometry.dispose();
   object.material.dispose();
+});
+
+test("Camera projection follows mode, aspect and zoom without rebuilding unchanged frames", () => {
+  const camera = new T.OrthographicCamera();
+  const sizes = [];
+  const view = new CameraViewport(camera, {
+    resize: (w, h) => sizes.push([w, h]),
+  });
+  let updates = 0;
+  const update = camera.updateProjectionMatrix.bind(camera);
+  camera.updateProjectionMatrix = () => {
+    updates++;
+    update();
+  };
+  const resize = (clientWidth, clientHeight, mode) =>
+    view.resize({ clientWidth, clientHeight }, mode);
+  resize(0, 0, "garage");
+  assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
+  resize(402, 874, "garage");
+  assert.equal(camera.top, 17);
+  assert.equal(camera.right, 17 * (402 / 874));
+  assert.equal(camera.left, -camera.right);
+  assert.equal(camera.near, 0.1);
+  assert.equal(camera.far, 350);
+  view.project("garage");
+  resize(804, 1748, "garage");
+  assert.equal(updates, 2);
+  view.project("race");
+  assert.equal(camera.top, 31);
+  assert.equal(camera.bottom, -31);
+  camera.zoom = 1.4;
+  view.project("race");
+  const before = camera.projectionMatrix.clone();
+  resize(874, 0, "paused");
+  assert.deepEqual(view.dimensions, { width: 804, height: 1748 });
+  assert.ok(before.equals(camera.projectionMatrix));
+  assert.equal(updates, 4);
+  resize(874, 402, "finished");
+  assert.equal(camera.right, 31 * (874 / 402));
+  assert.equal(updates, 5);
+  assert.deepEqual(sizes, [
+    [402, 874],
+    [804, 1748],
+    [874, 402],
+  ]);
+});
+
+test("Mobile and desktop meshes retain parent, shadows and independent materials", () => {
+  const root = new T.Group(),
+    car = new T.Group();
+  const mobile = new MeshBuilder(root, true),
+    desktop = new MeshBuilder(root, false);
+  const base = mobile.box(2, 3, 4, "#ffee00");
+  const detail = desktop.box(2, 3, 4, "#ffee00", 1, 2, 3, car);
+  assert.equal(base.parent, root);
+  assert.equal(detail.parent, car);
+  assert.deepEqual(detail.position.toArray(), [1, 2, 3]);
+  assert.equal(base.geometry.attributes.position.count, 24);
+  assert.ok(detail.geometry.attributes.position.count > 24);
+  assert.notEqual(base.material, detail.material);
+  for (const m of [base, detail]) {
+    assert.ok(m.castShadow && m.receiveShadow);
+    assert.equal(m.material.roughness, 0.94);
+    assert.equal(m.material.metalness, 0);
+    assert.equal(m.material.color.getHex(), 0xffee00);
+    m.geometry.dispose();
+    m.material.dispose();
+  }
 });

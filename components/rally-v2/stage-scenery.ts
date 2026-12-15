@@ -21,8 +21,7 @@ type Scenery = Pick<
   | "obstacles"
   | "atmosphere"
   | "nearest"
-  | "material"
-  | "box"
+  | "meshes"
   | "miniature"
   | "checkpoints"
   | "points"
@@ -59,15 +58,15 @@ function placeProps(world: Scenery) {
     world.obstacles.push({ x, z, radius: 1.5 });
     const h = 3 + random() * 5;
     if (stage.id === "desert") {
-      world.box(0.9, h, 0.9, "#74836a", x, h / 2, z, props);
-      world.box(2.5, 0.6, 0.6, "#74836a", x + 0.6, h * 0.55, z, props);
-      world.box(0.6, 1.6, 0.6, "#74836a", x + 1.5, h * 0.7, z, props);
+      world.meshes.box(0.9, h, 0.9, "#74836a", x, h / 2, z, props);
+      world.meshes.box(2.5, 0.6, 0.6, "#74836a", x + 0.6, h * 0.55, z, props);
+      world.meshes.box(0.6, 1.6, 0.6, "#74836a", x + 1.5, h * 0.7, z, props);
       continue;
     }
     if (stage.id === "mountain") {
       const rock = new T.Mesh(
         new T.DodecahedronGeometry(2 + random() * 3, 0),
-        world.material("#858984"),
+        world.meshes.material("#858984"),
       );
       rock.position.set(x, 1.5, z);
       rock.scale.y = 1.5;
@@ -96,7 +95,7 @@ function placeProps(world: Scenery) {
       continue;
     const rock = new T.Mesh(
       new T.DodecahedronGeometry(0.5 + random(), 0),
-      world.material(
+      world.meshes.material(
         stage.id === "desert"
           ? "#b68057"
           : stage.id === "alpine"
@@ -124,8 +123,16 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
         const x = p.x + dir.x * 6 * side,
           z = p.z + dir.z * 6 * side;
         const rise = rampHeight(idx, ramps) * 0.82;
-        const post = world.box(0.25, 1.7, 0.25, "#eee3ca", x, 0.85 + rise, z);
-        const flag = world.box(
+        const post = world.meshes.box(
+          0.25,
+          1.7,
+          0.25,
+          "#eee3ca",
+          x,
+          0.85 + rise,
+          z,
+        );
+        const flag = world.meshes.box(
           2,
           1.5,
           0.12,
@@ -149,9 +156,18 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
       .sub(world.points[Math.max(0, idx - 1)]);
     gate.rotation.y = Math.atan2(tangent.x, tangent.z);
     world.root.add(gate);
-    world.box(0.4, 5, 0.4, "#f1e3c7", -6, 2.5, 0, gate);
-    world.box(0.4, 5, 0.4, "#f1e3c7", 6, 2.5, 0, gate);
-    world.box(12.5, 1.4, 0.5, idx === 0 ? "#d65c3f" : "#263c32", 0, 5, 0, gate);
+    world.meshes.box(0.4, 5, 0.4, "#f1e3c7", -6, 2.5, 0, gate);
+    world.meshes.box(0.4, 5, 0.4, "#f1e3c7", 6, 2.5, 0, gate);
+    world.meshes.box(
+      12.5,
+      1.4,
+      0.5,
+      idx === 0 ? "#d65c3f" : "#263c32",
+      0,
+      5,
+      0,
+      gate,
+    );
     const labelCanvas = document.createElement("canvas");
     labelCanvas.width = 512;
     labelCanvas.height = 64;
@@ -179,7 +195,7 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
       gate.add(back);
     }
     for (let j = 0; j < 12; j++)
-      world.box(
+      world.meshes.box(
         1,
         0.04,
         1,

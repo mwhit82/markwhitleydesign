@@ -3,6 +3,7 @@ import type { RallyWorld } from "./world";
 import type { ReplayDirector } from "./director";
 import { headingBetween, replayPose } from "../rally-core/replay";
 import { mountainStage } from "../rally-core/stages";
+import { garageHalfHeight } from "./camera-viewport";
 import { raceZoom } from "./mobile";
 
 type CameraScene = Pick<
@@ -72,7 +73,7 @@ export class CameraRig {
         orbit * 0.045;
       if (width > height) {
         const offset =
-          (Math.min(compact ? 465 : 510, width * 0.48) * 17) /
+          (Math.min(compact ? 465 : 510, width * 0.48) * garageHalfHeight) /
           (height * world.camera.zoom);
         target.add(
           this.offset.set(18, 0, -14).normalize().multiplyScalar(offset),

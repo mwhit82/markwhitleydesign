@@ -72,7 +72,7 @@ export function loadStage(
   );
   world.root.add(world.checkpointEffects.group);
   const service = world.atmosphere.layout.center;
-  const base = world.box(
+  const base = world.meshes.box(
     Math.max(170, Math.abs(service.x) * 2 + 32),
     3,
     Math.max(160, Math.abs(service.z) * 2 + 32),

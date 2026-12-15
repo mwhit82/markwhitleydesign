@@ -23,6 +23,7 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 
 - `rally-game.tsx` coordinates React state, focus, menu transitions and the world lifecycle. `race-setup.tsx` renders the setup tiles. `setup-options.tsx` builds choices only while a picker is open and uses the same selection logic for previews and changes.
 - `world.ts` coordinates each frame. `vehicle-dynamics.ts` integrates steering, tyre grip, acceleration and collisions before the crest solver applies vertical pose. Reset the dynamics and camera when moving the car back to a checkpoint.
+- `camera-viewport.ts` sizes the renderer and updates orthographic projection after the rig sets zoom. Keep the last usable size when the host collapses and skip projection work when aspect, span and zoom are unchanged.
 - `camera-rig.ts` owns chase smoothing and frames the garage, replay and finish. The replay director supplies cinematic shots. The rig and dynamics keep temporary vectors per instance.
 - `stage-road.ts` builds the textured road and earth. The world registers that same geometry for height sampling and releases it with the stage.
 - `stage-scenery.ts` places props, gates and flags. It returns fallback objects so the world can retire them when the detailed scenery loads.
@@ -38,6 +39,7 @@ Run `node --test scripts/test-rally-*.mjs scripts/test-clay-trial.mjs` and `npm 
 - `control-sampler.ts` combines gamepad, keyboard and touch input. It tracks controller button transitions across frames. Its return object is reused, so copy values before applying replay overrides or storing inputs.
 - `pause-menu.tsx` and `race-results.tsx` render the in-game dialogs. Keep focus markers on their default actions. The parent owns navigation, score requests and transitions to the next stage.
 - `garage-menu.tsx` renders the car picker, driver field, setup button, destinations and start action. The parent saves the driver alias and restores focus after setup closes.
+- `mesh-builder.ts` creates simple mobile boxes and rounded desktop geometry for the stage and fallback cars. Materials are independent so each owner can dispose its meshes safely.
 - `vehicle-builder.ts` builds the local car and transfers its lights, targets, brake glows and pose to the detailed model. `vehicle-session.ts` checks the current selection before decoding and again before installation. Keep the fallback until the wheel rig succeeds, restore its lights on failure and dismiss loading after the first visible frame.
 - `ghost-session.ts` owns the ghost car, source preference, replay and pending request. Garage preparation waits for the selected model before loading a ghost. Starting a run cancels outstanding requests while retaining the chosen replay. Changing cars or stages releases the clone before the vehicle.
 - `race-preparation.ts` shares warmup across garage previews and start requests. Cancelling invalidates pending work, including ghost loading. A late model, shader compilation or audio unlock must never launch a cancelled attempt.

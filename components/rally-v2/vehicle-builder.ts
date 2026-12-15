@@ -4,7 +4,7 @@ import { lighting } from "../rally-core/conditions";
 import type { RallyWorld } from "./world";
 import { VehicleVisual } from "./vehicle-visual";
 
-type Builder = Pick<RallyWorld, "box" | "material" | "selection" | "selected">;
+type Builder = Pick<RallyWorld, "meshes" | "selection" | "selected">;
 
 // The local car supplies lights for both models and stays usable if the GLB fails.
 export function buildLocalCar(world: Builder) {
@@ -14,8 +14,8 @@ export function buildLocalCar(world: Builder) {
   const c = cars[world.selected];
   const compact = ["golf", "peugeot", "clio"].includes(c.shape);
   const bodyLength = compact ? 3.65 : c.shape === "sierra" ? 4.5 : 4.1;
-  world.box(2.15, 0.8, bodyLength, c.color, 0, 0.95, 0, vehicle);
-  world.box(
+  world.meshes.box(2.15, 0.8, bodyLength, c.color, 0, 0.95, 0, vehicle);
+  world.meshes.box(
     1.8,
     0.8,
     compact || c.shape === "hatch" ? 2.25 : 1.9,
@@ -26,21 +26,39 @@ export function buildLocalCar(world: Builder) {
     vehicle,
   );
   if (c.shape === "golf")
-    world.box(1.9, 0.17, 0.12, "#d73529", 0, 0.98, 1.88, vehicle);
+    world.meshes.box(1.9, 0.17, 0.12, "#d73529", 0, 0.98, 1.88, vehicle);
   if (c.shape === "peugeot")
     for (const x of [-1.08, 1.08])
-      world.box(0.12, 0.24, 3.4, "#303632", x, 0.78, 0, vehicle);
+      world.meshes.box(0.12, 0.24, 3.4, "#303632", x, 0.78, 0, vehicle);
   if (c.shape === "clio")
-    world.box(1.5, 0.12, 0.2, c.accent, 0, 0.74, 1.88, vehicle);
+    world.meshes.box(1.5, 0.12, 0.2, c.accent, 0, 0.74, 1.88, vehicle);
   if (c.shape === "sierra")
-    world.box(2.25, 0.16, 0.5, c.accent, 0, 1.58, -2.05, vehicle);
-  world.box(1.83, 0.52, 1.5, "#344b50", 0, 1.67, -0.12, vehicle);
-  world.box(1.82, 0.18, 1.6, c.color, 0, 2, -0.12, vehicle);
-  world.box(0.44, 0.05, bodyLength - 0.2, c.accent, -0.53, 1.38, 0, vehicle);
-  world.box(0.44, 0.05, bodyLength - 0.2, c.accent, 0.53, 1.38, 0, vehicle);
-  world.box(1.5, 0.14, 0.5, c.color, 0, 1.47, 1.08, vehicle);
-  world.box(1.1, 0.13, 0.12, "#243b39", 0, 1.5, 1.31, vehicle);
-  world.box(
+    world.meshes.box(2.25, 0.16, 0.5, c.accent, 0, 1.58, -2.05, vehicle);
+  world.meshes.box(1.83, 0.52, 1.5, "#344b50", 0, 1.67, -0.12, vehicle);
+  world.meshes.box(1.82, 0.18, 1.6, c.color, 0, 2, -0.12, vehicle);
+  world.meshes.box(
+    0.44,
+    0.05,
+    bodyLength - 0.2,
+    c.accent,
+    -0.53,
+    1.38,
+    0,
+    vehicle,
+  );
+  world.meshes.box(
+    0.44,
+    0.05,
+    bodyLength - 0.2,
+    c.accent,
+    0.53,
+    1.38,
+    0,
+    vehicle,
+  );
+  world.meshes.box(1.5, 0.14, 0.5, c.color, 0, 1.47, 1.08, vehicle);
+  world.meshes.box(1.1, 0.13, 0.12, "#243b39", 0, 1.5, 1.31, vehicle);
+  world.meshes.box(
     2.2,
     0.17,
     0.5,
@@ -52,10 +70,10 @@ export function buildLocalCar(world: Builder) {
   );
   if (c.shape === "wing")
     for (const x of [-0.7, 0.7])
-      world.box(0.12, 0.65, 0.15, c.color, x, 1.72, -1.85, vehicle);
+      world.meshes.box(0.12, 0.65, 0.15, c.color, x, 1.72, -1.85, vehicle);
   const lamps = lighting(world.selection).lamps;
   for (const x of [-0.7, 0.7]) {
-    const front = world.box(
+    const front = world.meshes.box(
         0.55,
         0.25,
         0.08,
@@ -65,7 +83,7 @@ export function buildLocalCar(world: Builder) {
         bodyLength / 2 + 0.03,
         vehicle,
       ),
-      rear = world.box(
+      rear = world.meshes.box(
         0.5,
         0.2,
         0.09,
@@ -96,7 +114,7 @@ export function buildLocalCar(world: Builder) {
     for (const z of [-1.3, 1.3]) {
       const wheel = new T.Mesh(
         new T.CylinderGeometry(0.52, 0.52, 0.42, 12),
-        world.material("#303530"),
+        world.meshes.material("#303530"),
       );
       wheel.rotation.z = Math.PI / 2;
       wheel.position.set(x, 0.54, z);
@@ -104,7 +122,7 @@ export function buildLocalCar(world: Builder) {
       vehicle.add(wheel);
       const hub = new T.Mesh(
         new T.CylinderGeometry(0.29, 0.29, 0.44, 10),
-        world.material("#d8c88f"),
+        world.meshes.material("#d8c88f"),
       );
       hub.rotation.z = Math.PI / 2;
       hub.position.copy(wheel.position);

@@ -31,7 +31,8 @@ import {
   type Eligibility,
   type RunReason,
 } from "../rally-core/checkpoints";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { CameraViewport } from "./camera-viewport";
+import { MeshBuilder } from "./mesh-builder";
 import type { Mode } from "../rally-core/data";
 import { AudioSession } from "./audio-session";
 import { StageProgress } from "./stage-progress";
@@ -73,8 +74,8 @@ export class RallyWorld {
   private readonly vehicles: VehicleSession;
   private readonly stage: StageSession;
   private readonly preparation: RacePreparation;
-  private viewport = { width: 1, height: 1 };
-  private projectionKey = "";
+  private readonly viewport: CameraViewport;
+  readonly meshes: MeshBuilder;
   prepareRace() {
     return this.preparation.prepare(this.vehicles.pending);
   }
@@ -241,6 +242,8 @@ export class RallyWorld {
     );
     this.renderer = this.pipeline.renderer;
     this.miniature = this.pipeline.miniature;
+    this.viewport = new CameraViewport(this.camera, this.miniature);
+    this.meshes = new MeshBuilder(this.root, this.miniature.mobile);
     this.checkpoints = [...checkpointIndices];
     this.ghosts = new GhostSession(this);
     this.preparation = new RacePreparation(
@@ -297,31 +300,6 @@ export class RallyWorld {
     this.loop = new WorldLoop(this, this.updateFrame, this.input);
     this.session.start();
     this.loop.start();
-  }
-  material(color: string) {
-    return new T.MeshStandardMaterial({ color, roughness: 0.94, metalness: 0 });
-  }
-  box(
-    w: number,
-    h: number,
-    d: number,
-    color: string,
-    x = 0,
-    y = 0,
-    z = 0,
-    parent: T.Object3D = this.root,
-  ) {
-    const mesh = new T.Mesh(
-      this.miniature.mobile
-        ? new T.BoxGeometry(w, h, d)
-        : new RoundedBoxGeometry(w, h, d, 2, 0.12),
-      this.material(color),
-    );
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
   }
   configure(selection: StageSelection) {
     this.stage.configure(selection);
@@ -410,20 +388,7 @@ export class RallyWorld {
     return this.session.ensureAudio();
   }
   resize() {
-    const w = this.host.clientWidth,
-      h = this.host.clientHeight;
-    this.viewport = { width: w, height: h };
-    this.projectionKey = "";
-
-    this.miniature.resize(w, h);
-    const span = this.mode === "garage" ? 17 : 31;
-    this.camera.left = (-span * w) / h;
-    this.camera.right = (span * w) / h;
-    this.camera.top = span;
-    this.camera.bottom = -span;
-    this.camera.near = 0.1;
-    this.camera.far = 350;
-    this.camera.updateProjectionMatrix();
+    this.viewport.resize(this.host, this.mode);
   }
   private updateFrame = (now: number, frameDt: number) => {
     this.stage.beginFrame();
@@ -456,14 +421,14 @@ export class RallyWorld {
     this.vehicles.updateLights(braking, replaying, hand);
     this.rig.update(
       this,
-      this.viewport,
+      this.viewport.dimensions,
       this.playback.watching,
       this.director,
       this.floor,
       now,
       dt,
     );
-    this.resizeCamera();
+    this.viewport.project(this.mode);
     this.stats.publish(now, dt, recordedSpeed);
     const activeCamera = this.camera;
     this.vehicles.update(dt, steer, braking);
@@ -480,18 +445,6 @@ export class RallyWorld {
     this.captureFrame?.();
     this.vehicles.afterRender();
   };
-  resizeCamera() {
-    const span = this.mode === "garage" ? 17 : 31,
-      ratio = this.viewport.width / Math.max(1, this.viewport.height);
-    const key = span + "," + ratio + "," + this.camera.zoom;
-    if (key === this.projectionKey) return;
-    this.projectionKey = key;
-    this.camera.left = -span * ratio;
-    this.camera.right = span * ratio;
-    this.camera.top = span;
-    this.camera.bottom = -span;
-    this.camera.updateProjectionMatrix();
-  }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
