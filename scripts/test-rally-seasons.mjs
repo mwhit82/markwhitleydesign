@@ -428,7 +428,7 @@ test("Only high detail wet starts warm a reflection before racing", () => {
   let passes = 0;
   const world = { miniature: { low: false } };
   presentation.warmEffects(world);
-  presentation.water = {
+  presentation.environment.water = {
     update: (_dt, _waves, _renderer, _scene, camera) => {
       passes++;
       for (const x of [-85, 85])
@@ -1293,8 +1293,8 @@ test("Start preflight draws hidden buffers and restores the scissor, car effects
     tracks = new T.Mesh();
   wake.visible = false;
   tracks.geometry.setDrawRange(6, 24);
-  presentation.wake = { mesh: wake };
-  presentation.tracks = { mesh: tracks };
+  presentation.environment.wake = { mesh: wake };
+  presentation.environment.tracks = { mesh: tracks };
   let region = new T.Vector4(3, 4, 110, 75),
     scissor = false,
     draws = 0;
