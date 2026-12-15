@@ -1164,7 +1164,8 @@ test("The verge eases in and an Impreza can pull away and turn even at a dead st
     let v = 0;
     for (let i = 0; i < hz * 5; i++)
       v = (v + (15 * pace) / hz) * Math.exp(-vergeDrag(12, false) / hz);
-    assert.ok(v > 20 && v < 23);
+    const fractionOfTopSpeed = v / (25 * pace);
+    assert.ok(fractionOfTopSpeed > 0.75 && fractionOfTopSpeed < 0.8);
     let angle = -Math.PI / 2;
     for (let i = 0; i < hz; i++) angle += edgeTurn(angle, 1, 0, 1 / hz);
     assert.ok(Math.sin(angle) >= 0);
@@ -1174,8 +1175,27 @@ test("The verge eases in and an Impreza can pull away and turn even at a dead st
   assert.equal(v.z, 14);
   assert.ok(v.x > 0);
   assert.equal(deflect(v, 1, 0), 0);
-  for (const dt of [0.25, 0.29, 0.6])
-    assert.ok(25 * pace * dt + 0.03 < 27 * dt + 1.2);
+});
+
+test("Full-speed V2 recordings stay inside leaderboard movement limits even at the frame cap", async () => {
+  const { RunRecording } = await load("rally-v2/run-recording");
+  const { pace } = await load("rally-v2/driving");
+  // Samples are due every 250 ms, with at most one 40 ms simulation step of overshoot.
+  for (const hz of [25, 30, 60, 120]) {
+    const recording = new RunRecording();
+    const car = { vehicle: new T.Group(), velocity: new T.Vector3(0, 0, 25 * pace), angle: 0, time: 0 };
+    for (let frame = 0; frame <= hz * 3; frame++) {
+      car.time = frame / hz;
+      car.vehicle.position.copy(car.velocity).multiplyScalar(car.time);
+      recording.sample(car, 0, false, 1, 0);
+    }
+    assert.ok(recording.trace.length >= 11);
+    for (let i = 1; i < recording.trace.length; i++) {
+      const [t, , z] = recording.trace[i];
+      const [last, , start] = recording.trace[i - 1];
+      assert.ok(z - start <= 27 * (t - last) + 1.2);
+    }
+  }
 });
 
 test("Power slides keep low speed grip and recover on counteracting lateral slip", async () => {

@@ -1,6 +1,5 @@
 import { daily, matches, tourStage } from "../rally-core/competition";
 export { daily, matches, tourStage };
-import { pace } from "./driving";
 import { locations, presets, courseWeather } from "../rally-core/destinations";
 import {
   boardKey,
@@ -27,9 +26,11 @@ export function targets(s: StageSelection) {
   }
   // Benchmarked at race speed on Forest Run and Mount Haruna. Include
   // the run-up but account for the seven-metre finish gate radius.
+  // Keep earned medals stable when the default vehicle pace changes.
+  const benchmarkSpeed = 25 * 1.156;
   const gold =
     0.52 +
-    (length - 7) / (25 * pace * 0.94) +
+    (length - 7) / (benchmarkSpeed * 0.94) +
     (0.04 * turn) / Math.sqrt(surfaceGrip(s));
   return [1, 1.21, 1.65].map((factor) => Math.round(gold * factor * 100) / 100);
 }

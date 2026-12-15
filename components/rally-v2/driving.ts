@@ -1,6 +1,6 @@
 import type { Vector3 } from "three";
 
-export const pace = 1.156;
+export const pace = 1.2;
 export const powerGain = 1.11;
 export const turnGain = 1.17;
 
