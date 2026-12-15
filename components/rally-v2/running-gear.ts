@@ -107,7 +107,6 @@ export class RunningGear {
     new Float32Array(4),
     1,
   );
-  private garageTime = 0;
   private ghost?: T.Group | null;
   private ghostSpins: T.Object3D[] = [];
   private ghostPrevious = new T.Vector3();
@@ -293,7 +292,7 @@ export class RunningGear {
     if (garage !== this.inGarage) {
       this.inGarage = garage;
       // The low morning sun can project a second, conflicting silhouette
-      // across the turntable. Only the axle contact shadow follows it here.
+      // across the preview. Keep just the tyre contact patch here.
       for (const mesh of this.casters) mesh.castShadow = !garage;
       for (const detail of this.fittings) detail.visible = garage;
       if (this.rims) this.rims.visible = !garage;
@@ -305,17 +304,7 @@ export class RunningGear {
         !!world.resultReplay);
     if (world.mode !== "race" && !playback) {
       if (this.valid) this.reset();
-      this.garageTime += dt;
-      // Parked: show the steering lock while the turntable is moving.
-      const lock =
-        world.mode === "garage" && !world.atmosphere.reduced
-          ? 0.265 * Math.sin(this.garageTime * 0.92 + 0.45)
-          : 0;
-      for (const w of this.wheels)
-        if (w.front) {
-          w.pivot.quaternion.copy(w.base);
-          w.pivot.rotateY(lock);
-        }
+      for (const w of this.wheels) if (w.front) w.pivot.quaternion.copy(w.base);
       if (!garage) this.syncRims();
       return;
     }

@@ -384,6 +384,7 @@ export class SeasonalPresentation {
       camera,
       groundMotion || w.mode === "paused" ? w.velocity : undefined,
       w.miniature.lean,
+      w.mode === "garage",
     );
     const bladeTime = replaying
       ? w.replayClock

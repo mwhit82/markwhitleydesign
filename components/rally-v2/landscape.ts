@@ -35,6 +35,7 @@ export async function fieldLibrary(isCurrent: () => boolean) {
 
 export class Field {
   group = new T.Group();
+  private readonly landmarks: T.Object3D[] = [];
   cells: Cell[] = [];
   readonly crowds: T.Vector3[];
   wind = { value: 0 };
@@ -134,6 +135,7 @@ export class Field {
           );
         }
       }
+      this.landmarks.push(model);
       model.userData.anchor = site.anchor;
       this.group.add(model);
     }
@@ -204,7 +206,15 @@ export class Field {
     camera?: T.Camera,
     velocity?: T.Vector3,
     pressure = false,
+    garage = false,
   ) {
+    // Five landmark groups at most. Hide foreground towers before they
+    // intersect the orbit and restore them as the race camera takes over.
+    for (const model of this.landmarks) {
+      const x = model.position.x - car.x, z = model.position.z - car.z;
+      const e = camera?.matrixWorld.elements;
+      model.visible = !garage || !e || x * e[8] + z * e[10] < 7;
+    }
     if (velocity && dt > 0 && !low)
       this.exposure.value
         .copy(velocity)

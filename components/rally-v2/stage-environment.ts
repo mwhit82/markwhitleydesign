@@ -11,6 +11,7 @@ import { saturation } from "./driving";
 import { WheelWake } from "./wake";
 import type { Field } from "./landscape";
 export class StageEnvironment {
+  readonly closeUp = { value: false };
   readonly moisture = { value: 0 };
   private pools: { face: T.Mesh; rx: number; rz: number }[] = [];
   private fx?: SurfaceEffects;
@@ -104,6 +105,7 @@ export class StageEnvironment {
     this.wake?.reset();
   }
   updateWeather(w: RallyWorld, raceTime: number) {
+    this.closeUp.value = w.mode === "garage";
     this.powder.value = saturation(raceTime);
     this.moisture.value =
       w.selection.weather === "rain" ? saturation(raceTime) : 0;
@@ -201,7 +203,7 @@ export class StageEnvironment {
   warmEffects(w: RallyWorld) {
     this.wake?.warm(w.renderer);
     if (!this.water || w.miniature.low) return;
-    // The garage camera only covers the service area. Use the existing
+    // The garage camera only covers the opening stretch. Use the existing
     // offscreen warm-up to touch the clipped geometry around every puddle.
     // During driving the mirror still contracts to the visible pools.
     const preview = new T.OrthographicCamera(-130, 130, 130, -130, 0.1, 350);

@@ -9,6 +9,7 @@ import { raceZoom } from "./mobile";
 type CameraScene = Pick<
   RallyWorld,
   | "vehicle"
+  | "angle"
   | "selection"
   | "passAt"
   | "routeProgress"
@@ -31,11 +32,13 @@ export class CameraRig {
   private readonly desired = new T.Vector3();
   private readonly offset = new T.Vector3();
   private readonly lead = new T.Vector3();
+  private orbitTime = 0;
   private crestView = 0;
   private readonly chase = new T.Vector3();
   private followReady = false;
 
   reset() {
+    this.orbitTime = 0;
     this.followReady = false;
   }
   update(
@@ -44,7 +47,7 @@ export class CameraRig {
     watchingReplay: boolean,
     director: ReplayDirector,
     floor: (x: number, z: number) => number,
-    now: number,
+    _now: number,
     dt: number,
   ) {
     const target = this.target.copy(world.vehicle.position);
@@ -59,35 +62,31 @@ export class CameraRig {
       target.y -= Math.max(0, target.y - grade - 0.08) * 0.82;
     let desired: T.Vector3;
     if (world.mode === "garage") {
-      const orbit = !world.atmosphere.reduced ? Math.sin(now * 0.00027) : 0;
-      world.vehicle.rotation.y = world.atmosphere.reduced
-        ? -0.32
-        : now * 0.00017;
-      target.y = 0.5;
+      // Move the lens around the parked car, keeping the screen-space
+      // offset perpendicular to the view as its bearing changes.
+      if (!world.atmosphere.reduced) this.orbitTime += Math.min(dt, 0.06);
+      const phase = world.atmosphere.reduced ? 0 : this.orbitTime * 0.115;
+      const bearing = world.angle + 0.86 + phase;
+      const sin = Math.sin(bearing),
+        cos = Math.cos(bearing);
       const { width, height } = viewport;
-      const compact = width > height && height <= 550;
-      // Let the garage fill the free area beside the setup panel.
       const aspect = width / height;
-      world.camera.zoom =
-        Math.min(compact ? 3.5 : 3.25, aspect * (aspect > 1 ? 3.05 : 5.6)) +
-        orbit * 0.045;
+      const compact = width > height && height <= 550;
+      world.camera.zoom = Math.min(
+        compact ? 3.05 : 2.75,
+        aspect * (aspect > 1 ? 2.75 : 4.55),
+      );
+      target.y += 0.65;
       if (width > height) {
         const offset =
-          (Math.min(compact ? 465 : 510, width * 0.48) * garageHalfHeight) /
+          (Math.min(compact ? 465 : 400, width * (compact ? 0.55 : 0.44)) *
+            garageHalfHeight) /
           (height * world.camera.zoom);
-        target.add(
-          this.offset.set(18, 0, -14).normalize().multiplyScalar(offset),
-        );
-      } else target.y -= 5.75 / world.camera.zoom;
+        target.addScaledVector(this.offset.set(cos, 0, -sin), offset);
+      } else target.y -= 5.65 / world.camera.zoom;
       desired = this.desired
         .copy(target)
-        .add(
-          this.offset.set(
-            14 + orbit * 1.9,
-            9.3 + orbit * 1.4,
-            18 - orbit * 1.35,
-          ),
-        );
+        .add(this.offset.set(21 * sin, 9.9 + 1.4 * Math.sin(phase), 21 * cos));
       world.camera.position.copy(desired);
     } else if (
       world.mode === "finished" &&

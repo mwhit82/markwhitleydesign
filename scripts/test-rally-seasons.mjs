@@ -971,7 +971,7 @@ for (const edition of ["classic", "v2"])
               (c) => c.name.startsWith("wheel_insert") && c.visible,
             ),
           );
-          assert.equal(w.pivot.quaternion.equals(w.base), !w.front);
+          assert.ok(w.pivot.quaternion.equals(w.base), "parked wheels stay straight");
         }
         world.mode = "race";
         world.velocity.z = 5;

@@ -57,10 +57,10 @@ export function sandbox(): StageSelection {
   };
 }
 export const quotes = [
-  "The straight is just a run-up to the next corner.",
-  "When in doubt, leave room for the scenery.",
+  "The road bends. The brave lift last.",
+  "Find the grip. Then find the limit.",
   "A little sideways goes a long way.",
-  "The co-driver said left. The car had other plans.",
+  "Listen for the corner you can’t see.",
   "Gravel is just confetti for rally cars.",
   "A good landing starts before the crest.",
 ];

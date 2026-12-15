@@ -101,9 +101,26 @@ export function prepareRoad(
     const layer = road.material as T.MeshStandardMaterial;
     const mobile = w.miniature.mobile;
     const extent = { value: courseScale(w.selection) };
+    // Small, mipmapped aggregate for the close lens. This avoids enlarging
+    // the whole course atlas and keeps the race path free of extra reads.
+    const grit = new Uint8Array(256 * 256);
+    let seed = 71;
+    for (let i = 0; i < grit.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      grit[i] = seed >>> 24;
+    }
+    const detail = new T.DataTexture(grit, 256, 256, T.RedFormat);
+    detail.wrapS = detail.wrapT = T.RepeatWrapping;
+    detail.generateMipmaps = true;
+    detail.minFilter = T.LinearMipmapLinearFilter;
+    detail.magFilter = T.LinearFilter;
+    detail.needsUpdate = true;
+    layer.addEventListener("dispose", () => detail.dispose());
     layer.customProgramCacheKey = () =>
       (wet ? "wet-gravel" : "dry-course") + (mobile ? "-mobile" : "");
     layer.onBeforeCompile = (shader) => {
+      shader.uniforms.closeUp = environment.closeUp;
+      shader.uniforms.aggregate = { value: detail };
       shader.uniforms.roadWear = { value: environment.tracks?.wear };
       shader.uniforms.elapsed = lightTime;
       shader.uniforms.rainDepth = environment.moisture;
@@ -117,13 +134,18 @@ export function prepareRoad(
       // The base plane has only four vertices. Evaluate the same moving
       // cloud cover as the terrain using continuous world-space road UVs.
       shader.fragmentShader =
-        "uniform sampler2D roadWear; uniform float elapsed,rainDepth,courseExtent;\n" +
+        "uniform bool closeUp; uniform sampler2D roadWear,aggregate; uniform float elapsed,rainDepth,courseExtent;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
             vec2 ground=(vMapUv-.5)*vec2(170.,-160.)*courseExtent;
             float shade=.90+.091*sin(ground.x*.087+ground.y*.17+elapsed*.24)+.04*cos(ground.y*.207-elapsed*.18);
             ${wetSurface}
+            if(closeUp){
+              float fine=texture2D(aggregate,ground*.27).r;
+              float chips=texture2D(aggregate,ground.yx*.087).r;
+              shade*=1.+(fine-.5)*.46+(chips-.5)*.24;
+            }
             float pressed=texture2D(roadWear,vMapUv).r;
             shade*=1.-pressed*.35;
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.084,.039,.018),rainDepth*pressed*.42);

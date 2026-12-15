@@ -904,3 +904,36 @@ test("Mobile and desktop meshes retain parent, shadows and independent materials
     m.material.dispose();
   }
 });
+
+test("garage orbit keeps the parked car and its framing fixed", () => {
+  for (const [width, height] of [[390,844], [844,390], [1440,900]]) {
+    const rig = new CameraRig();
+    const state = {
+      ...driver(), camera: new T.OrthographicCamera(), mode: "garage",
+      atmosphere: { reduced: false }, angle: 2.9,
+    };
+    state.vehicle.position.set(31,0.08,-61);
+    state.vehicle.rotation.y = state.angle;
+    const view = new CameraViewport(state.camera, { resize() {} });
+    view.resize({clientWidth:width,clientHeight:height},"garage");
+    function frame() {
+      rig.update(state,{width,height},false,null,null,0,1/30);
+      view.project("garage");
+      state.camera.updateMatrixWorld();
+      return state.vehicle.position.clone().project(state.camera);
+    }
+    const start = frame(), eye = state.camera.position.clone();
+    for(let i=0;i<300;i++) {
+      const p = frame();
+      assert.ok(Math.abs(p.x-start.x)<1e-6 && Math.abs(p.y-start.y)<0.025);
+      assert.equal(state.vehicle.rotation.y,2.9);
+      assert.deepEqual(state.vehicle.position.toArray(),[31,0.08,-61]);
+    }
+    assert.ok(eye.distanceTo(state.camera.position)>10);
+    state.atmosphere.reduced = true;
+    frame();
+    const frozen = state.camera.position.clone();
+    frame();
+    assert.ok(frozen.equals(state.camera.position));
+  }
+});

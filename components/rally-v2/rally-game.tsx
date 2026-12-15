@@ -386,8 +386,9 @@ function RallyGame() {
   const place = !yard ? destination(selection) : undefined;
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
   const selectionChange = useRef(0);
-  const loadingQuote =
-    quotes[(selected + selectionChange.current) % quotes.length];
+  const loadingSeed = selected + selectionChange.current;
+  const showingArtwork =
+    !error && mode === "garage" && (!ready || loadingCar || !garageShown);
   const editingPractice = !!yard && mode === "paused" && setupPanel;
   const practiceOriginal = useRef<StageSelection | null>(null);
   const openPractice = () => {
@@ -760,11 +761,19 @@ function RallyGame() {
             </div>
           )}
         <PreparationBar
-          step={preparing ? loadingQuote : preparing}
+          step={
+            !showingArtwork && preparing
+              ? quotes[loadingSeed % quotes.length]
+              : ""
+          }
           onCancel={() => api.current?.cancelPreparation()}
         />
-        {!error && mode === "garage" && (!ready || loadingCar) && (
-          <GarageLoader compact={garageShown} quote={loadingQuote} />
+        {showingArtwork && (
+          <GarageLoader
+            compact={garageShown}
+            selection={selection}
+            seed={loadingSeed}
+          />
         )}
         {!ready && error && (
           <div className={styles.overlay}>

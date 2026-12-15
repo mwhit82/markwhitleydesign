@@ -1,5 +1,5 @@
 "use client";
-import { sandbox } from "./setup";
+import { sandbox, quotes } from "./setup";
 import Image from "next/image";
 
 import styles from "./seasons.module.css";
@@ -7,7 +7,7 @@ import type { StageSelection } from "../rally-core/stages";
 
 import { destination, locations, presets } from "../rally-core/destinations";
 import { courseScale, stagePoints } from "../rally-core/stages";
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
 
 const photos = {
   forest: "spring",
@@ -89,16 +89,52 @@ export function SeasonSelect({
 }
 export function GarageLoader({
   compact,
-  quote,
+  selection,
+  seed,
 }: {
   compact: boolean;
-  quote: string;
+  selection: StageSelection;
+  seed: number;
 }) {
+  const [first] = useState(seed);
+  const [offset, setOffset] = useState(0);
+  const place = destination(selection)?.name ?? "Finland";
+  const shot = `/rally-v2/loading/${place.toLowerCase()}`;
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const timer = window.setInterval(() => {
+      if (!motion.matches && !document.hidden) setOffset((i) => i + 1);
+    }, 4200);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
-    <div className={styles.garageLoader} data-compact={compact} role="status">
+    <div
+      className={styles.garageLoader}
+      data-compact={compact}
+      role="status"
+      aria-label="Loading stage"
+    >
       <div>
+        <picture>
+          {!compact && (
+            <source
+              media="(max-aspect-ratio: 4/5)"
+              srcSet={shot + "-portrait.webp"}
+            />
+          )}
+          <Image
+            className={styles.loadScene}
+            src={shot + ".webp"}
+            alt=""
+            fill
+            unoptimized
+            loading="eager"
+            fetchPriority="high"
+          />
+        </picture>
         {!compact && (
           <Image
+            className={styles.loadLogo}
             src="/rally-v2/wordmark.svg"
             alt="Pocket Rally V2"
             width={391}
@@ -107,7 +143,17 @@ export function GarageLoader({
             unoptimized
           />
         )}
-        <span>“{quote}”</span>
+        <div className={styles.loadLines} aria-hidden="true">
+          {[0, 1].map((slot) => {
+            const active = offset % 2 === slot;
+            const line = active ? offset : Math.max(0, offset - 1);
+            return (
+              <q key={slot} data-active={active}>
+                {quotes[(first + line) % quotes.length]}
+              </q>
+            );
+          })}
+        </div>
         <i aria-hidden="true" />
       </div>
     </div>

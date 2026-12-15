@@ -32,9 +32,12 @@ export class CheckpointRecovery {
         `RECOVER +1.50s · Total penalty +${this.world.recoveryPenalty.toFixed(2)}s · Practice run`,
       );
     }
-    const idx = this.world.checkpoint
-      ? this.world.checkpoints[this.world.checkpoint - 1]
-      : 0;
+    const idx =
+      this.world.mode === "garage" && !this.world.selection.yard
+        ? this.parkingSpot()
+        : this.world.checkpoint
+          ? this.world.checkpoints[this.world.checkpoint - 1]
+          : 0;
     const p = this.world.points[idx],
       next = this.world.points[Math.min(idx + 3, 650)];
     this.world.vehicle.position.copy(p);
@@ -46,5 +49,29 @@ export class CheckpointRecovery {
     this.world.limited = false;
 
     this.codriver.recover();
+  }
+
+  // Stay clear of the timing line, puddles and the first jump. The race
+  // always resets to index zero in countdown, including reverse routes.
+  private parkingSpot() {
+    const { points } = this.world;
+    for (let i = 1; i < Math.min(32, points.length - 3); i++) {
+      const p = points[i];
+      if (p.distanceTo(points[0]) < 13) continue;
+      if (
+        this.stage.ramps.some((r) => Math.abs(i - r.index) < (r.half ?? 12) + 5)
+      )
+        continue;
+      if (
+        this.stage.effects.surface.puddles.some(
+          (pool) =>
+            Math.hypot(pool.x - p.x, pool.z - p.z) <
+            Math.max(pool.rx, pool.rz) + 3,
+        )
+      )
+        continue;
+      return i;
+    }
+    return 0;
   }
 }
