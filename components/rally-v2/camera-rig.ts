@@ -14,6 +14,7 @@ type CameraScene = Pick<
   | "passAt"
   | "routeProgress"
   | "mode"
+  | "captureFrame"
   | "replayEnabled"
   | "atmosphere"
   | "camera"
@@ -141,7 +142,7 @@ export class CameraRig {
             world.resultReplay,
             world.replayClock,
             target,
-            viewport.width / Math.max(1, viewport.height),
+            world.captureFrame ? 9 / 16 : viewport.width / Math.max(1, viewport.height),
           );
           desired = shot.position;
           world.camera.position.copy(desired);

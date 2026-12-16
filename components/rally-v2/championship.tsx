@@ -32,7 +32,7 @@ type Props = {
   retryStage?: () => void;
   retry?: () => void;
 };
-type Split = { rank: number; leader: number | null };
+type Split = { rank: number; next?: number; leader: number | null };
 async function split(
   times: number[],
   signal: AbortSignal,
@@ -201,11 +201,17 @@ export function Championship({
               {comparison && (!sync || sync === "saved") && (
                 <span>
                   <b className={s.rank} data-climb={comparison.change > 0}>
-                  Est. #{comparison.now.rank}
-                  {comparison.change !== 0 &&
-                    (comparison.change > 0 ? " ↑" : " ↓") +
-                      Math.abs(comparison.change)}{" "}
-                  </b> · {gap(sum - comparison.now.leader!)} vs leader
+                    Est. #{comparison.now.rank}
+                    {comparison.change !== 0 &&
+                      (comparison.change > 0 ? " ↑" : " ↓") +
+                        Math.abs(comparison.change)}{" "}
+                  </b>{" "}
+                  ·{" "}
+                  {comparison.now.next != null && comparison.now.rank > 1
+                    ? `${(sum - comparison.now.next).toFixed(2)}s to #${comparison.now.rank - 1}`
+                    : comparison.now.rank === 1
+                      ? "Leading"
+                      : `${gap(sum - comparison.now.leader!)} vs leader`}
                 </span>
               )}
               {delta !== null && <span>{gap(delta)} vs last tour</span>}

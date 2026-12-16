@@ -131,11 +131,11 @@ export function fieldMaterials(
             float u=clamp(dot(instanceMatrix[3].xz-b.xy,path)/len2,0.,1.);
             vec2 away=instanceMatrix[3].xz-mix(b.xy,a.xy,u);
             float age=breeze-mix(b.z,a.z,u);
-            float force=b.w*(1.-smoothstep(.64,10.,dot(away,away)))*(1.-smoothstep(.04,.37,age));
+            float force=b.w*(1.-smoothstep(.64,10.,dot(away,away)))*(1.-smoothstep(.04,.49,age));
             if(force>strongest){
               strongest=force;
               vec2 dir=path*inversesqrt(len2);
-              push=(dir*.78+away*.63)*force*cos(age*12.);
+              push=(dir*.78+away*.63)*force*(cos(age*10.)-.16*sin(age*18.));
             }
           }
           float stem=min(position.y,.85);
@@ -234,7 +234,7 @@ export function fieldMaterials(
         "#include <begin_vertex>",
         `#include <begin_vertex>
        vec3 p=instanceMatrix[3].xyz;
-       float proximity=1.-smoothstep(9.,32.,length(driver.xz-p.xz));
+       float proximity=1.-smoothstep(7.,36.,length(driver.xz-p.xz));
        float phase=clock*5.+p.x*1.62+p.z;
        float gust=1.+.28*sin(clock*1.35-.135*p.x-.042*p.z);
        if(position.y>2.){
@@ -245,7 +245,7 @@ export function fieldMaterials(
          vec2 look=normalize((driver-p).xz+vec2(.001));
          float a=dot(look,normalize(instanceMatrix[0].xz))*.94*proximity;
          transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;
-         transformed.y+=.11*max(0.,sin(phase*1.5))*proximity;
+         transformed.y+=.11*max(0.,sin(phase*1.65+proximity))*proximity;
        }`,
       );
   };

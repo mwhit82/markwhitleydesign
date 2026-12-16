@@ -114,36 +114,34 @@ export class RaceFlow {
       last = p;
       t = time;
     }
-    for (let i = this.referenceTimes.length; i <= 650; i++)
+    for (let i = this.referenceTimes.length; i < this.world.points.length; i++)
       this.referenceTimes[i] = this.world.best;
   }
-  goldDelta() {
-    if (!this.goldTimes.length || !this.world.cleanRun || this.world.mode !== "race") return;
-    const end = this.goldTimes.length - 1;
-    const p = T.MathUtils.clamp(this.world.routeProgress(this.world.vehicle.position), 0, end);
-    const i = Math.floor(p);
-    return this.world.time - T.MathUtils.lerp(this.goldTimes[i], this.goldTimes[Math.min(end, i+1)], p-i);
+  // Restrict pace to the active gate corridor on hairpins and parallel roads.
+  paceIndex() {
+    const w = this.world;
+    if (w.mode !== "race" || !w.cleanRun || w.selection.yard) return;
+    const start = w.checkpoints[w.checkpoint - 1] ?? 0;
+    const end = w.checkpoints[w.checkpoint] ?? w.points.length - 1;
+    return T.MathUtils.clamp(w.routeProgress(w.vehicle.position), start, end);
   }
-  liveDelta() {
-    if (
-      !this.referenceTimes.length ||
-      !this.world.cleanRun ||
-      this.world.mode !== "race"
-    )
-      return;
-    const p = Math.max(
-        0,
-        this.world.routeProgress(this.world.vehicle.position),
-      ),
-      i = Math.min(649, Math.floor(p));
+  private compare(times: number[], p?: number) {
+    if (p === undefined || !times.length) return;
+    const i = Math.floor(p);
     return (
       this.world.time -
       T.MathUtils.lerp(
-        this.referenceTimes[i],
-        this.referenceTimes[i + 1],
+        times[i],
+        times[Math.min(i + 1, times.length - 1)],
         p - i,
       )
     );
+  }
+  goldDelta(p = this.paceIndex()) {
+    return this.compare(this.goldTimes, p);
+  }
+  liveDelta(p = this.paceIndex()) {
+    return this.compare(this.referenceTimes, p);
   }
   private clearFeedback() {
     this.services.codriver.clear();

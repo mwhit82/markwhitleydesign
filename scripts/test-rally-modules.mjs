@@ -1119,3 +1119,81 @@ test("Mobile desert plants keep their height with fewer triangles", async () => 
     assert.ok(lite.boundingBox.max.y > full.boundingBox.max.y * 0.93);
   }
 });
+
+const { RaceClock } = await load("rally-v2/race-clock");
+test("Identical driving and elapsed time at 20, 30, 60 and 120 Hz", () => {
+  const run = (hz) => {
+    const car = driver(), motor = new VehicleDynamics(), clock = new RaceClock();
+    const surface = { drag: new PuddleDrag(), puddles: [] };
+    let steps = 0;
+    for (let i = 0; i < 10 * hz; i++) {
+      const ticks = clock.advance(1 / hz);
+      assert.equal(clock.lost, 0);
+      for (let j = 0; j < ticks; j++) {
+        car.time += RaceClock.tick;
+        motor.step(car, {distance: 1, index: 0}, surface, {impact: assert.fail},
+          RaceClock.tick, Math.sin(steps++ / 50), 1, 0, false, 1);
+      }
+    }
+    assert.equal(steps, 600);
+    assert.ok(Math.abs(car.time - 10) < 1e-8);
+    return [car.vehicle.position.toArray(),car.angle,car.velocity.toArray(),car.gear];
+  };
+  const expected = run(60);
+  for (const hz of [20,30,120]) assert.deepEqual(run(hz), expected);
+});
+
+test("Stalls charge full active time without unbounded catch-up", () => {
+  const clock = new RaceClock();
+  const n = clock.advance(.5);
+  assert.equal(n, 8);
+  assert.equal(n * RaceClock.tick + clock.lost, .5);
+  clock.reset();
+  assert.equal(clock.advance(0), 0);
+  assert.equal(clock.lost, 0);
+});
+
+test("Long runs retain smooth local playback without inflating the submission", () => {
+  const car = driver(), rec = new RunRecording();
+  for(let i=0;i<=180*60;i++) {
+    car.time = i / 60;
+    rec.sample(car, 0, false, 1, 0);
+  }
+  const {replay,resultReplay}=rec.finish(car,true);
+  assert.equal(resultReplay.samples.length,3601);
+  assert.ok(replay.samples.length<=721);
+  assert.equal(replay.samples.length,rec.trace.length);
+});
+
+test("Recovery holds the old position until the cut and clears effects once",async()=>{
+  const {replayPose}=await load("rally-core/replay");
+  const car=driver(),rec=new RunRecording();
+  car.vehicle.position.x=30;
+  rec.sample(car,0,false,1,0);
+  car.vehicle.position.x=0;
+  car.time=1.5;
+  rec.recover(car);
+  car.time=2;
+  const {resultReplay}=rec.finish(car,false);
+  assert.equal(replayPose(resultReplay,.75).x,30);
+  assert.equal(replayPose(resultReplay,1.5).x,0);
+  assert.ok(rec.crossedCut(1.49,1.51));
+  assert.ok(!rec.crossedCut(1.51,1.53));
+});
+
+test("A stalled frame charges elapsed time and preserves a valid stationary trace",async()=>{
+  const {validateRun,replayAgrees}=await import(await moduleUrl(resolve("lib/rally/validation.ts")));
+  const {stagePoints}=await load("rally-core/stages");
+  const car=driver(), log=new RunRecording(), points=stagePoints(car.selection);
+  car.vehicle.position.copy(points[0]);
+  log.sample(car,0,false,0,0);
+  log.hold(car,1.75);
+  for(let i=1;i<points.length;i++){
+    car.time=1.75+i/15;
+    car.vehicle.position.copy(points[i]);
+    log.sample(car,0,false,1,0);
+  }
+  const {replay}=log.finish(car,true);
+  assert.ok(validateRun(car.selection,car.time,log.trace,car.time));
+  assert.ok(replayAgrees(replay,car.selection,0,car.time,log.trace));
+});

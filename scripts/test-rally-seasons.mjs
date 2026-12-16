@@ -1505,16 +1505,16 @@ test("each thumb owns its steering or pedal through launch, slides and releases"
   assert.ok(!input.go && !input.brake);
 });
 
-test("brake alone starts reverse promptly without extra pull at speed or with Go", async () => {
+test("brake alone starts reverse promptly with stronger reverse pull and unchanged braking with Go", async () => {
   const { brakeForce } = await load("rally-v2/driving");
-  assert.equal(brakeForce(-9, 0), 8);
+  assert.equal(brakeForce(-9, 0), 11.4);
   assert.equal(brakeForce(0, 1), 8);
   assert.equal(brakeForce(10, 1), 25);
   for (const hz of [30, 60, 120]) {
     let speed = 0;
     for (let i = 0; i < hz * 0.4; i++)
       speed = (speed - brakeForce(speed, 0) / hz) * Math.exp(-0.12 / hz);
-    assert.ok(speed < -5 && speed > -6);
+    assert.ok(speed < -7 && speed > -7.5);
   }
 });
 

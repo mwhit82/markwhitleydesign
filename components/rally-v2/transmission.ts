@@ -38,7 +38,7 @@ export class Transmission {
         shiftDuration
       : 0;
     this.torque = 1 - 0.43 * clutch;
-    const revs = speed / ratios[this.gear - 1];
+    const revs = speed / (speedFraction < 0 ? 0.54 : ratios[this.gear - 1]);
     const target = Math.min(
       7350,
       950 + 5650 * revs + throttle * (airborne ? 1200 : 590) * this.torque,

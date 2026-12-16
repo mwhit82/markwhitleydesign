@@ -85,11 +85,11 @@ test('verified submission writes all-time and run-start weekly boards in one ato
 });
 test('Tour estimates use the same leg, exclude an earlier PB and reject bad splits',async()=>{
  commands.length=0;
- fixture={ZCOUNT:3,ZRANGE:['other','40000'],ZSCORE:'42000'};
+ fixture={ZCOUNT:3,ZRANGE:['other','40000'],ZSCORE:'42000',ZREVRANGEBYSCORE:['driver','42000','rival','41000']};
  const query='edition=v2&championship=1&leg=2&ms=';
  const r=await leaderboard.GET(request(query+45000));
- assert.deepEqual(await r.json(),{rank:3,leader:40});
- assert.equal(commands.length,3);
+ assert.deepEqual(await r.json(),{rank:3,leader:40,next:41});
+ assert.equal(commands.length,4);
  assert.ok(commands.every(cmd=>cmd[1]==='rally2:tour:1:through:2'));
  assert.equal((await leaderboard.GET(request(query+'NaN'))).status,400);
 });

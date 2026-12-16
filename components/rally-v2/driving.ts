@@ -107,12 +107,12 @@ export function edgeTurn(angle: number, nx: number, nz: number, dt: number) {
   );
 }
 
-// Hold Brake to stop and back out in one motion. Restore the usual reverse
-// pull above 32 km/h so the extra acceleration is confined to manoeuvring.
+// Hold Brake to stop and back out in one motion. Extra pull in reverse
+// gets the car clear of obstacles without changing forward braking.
 export function brakeForce(speed: number, throttle: number) {
   if (throttle > 0) return speed > 1 ? 25 : 8;
   if (speed > 0) return 30;
-  return 8 + 10 * Math.max(0, 1 + speed / 8);
+  return 10 + 14 * Math.max(0, 1 + speed / 10);
 }
 
 // Steering rack, rear traction, damper response and engine harmonic.
@@ -139,13 +139,13 @@ export function tyreResponse(
 ) {
   const loose =
     weather === "snow" || stage === "alpine"
-      ? 0.91
+      ? 0.87
       : stage === "forest" && weather === "rain"
         ? 0.94
         : stage === "desert"
           ? 0.96
           : stage === "mountain"
-            ? 1.045
+            ? 1.085
             : 1;
   const slip = Math.min(1, Math.abs(lateral) / Math.max(5, Math.abs(speed)));
   const counter = Math.max(0, -Math.sign(lateral) * steer);
@@ -153,7 +153,7 @@ export function tyreResponse(
   // even if the driver holds lock, faster on deliberate countersteer.
   const load = Math.min(1, Math.max(0,(speed-6)/12))*Math.abs(steer);
   const release = (1-counter)*load*4*slip*(1-slip);
-  const balance = car===4 ? .115 : car>=5 ? .048 : .084;
+  const balance = car===4 ? .13 : car>=5 ? .052 : .09;
   return (
     character(car).rear * loose * (1 - balance*release + slip * slip * (0.2 + counter * 0.62))
   );

@@ -137,7 +137,10 @@ export class ReplayPlayback {
       this.world.resultReplay
     ) {
       const next = this.world.replayClock + dt;
-      if (next >= this.world.resultReplay.time) {
+      if (
+        next >= this.world.resultReplay.time ||
+        recording.crossedCut?.(this.world.replayClock, next)
+      ) {
         this.presentation?.clearTyres();
         this.presentation?.recover();
         this.resetDust();

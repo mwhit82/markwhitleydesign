@@ -5,6 +5,7 @@ export type RaceStats = {
   turn?: import("./navigation").Turn;
   delta?: number;
   goldDelta?: number;
+  splitSource?: string;
   gear?: number | "R";
   time: number;
   speed: number;

@@ -24,6 +24,21 @@ export class RunRecording {
   // Denser local playback keeps small steering movements and jump arcs.
   // The submission trace and saved ghost stay at the original cadence.
   private localPoses: number[][] = [];
+  private cuts: number[] = [];
+  recover(car: CarFrame) {
+    // Hold the last pose through the penalty and cut on the reset frame.
+    const last = this.localPoses.at(-1);
+    if (last && car.time > last[0] + 0.001 && car.time <= 600) {
+      this.localPoses.push(
+        [car.time - 0.001, ...last.slice(1)],
+        this.replaySample(car, car.time),
+      );
+      this.cuts.push(car.time);
+    }
+  }
+  crossedCut(from: number, to: number) {
+    return this.cuts.some((t) => from < t && t <= to);
+  }
   private motorSamples: (MotorSample & { gear: number })[] = [];
   private replaySample(car: CarFrame, time: number) {
     const p = car.vehicle.position,
@@ -41,6 +56,23 @@ export class RunRecording {
     return s;
   }
 
+  // The clock charges stalls beyond the catch-up budget. No physics was
+  // integrated in this interval, so record the stationary transform at the
+  // usual trace cadence instead of bridging the gap with a moving segment.
+  hold(car: CarFrame, seconds: number) {
+    const end = Math.min(600, car.time + seconds);
+    while (this.traceAt <= end && this.trace.length < 2599) {
+      this.tracePose(car, Math.max(this.traceAt, car.time));
+    }
+    if (end > car.time) this.localPoses.push(this.replaySample(car, end));
+  }
+  private tracePose(car: CarFrame, time: number) {
+    const sample = this.replaySample(car, Number(time.toFixed(3)));
+    this.trace.push(sample.slice(0, 3));
+    this.replaySamples.push(sample);
+    this.traceAt = time + 0.25;
+  }
+
   sample(
     car: CarFrame,
     steer: number,
@@ -52,7 +84,7 @@ export class RunRecording {
       car.time <= 600 &&
       car.time - (this.motorSamples.at(-1)?.time ?? -1) >= 0.049
     ) {
-      if (this.localPoses.length < 2599)
+      if ((this.localPoses.at(-1)?.[0] ?? -1) < car.time)
         this.localPoses.push(this.replaySample(car, car.time));
       const speed = car.velocity.length();
       this.motorSamples.push({
@@ -74,10 +106,7 @@ export class RunRecording {
       car.time <= 600 &&
       this.trace.length < 2599
     ) {
-      const sample = this.replaySample(car, Number(car.time.toFixed(3)));
-      this.trace.push(sample.slice(0, 3));
-      this.replaySamples.push(sample);
-      this.traceAt = car.time + 0.25;
+      this.tracePose(car, car.time);
     }
   }
   motorAt(time: number) {
@@ -100,10 +129,10 @@ export class RunRecording {
             samples: this.replaySamples,
           }
         : undefined;
-    const poses = this.localPoses.length < 2599
-      ? this.localPoses
-      : this.replaySamples.map((s) => [...s]);
-    if (poses.at(-1)?.[0] !== car.time)
+    // Local-only samples are bounded by the ten-minute clock, independent
+    // of the 2,600 sample upload limit. No quality cliff on longer runs.
+    const poses = this.localPoses;
+    if (poses.at(-1)?.[0] !== car.time || poses.length < 2)
       poses.push(this.replaySample(car, car.time));
     const resultReplay: Replay = {
       version: 2,

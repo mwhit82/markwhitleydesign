@@ -74,7 +74,7 @@ export class Scatter {
         const rank = (Math.imul(k >>> 2, 0x9e3779b1) >>> 0) / 4294967296;
         // Shed peripheral tufts first. Keep the road corridor dense.
         const fade = pressure
-          ? Math.min(0.91, (edge + 0.56) * 1.95)
+          ? Math.min(0.94, (edge + 0.62) * 1.95)
           : Math.min(0.64, (edge + 0.26) * 1.85);
         if (rank < fade) continue;
       }
@@ -215,7 +215,8 @@ export class FieldVisibility {
       const distanceSq = dx * dx + dz * dz;
       const range = c.detail ? (low ? 43 : 69) : low ? 81 : 113;
       const visible = distanceSq < range * range;
-      const shadow = c.shadow && distanceSq < (low ? 42 * 42 : 65 * 65);
+      const distant = this.mobile && distanceSq > (pressure ? 32 : 49) ** 2;
+      const shadow = c.shadow && !distant && distanceSq < (low ? 42 * 42 : 65 * 65);
       const useAtlas =
         c.canopy &&
         Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
@@ -225,7 +226,7 @@ export class FieldVisibility {
       }
       c.mesh.visible = visible && !useAtlas;
       c.mesh.castShadow = shadow;
-      c.mesh.count = c.detail && low ? Math.ceil(c.count * 0.32) : c.count;
+      c.mesh.count = c.detail && low ? Math.ceil(c.count * 0.32) : distant && c.detail ? Math.ceil(c.count * 0.6) : c.count;
     }
   }
 }

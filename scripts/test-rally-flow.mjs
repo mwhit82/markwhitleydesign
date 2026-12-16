@@ -30,6 +30,7 @@ function fixture() {
     muted: true,
     vehicle: new T.Group(),
     velocity: new T.Vector3(),
+    get cleanRun() { return progress.cleanRun; },
     get checkpoint() {
       return progress.checkpoint;
     },
@@ -123,4 +124,17 @@ test("sandbox skips countdown, penalties and turn calls", () => {
   assert.equal(world.recoveryPenalty, 0);
   assert.ok(progress.cleanRun);
   assert.equal(codriver.guidance(), undefined);
+});
+
+test("Nearby switchbacks cannot advance gold pace beyond the next checkpoint", () => {
+  const {world,flow,progress}=fixture();
+  flow.setMode("race");
+  world.checkpoints=[5,20,45];
+  progress.checkpoint=1;
+  world.vehicle.position.x=40;
+  assert.equal(flow.paceIndex(),20);
+  world.vehicle.position.x=0;
+  assert.equal(flow.paceIndex(),5);
+  progress.markPractice("car-recovered");
+  assert.equal(flow.goldDelta(),undefined);
 });

@@ -54,12 +54,12 @@ export class CodriverSession {
   private paceDistance() {
     const index = Math.max(
         0,
-        Math.min(650, this.world.routeProgress(this.world.vehicle.position)),
+        Math.min((this.world.points.length - 1), this.world.routeProgress(this.world.vehicle.position)),
       ),
       i = Math.floor(index);
     return (
       (this.routeDistances[i] ?? 0) +
-      ((this.routeDistances[Math.min(650, i + 1)] ?? 0) -
+      ((this.routeDistances[Math.min((this.world.points.length - 1), i + 1)] ?? 0) -
         (this.routeDistances[i] ?? 0)) *
         (index - i)
     );

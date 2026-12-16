@@ -23,12 +23,18 @@ export class FrameStats {
     ) {
       this.lastReport = now;
       const w = this.world;
+      const index = w.mode === "race" ? this.flow.paceIndex() : undefined;
       w.callbacks.stats({
         playhead: this.playback.watching ? w.replayClock : undefined,
         turn: this.codriver.guidance(),
-        delta: this.flow.liveDelta(),
+        delta: this.flow.liveDelta(index),
         ...(w.mode === "race" && {
-          goldDelta: this.flow.goldDelta(),
+          goldDelta: this.flow.goldDelta(index),
+          splitSource: w.challenge
+            ? "challenge"
+            : w.ghostSource === "rival" || w.ghostSource === "leader"
+              ? w.ghostSource
+              : "best",
           gear:
             w.velocity.x * Math.sin(w.angle) +
               w.velocity.z * Math.cos(w.angle) <

@@ -34,7 +34,7 @@ export class RaceSimulation {
     const { steer, throttle, brake, hand, sensitivity } = controls;
     if (world.mode === "countdown") {
       world.countdown -= dt;
-      if (world.countdown <= 0) world.setMode("race");
+      if (world.countdown <= 1e-8) world.setMode("race");
     }
     if (world.mode === "race") {
       this.movementFrom.copy(world.vehicle.position);

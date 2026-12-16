@@ -87,6 +87,7 @@ export class SeasonalSound {
   private context?: AudioContext;
   private motor?: OscillatorNode;
   private note?: GainNode;
+  reversing = false;
   private lastGear = 0;
   private lastWet = false;
   private nextImpact = 0;
@@ -339,7 +340,8 @@ export class SeasonalSound {
     const hz=blend(0), roll=blend(1)+this.edge*.045, scrub=blend(2);
     const slip = Math.min(1, this.slip + (d.sliding ? 0.33 : 0));
     const gear = d.gear ?? 1;
-    const shift = race && this.lastGear > 0 && gear === this.lastGear + 1;
+    const down = race && !this.reversing && this.lastGear > gear && speed > 6;
+    const shift = race && this.lastGear > 0 && (gear === this.lastGear + 1 || down);
     const lift = this.lastThrottle > 0.55 && pedal < 0.12 && speed > 9;
     const wet = this.wet && !this.lastWet;
     this.lastWet = this.wet;
@@ -366,10 +368,10 @@ export class SeasonalSound {
     const r = (d.rpm ?? 950) / 60;
     const harmonic=character(car).harmonic;
     const canyon=this.selection.stage==="mountain"||this.selection.region==="scotland"||this.selection.stage==="desert"&&!this.selection.region;
-    if(this.reflection)target(this.reflection.gain,race&&canyon?.094*speedFactor:0,.16);
+    if(this.reflection)target(this.reflection.gain,race ? ((canyon ? .11 : .018)+.045*this.stream)*speedFactor : 0,.16);
     if(this.gearbox&&this.whine){
-      target(this.gearbox.frequency,335+speed*34+r*3.5,.035);
-      target(this.whine.gain,speedFactor*(.077+.066*(1-pedal)),.054);
+      target(this.gearbox.frequency,(this.reversing ? 415+speed*58 : 335+speed*34+r*3.5)*this.doppler,.035);
+      target(this.whine.gain,speedFactor*(this.reversing ? .22 : .077+.066*(1-pedal)),.054);
     }
     m.rate*=(1+(harmonic-1)*.73)*this.doppler;
     if(race && car<5 && lift)m.lift*=1.6;
@@ -392,7 +394,7 @@ export class SeasonalSound {
             : 0;
     if (race) {
       m.rate *= 1 + 0.009 * Math.sin(t * 7.8) + 0.004 * Math.sin(t * 19);
-      if (shift) m.load *= 0.3;
+      if (shift) m.load *= down ? 0.72 : 0.3;
       if (lift) m.lift *= 1.58;
     }
     const layer = (index: number, freq: number, gain: number, rate = 1) => {
@@ -462,7 +464,7 @@ export class SeasonalSound {
     ) {
       const l = this.layers[4],
         a = l.level.gain;
-      l.filter.frequency.value = wet ? 3650 : lift ? 1780 : shift ? 244 : 166;
+      l.filter.frequency.value = wet ? 3650 : lift ? 1780 : down ? 382 : shift ? 244 : 130+80*this.impact;
       a.cancelScheduledValues(t);
       a.setValueAtTime(0, t);
       a.linearRampToValueAtTime(
@@ -496,7 +498,7 @@ export class SeasonalSound {
     }
     // Distinct short stone strikes between high-priority impact envelopes.
     if(race&&terrain==="gravel"&&speed>8&&t>this.nextImpact+.11&&t>this.lastStone){
-      this.lastStone=t+.08+.22*(.5+.5*Math.sin(t*147));
+      this.lastStone=t+.08+.22/(1+slip)*(.5+.5*Math.sin(t*147));
       const l=this.layers[4],a=l.level.gain;
       l.filter.frequency.value=980+575*Math.sin(177*t);
       a.cancelScheduledValues(t);a.setValueAtTime(.0001,t);

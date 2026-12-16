@@ -70,7 +70,7 @@ export function paintRoad(
       p.beginPath();
       points.forEach((pt, i) => {
         const prev = points[Math.max(0, i - 1)],
-          next = points[Math.min(650, i + 1)];
+          next = points[Math.min((points.length - 1), i + 1)];
         const a = Math.atan2(next.x - prev.x, next.z - prev.z);
         const w = side * (base + random() * 0.15) + Math.sin(i * 0.089) * 0.48;
         p.lineTo(pt.x + Math.cos(a) * w, pt.z - Math.sin(a) * w);
@@ -288,6 +288,11 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           const mineral = variation(pos.getX(i) * 0.27, pos.getZ(i) * 0.27);
           const exposed = T.MathUtils.smoothstep(slope + 0.07 * mineral, 0.11, 0.48);
           c.lerp(stone, 0.64 * exposed);
+          // Cool and soften the highest ridges without a separate fog pass.
+          const air = T.MathUtils.smoothstep(heights[i], 8, 30) * exposed;
+          c.r += (0.37 - c.r)*air*.21;
+          c.g += (0.45 - c.g)*air*.21;
+          c.b += (0.57 - c.b)*air*.21;
           // Bake a soft sky-facing ridge and a cooler shaded face.
           const face = normals.getX(i) * 0.58 + normals.getZ(i) * 0.42;
           c.multiplyScalar(1 + exposed * (mineral * 0.24 - 0.09 + face * 0.18));
@@ -424,7 +429,7 @@ export function bakeContacts(
   const fieldColors = base.geometry.getAttribute("color");
   for (const bucket of buckets) {
     if (
-      !/^(fir|frost|maple|beech|mesa[0-2]|workshop|chalet|lodge|sandstone|saguaro|service|rescue)$/.test(
+      !/^(fir|frost|maple|beech|mesa[0-2]|workshop|chalet|lodge|sandstone|boulder|rock|stump|timber|saguaro|service|rescue)$/.test(
         bucket.key,
       )
     )

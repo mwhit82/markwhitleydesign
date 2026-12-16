@@ -1,3 +1,4 @@
+import { firstSplit } from "./sector-layout";
 import { formatTime } from "../rally-core/data";
 import type { CheckpointNotice } from "../rally-core/checkpoints";
 import type { RaceStats } from "./hud-store";
@@ -46,15 +47,6 @@ export function Instruments({
               Stage time {practice && <b>Practice</b>}
             </div>
             <strong>{formatTime(stats.time)}</strong>
-            <button
-              type="button"
-              aria-label="Recover +1.5s"
-              title="Recover +1.5s"
-              onClick={recover}
-            >
-              <HudIcon name="recover" />
-              +1.5s
-            </button>
             <div
               className={styles.routeBar}
               role="progressbar"
@@ -117,17 +109,17 @@ export function Instruments({
             role="status"
             data-sector="true"
           >
-            <b>Sector {checkpoint.checkpoints[0] / 6}</b>
+            <b>Sector {checkpoint.checkpoints[0] === firstSplit ? 1 : 2}</b>
             <strong>{formatTime(checkpoint.sectorTime)}</strong>
             {delta !== undefined && (
               <small className={delta <= 0 ? styles.gain : styles.loss}>
                 {delta > 0 ? "+" : ""}
-                {delta.toFixed(2)}s overall
+                {delta.toFixed(2)}s vs {stats.splitSource ?? "best"}
               </small>
             )}
           </aside>
         )}
-      <Speedometer stats={stats} />
+      <Speedometer stats={stats} recover={recover} />
     </>
   );
 }
@@ -140,19 +132,28 @@ const arrows = [
   "M24 59V46Q24 34 34 25L49 11 M34 11h15v15",
   "M27 59Q27 33 43 10 M29 14l14-4 4 14",
 ];
-function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
+function TurnPanel({
+  turn,
+  recover,
+}: {
+  recover?: () => void;
+  turn: NonNullable<RaceStats["turn"]>;
+}) {
   const { side, grade, metres } = turn;
   if (turn.returnAngle !== undefined)
     return (
-      <div
+      <button
+        type="button"
         className={styles.turnPanel}
-        role="img"
-        aria-label={`Rejoin stage in ${metres} metres`}
+        data-rejoin
+        onClick={recover}
+        title="Rejoin at last checkpoint · +1.5s · Practice run"
+        aria-label={`Rejoin stage, +1.5 seconds, practice run. Road ${metres} metres away`}
       >
         <svg viewBox="0 0 100 100">
           <path
-            d="M50 57V12M30 34L50 12L70 34"
-            transform={`rotate(${turn.returnAngle} 50 35)`}
+            d="M50 45V8M34 24L50 8L66 24"
+            transform={`rotate(${turn.returnAngle} 50 27)`}
             stroke="var(--accent)"
             strokeWidth="9"
             strokeLinejoin="round"
@@ -161,16 +162,36 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
           />
           <text
             x="50"
-            y="85"
-            fontSize="21"
+            y="63"
+            fontSize="18"
             fontWeight="900"
             textAnchor="middle"
             fill="white"
           >
             Rejoin
           </text>
+          <text
+            x="50"
+            y="79"
+            fontSize="16"
+            fontWeight="800"
+            textAnchor="middle"
+            fill="var(--accent)"
+          >
+            +1.5s
+          </text>
+          <text
+            x="50"
+            y="94"
+            fontSize="13"
+            fontWeight="700"
+            textAnchor="middle"
+            fill="white"
+          >
+            Practice
+          </text>
         </svg>
-      </div>
+      </button>
     );
   const label = grade ? side + " " + grade : "hairpin " + side;
   return (
@@ -256,14 +277,18 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
 
 export function Speedometer({
   stats,
+  recover,
   replay = false,
 }: {
   stats: RaceStats;
+  recover?: () => void;
   replay?: boolean;
 }) {
   return (
     <div className={styles.dial} data-replay-dial={replay || undefined}>
-      {!replay && stats.turn && <TurnPanel turn={stats.turn} />}
+      {!replay && stats.turn && (
+        <TurnPanel turn={stats.turn} recover={recover} />
+      )}
       <svg
         viewBox="0 0 150 130"
         role="meter"

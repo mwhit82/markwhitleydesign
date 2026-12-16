@@ -149,18 +149,18 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
         presentation.registerSign(flag, post);
       }
     });
-  for (const idx of yard ? [] : [0, 650]) {
+  for (const idx of yard ? [] : [0, (world.points.length - 1)]) {
     const p = world.points[idx];
     const gate = new T.Group();
     gate.name = idx === 0 ? "start-gantry" : "finish-gantry";
     gate.position.copy(p);
-    const tangent = world.points[Math.min(idx + 1, 650)]
+    const tangent = world.points[Math.min(idx + 1, (world.points.length - 1))]
       .clone()
       .sub(world.points[Math.max(0, idx - 1)]);
     gate.rotation.y = Math.atan2(tangent.x, tangent.z);
     world.root.add(gate);
     const stripe = new Model();
-    if (idx === 650) {
+    if (idx === (world.points.length - 1)) {
       finishGantry(gate, world.selection.timeOfDay === "night");
       for (let row = 0; row < 3; row++)
         for (let j = 0; j < 18; j++)

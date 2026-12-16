@@ -66,7 +66,7 @@ export function climbs(points: T.Vector3[], s: StageSelection, ramps: Ramp[]) {
   const added: Ramp[] = [];
   const step =
     points.reduce((n, p, i) => n + (i ? p.distanceTo(points[i - 1]) : 0), 0) /
-    650;
+    (points.length - 1);
   const rise =
     s.region === "scotland"
       ? 5.8

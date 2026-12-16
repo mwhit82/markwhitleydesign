@@ -305,7 +305,7 @@ export class Atmosphere {
           : points[anchor].clone(),
         dir = finish
           ? this.layout.approach.getTangentAt(u)
-          : points[Math.min(anchor + 3, 650)]
+          : points[Math.min(anchor + 3, (points.length - 1))]
               .clone()
               .sub(points[anchor - 3])
               .normalize();

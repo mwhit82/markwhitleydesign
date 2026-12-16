@@ -39,7 +39,7 @@ export class CheckpointRecovery {
           ? this.world.checkpoints[this.world.checkpoint - 1]
           : 0;
     const p = this.world.points[idx],
-      next = this.world.points[Math.min(idx + 3, 650)];
+      next = this.world.points[Math.min(idx + 3, (this.world.points.length - 1))];
     this.world.vehicle.position.copy(p);
     this.world.vehicle.position.y = rampHeight(idx, this.stage.ramps) + 0.08;
     this.world.angle = Math.atan2(next.x - p.x, next.z - p.z);

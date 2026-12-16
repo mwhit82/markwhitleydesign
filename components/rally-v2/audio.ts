@@ -13,7 +13,7 @@ export function soundMix(drive: DriveSound, mode: Mode, car: number) {
   const speed = mode === "race" ? Math.abs(drive.speed) : 0;
   const throttle = mode === "race" ? drive.throttle : 0;
   const brake = mode === "race" ? drive.brake : 0;
-  const personality = [0.9, 1.04, 0.97, 1.1][car] ?? 1;
+  const personality = [0.9, 1.04, 0.97, 1.1, 0.93, 1.02, 1.075, 1.055][car] ?? 1;
   const revs = Math.max(
     0,
     Math.min(1, ((drive.rpm ?? 950 + speed * 180) - 950) / 6050),
@@ -564,7 +564,7 @@ export class RallyAudio {
           : 0;
     this.crowdLoop?.gain.gain.setTargetAtTime(
       this.sound
-        ? crowd * (1 + 0.28 * Math.min(1, this.drive.speed / 24))
+        ? crowd * (1 + (this.drive.sliding ? 0.52 : 0.31) * Math.min(1, this.drive.speed / 24))
         : crowd,
       time,
       this.sound ? 0.16 : 0.3,

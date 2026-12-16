@@ -116,7 +116,11 @@ export function Podium({
               />
             </picture>
             <span>
-              {level === 0 ? <HudIcon name="check" /> : "−" + gap.toFixed(2) + "s"}
+              {level === 0 ? (
+                <HudIcon name="check" />
+              ) : (
+                "−" + gap.toFixed(2) + "s"
+              )}
             </span>
           </div>
         </div>
@@ -131,7 +135,23 @@ export function Podium({
           {sectors.map((t, i) => {
             const delta = t - splits[i];
             return (
-              <li key={i}>
+              <li
+                key={i}
+                data-best={
+                  (splits.length && t < splits[i] && t === report.ideal[i]) ||
+                  undefined
+                }
+                style={
+                  Number.isFinite(delta)
+                    ? {
+                        backgroundImage: `linear-gradient(to ${delta > 0 ? "right" : "left"},${delta > 0 ? "#ff96644a" : "#71efb547"} ${Math.min(100, Math.abs(delta) * 100)}%,transparent 0)`,
+                        backgroundSize: "100% 3px",
+                        backgroundRepeat: "no-repeat",
+                        backgroundPosition: "bottom",
+                      }
+                    : undefined
+                }
+              >
                 <span>S{i + 1}</span>
                 <strong>{t < 60 ? t.toFixed(2) + "s" : formatTime(t)}</strong>
                 {Number.isFinite(delta) && (
@@ -177,11 +197,7 @@ export function Podium({
         )}
         {advanced && times.length > 1 && (
           <strong>
-            <svg
-              role="img"
-              aria-label="Championship time"
-              viewBox="0 0 24 24"
-            >
+            <svg role="img" aria-label="Championship time" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="9.5" />
               <path d="M12 6v6l4 2" />
             </svg>

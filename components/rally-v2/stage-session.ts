@@ -16,13 +16,13 @@ import type { VehicleSession } from "./vehicle-session";
 import type { StageProgress } from "./stage-progress";
 export class StageSession {
   private routeIndex: RouteIndex | null = null;
-  private nearestCache = new Map<
-    string,
-    {
-      index: number;
-      distance: number;
-    }
-  >();
+  // Reuse the last few wheel, centre and camera probes without string keys.
+  private samples: {
+    x: number;
+    z: number;
+    hit: { index: number; distance: number };
+  }[] = [];
+  private used = 0;
   ramps: Ramp[] = [];
   private activeEffects?: StageEffects;
   get effects() {
@@ -137,14 +137,14 @@ export class StageSession {
     this.progress.reset();
     this.activeEffects = undefined;
     this.routeIndex = null;
-    this.nearestCache.clear();
+    this.used = 0;
     this.roadSurface = null;
     this.relief = undefined;
     this.ramps = [];
     this.rampBounds = undefined;
   }
   beginFrame() {
-    this.nearestCache.clear();
+    this.used = 0;
   }
   roadHeightAt(x: number, z: number) {
     if (this.relief) return this.relief.height(x, z);
@@ -185,12 +185,12 @@ export class StageSession {
   }
   routeProgress(p: { x: number; z: number }) {
     const i = this.nearest(p.x, p.z).index,
-      a = this.world.points[Math.min(i, 649)],
-      b = this.world.points[Math.min(i + 1, 650)],
+      a = this.world.points[Math.min(i, this.world.points.length - 2)],
+      b = this.world.points[Math.min(i + 1, this.world.points.length - 1)],
       dx = b.x - a.x,
       dz = b.z - a.z;
     return (
-      Math.min(i, 649) +
+      Math.min(i, this.world.points.length - 2) +
       T.MathUtils.clamp(
         ((p.x - a.x) * dx + (p.z - a.z) * dz) /
           Math.max(0.0001, dx * dx + dz * dz),
@@ -200,13 +200,16 @@ export class StageSession {
     );
   }
   nearest(x: number, z: number) {
-    const key = x + "," + z,
-      cached = this.nearestCache.get(key);
-    if (cached) return cached;
-    const { index, distance } = this.routeIndex!.nearest(x, z);
-    const result = { index, distance };
-    if (this.nearestCache.size > 64) this.nearestCache.clear();
-    this.nearestCache.set(key, result);
-    return result;
+    for (let i = this.used - 1; i >= 0; i--) {
+      const s = this.samples[i];
+      if (s.x === x && s.z === z) return s.hit;
+    }
+    const hit = this.routeIndex!.nearest(x, z);
+    if (this.used === 16) this.used = 0;
+    const slot = (this.samples[this.used++] ??= { x, z, hit });
+    slot.x = x;
+    slot.z = z;
+    slot.hit = hit;
+    return hit;
   }
 }

@@ -31,6 +31,7 @@ export class WorldLoop {
     document.addEventListener("visibilitychange", visibility);
     this.frame = requestAnimationFrame(this.tick);
   }
+  private previousMode?: LoopHost["mode"];
   private tick = (now: number) => {
     if (!this.observer) return;
     this.frame = requestAnimationFrame(this.tick);
@@ -38,10 +39,16 @@ export class WorldLoop {
       this.last = now;
       return;
     }
+    if (this.previousMode !== this.world.mode) {
+      if (this.previousMode === "paused") this.last = now;
+      this.previousMode = this.world.mode;
+    }
     const interval =
-      this.world.mode === "garage" || this.world.mode === "paused"
-        ? 1000 / 30
-        : 1000 / 60;
+      this.world.mode === "paused"
+        ? 1000 / 15
+        : this.world.mode === "garage"
+          ? 1000 / 30
+          : 1000 / 60;
     const nextFrame = pacedFrame(now, this.renderedAt, interval, true);
     if (nextFrame === null) return;
     this.renderedAt = nextFrame;

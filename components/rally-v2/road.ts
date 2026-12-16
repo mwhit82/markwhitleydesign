@@ -210,8 +210,8 @@ function* paintPixels(
     const dry =
       texture * (tar ? 0.67 : 1) + shingle * (snow ? 6 : 14) -
       drainage * (rain ? 36 : snow ? 9 : 20) +
-      lip * (snow ? 13 : tar ? 1 : 11) -
-      rut * (snow ? 17 : tar ? 6 : 13) -
+      lip * (snow ? 18 : tar ? 1 : 11) -
+      rut * (snow ? 21 : tar ? 6 : 13) -
       channel * (snow ? 12 : tar ? 4 : 10) +
       clean * (tar ? -4 : 4);
     // Water collects in compacted hollows first. Use the same broken
@@ -222,7 +222,7 @@ function* paintPixels(
             0.55 * broad +
             0.59 * bed +
             0.19 * chip +
-            0.34 * rut +
+            0.41 * rut +
             0.2 * channel + 0.43 * drainage -
             0.29 * lip -
             0.24 * bank,

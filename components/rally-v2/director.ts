@@ -33,6 +33,29 @@ export class ReplayDirector {
     this.floor = floor;
     this.low.clear();
     const candidates: { t: number; score: number }[] = [];
+    // Index expanded obstacle bounds once per viewing, then visit only
+    // candidates in the current camera sample's cell.
+    const grid = new Map<number, (typeof obstacles)[number][]>();
+    const key = (x: number, z: number) => x * 65536 + z;
+    for (const o of obstacles) {
+      const r = 12 + o.radius;
+      for (
+        let x = Math.floor((o.x - r) / 32);
+        x <= Math.floor((o.x + r) / 32);
+        x++
+      )
+        for (
+          let z = Math.floor((o.z - r) / 32);
+          z <= Math.floor((o.z + r) / 32);
+          z++
+        ) {
+          const id = key(x, z);
+          const bucket = grid.get(id);
+          if (bucket) bucket.push(o);
+          else grid.set(id, [o]);
+        }
+    }
+    const empty: typeof obstacles = [];
     let flying = false,
       lastJump = -4;
     let last = -4,
@@ -43,6 +66,7 @@ export class ReplayDirector {
     for (let i = 1; i < run.samples.length; i++) {
       const [t, x, z, yaw, h] = run.samples[i],
         [t0, x0, z0] = run.samples[i - 1];
+      if (t - t0 < 0.005 || t - t0 > 1) continue;
       const slip =
         Math.abs((x - x0) * Math.cos(yaw) - (z - z0) * Math.sin(yaw)) /
         Math.max(0.05, t - t0);
@@ -53,7 +77,8 @@ export class ReplayDirector {
         length = dx * dx + dz * dz;
       let pass = 0;
       if (length > 0.25 && air < 0.5)
-        for (const o of obstacles) {
+        for (const o of grid.get(key(Math.floor(x / 32), Math.floor(z / 32))) ??
+          empty) {
           if (
             Math.abs(o.x - x) > 12 + o.radius ||
             Math.abs(o.z - z) > 12 + o.radius
@@ -124,7 +149,8 @@ export class ReplayDirector {
     const shot = Math.floor(t / shotLength);
     if (shot !== this.shot) {
       this.shot = shot;
-      const middle = (shotLength * shot + Math.min(run.time, shotLength * (shot + 1))) / 2;
+      const middle =
+        (shotLength * shot + Math.min(run.time, shotLength * (shot + 1))) / 2;
       const a = replayPose(run, Math.max(0, middle - 0.6))!;
       const b = replayPose(run, Math.min(run.time, middle + 0.6))!;
       const m = replayPose(run, middle)!;
@@ -164,7 +190,11 @@ export class ReplayDirector {
           this.station.x = m.x - dx;
           this.station.z = m.z - dz;
         }
-        if (run.selection && Math.min(first, opposite) > 16) this.aerial = true;
+        if (
+          run.selection &&
+          Math.min(first, opposite) > (this.low.has(shot) ? 8 : 15)
+        )
+          this.aerial = true;
       }
     }
     // Keep the sight line above roadside trees on steep uphill approaches.

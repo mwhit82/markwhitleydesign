@@ -147,6 +147,15 @@ export class VehicleDynamics {
       state.velocity.x = x * Math.cos(bite) + z * Math.sin(bite);
       state.velocity.z = z * Math.cos(bite) - x * Math.sin(bite);
     }
+    // Share the existing puddle test with the grip model.
+    const water = state.crest.airborne
+      ? 1
+      : surfaceEffects.drag.step(
+          dt,
+          state.vehicle.position,
+          surfaceEffects.puddles,
+        );
+    if (water < 1) tuning.grip *= 0.81;
     const longitudinal = this.longitudinal.copy(forward).multiplyScalar(speed);
     const rolling =
       !hand && !brake && throttle && speed > 6 ? state.velocity.length() : 0;
@@ -158,29 +167,31 @@ export class VehicleDynamics {
     const stopping = brakeForce(speed, throttle);
     // A short mid-range pull as the tyres hook up. Taper torque into
     // top gear so long straights approach the cap without bouncing on it.
-    const exit = T.MathUtils.smoothstep(speed, 5, 12) *
+    const exit =
+      T.MathUtils.smoothstep(speed, 5, 12) *
       (1 - T.MathUtils.smoothstep(speed, 18, 25)) *
       (1 - Math.min(1, Math.abs(steer)));
     const taper = T.MathUtils.smoothstep(speed, maxSpeed - 2.4, maxSpeed);
     const acceleration =
-      motor.torque * throttle * c.power * paceScale * powerGain * (1 + 0.1 * exit - 0.82 * taper) -
+      motor.torque *
+        throttle *
+        c.power *
+        paceScale *
+        powerGain *
+        (1 + 0.1 * exit - 0.82 * taper) -
       brake * stopping;
     if (!state.crest.airborne)
       state.velocity.addScaledVector(forward, acceleration * dt);
-    state.velocity.multiplyScalar(
-      surfaceEffects.drag.step(
-        dt,
-        state.vehicle.position,
-        surfaceEffects.puddles,
-      ),
-    );
+    state.velocity.multiplyScalar(water);
     state.velocity.multiplyScalar(Math.exp(-tuning.drag * dt));
     if (state.velocity.length() > maxSpeed) state.velocity.setLength(maxSpeed);
     state.vehicle.position.addScaledVector(state.velocity, dt);
     for (const obstacle of state.obstacles) {
       const dx = state.vehicle.position.x - obstacle.x,
         dz = state.vehicle.position.z - obstacle.z,
-        d = Math.hypot(dx, dz);
+        radius = obstacle.radius + 1;
+      if (Math.abs(dx) >= radius || Math.abs(dz) >= radius) continue;
+      const d = Math.hypot(dx, dz);
       if (d < obstacle.radius + 1 && d > 0) {
         state.vehicle.position.x =
           obstacle.x + (dx / d) * (obstacle.radius + 1);

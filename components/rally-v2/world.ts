@@ -1,3 +1,4 @@
+import { RaceClock } from "./race-clock";
 import { RaceFlow } from "./race-flow";
 import { CheckpointRecovery } from "./checkpoint-recovery";
 import { CodriverSession } from "./codriver-session";
@@ -300,6 +301,11 @@ export class RallyWorld {
     );
     this.stats = new FrameStats(this, this.playback, this.codriver, this.flow);
     this.loop = new WorldLoop(this, this.updateFrame, this.input);
+    this.renderer.domElement.addEventListener("webglcontextlost", this.lost);
+    this.renderer.domElement.addEventListener(
+      "webglcontextrestored",
+      this.restored,
+    );
     this.session.start();
   }
   async initialize() {
@@ -361,7 +367,12 @@ export class RallyWorld {
   startBest: number | null = null;
   private readonly rig = new CameraRig();
   resetPosition() {
+    this.clock.reset();
     this.recovery.resetPosition();
+    if (this.mode === "race" && !this.selection.yard)
+      this.flow.recording.recover(this);
+    this.previousPosition.copy(this.vehicle.position);
+    this.previousRotation.copy(this.vehicle.quaternion);
   }
   uiCue(kind: "select" | "start" | "restart" = "select") {
     if (!this.muted) this.audio?.cue(kind);
@@ -399,20 +410,57 @@ export class RallyWorld {
   resize() {
     this.viewport.resize(this.host, this.mode);
   }
+  private contextLost = false;
+  private lost = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.input.blur();
+    this.callbacks.pad("Graphics interrupted");
+  };
+  private restored = () => {
+    this.contextLost = false;
+    this.resize();
+    this.callbacks.pad("Graphics restored");
+  };
+  private clock = new RaceClock();
+  private previousPosition = new T.Vector3();
+  private actualPosition = new T.Vector3();
+  private previousRotation = new T.Quaternion();
+  private actualRotation = new T.Quaternion();
   private updateFrame = (now: number, frameDt: number) => {
-    if (!this.stage.mounted) return;
+    if (!this.stage.mounted || this.contextLost) return;
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
-    const dt = this.playback.elapsed(frameDt);
+    const dt =
+      this.mode === "finished"
+        ? this.playback.elapsed(frameDt)
+        : Math.min(frameDt, 0.1);
     const controls = this.input.sample(now, dt);
-    this.simulation.step(
-      this.stage.effects.surface,
-      this.flow.recording,
-      this.progress,
-      !!this.stage.ramps[0]?.compact,
-      controls,
-      dt,
-    );
+    const racing = this.mode === "race" || this.mode === "countdown";
+    const ticks = racing ? this.clock.advance(frameDt) : 1;
+    if (!racing) {
+      this.clock.reset();
+      this.previousPosition.copy(this.vehicle.position);
+      this.previousRotation.copy(this.vehicle.quaternion);
+    }
+    if (this.mode === "race" && this.clock.lost > 0) {
+      if (!this.selection.yard) this.flow.recording.hold(this, this.clock.lost);
+      this.time += this.clock.lost;
+    }
+    for (let i = 0; i < ticks; i++) {
+      if (i === ticks - 1 && racing) {
+        this.previousPosition.copy(this.vehicle.position);
+        this.previousRotation.copy(this.vehicle.quaternion);
+      }
+      this.simulation.step(
+        this.stage.effects.surface,
+        this.flow.recording,
+        this.progress,
+        !!this.stage.ramps[0]?.compact,
+        controls,
+        racing ? RaceClock.tick : dt,
+      );
+    }
     const recordedSpeed = this.playback.step(
       dt,
       controls,
@@ -441,24 +489,54 @@ export class RallyWorld {
     this.viewport.project(this.mode);
     this.stats.publish(now, dt, recordedSpeed);
     const activeCamera = this.camera;
-    this.vehicles.update(dt, steer, braking);
-    this.pipeline.begin(frameDt, this.mode, this.selection);
-    this.presentation?.update(
-      this,
-      activeCamera,
-      effectDt,
-      braking || hand,
-      steer,
-      hand,
-    );
-    this.pipeline.render(activeCamera, frameDt, this.mode, replaying);
-    this.captureFrame?.();
-    this.vehicles.afterRender();
+    // Interpolate only the rendered transform. Physics, timing and recordings
+    // always see the authoritative pose, including after a recovery.
+    const interpolate = this.mode === "race" && racing;
+    if (interpolate) {
+      const alpha = this.clock.remainder / RaceClock.tick;
+      this.actualPosition.copy(this.vehicle.position);
+      this.actualRotation.copy(this.vehicle.quaternion);
+      this.vehicle.position.lerpVectors(
+        this.previousPosition,
+        this.actualPosition,
+        alpha,
+      );
+      this.vehicle.quaternion.slerpQuaternions(
+        this.previousRotation,
+        this.actualRotation,
+        alpha,
+      );
+    }
+    try {
+      this.vehicles.update(dt, steer, braking);
+      this.pipeline.begin(frameDt, this.mode, this.selection);
+      this.presentation?.update(
+        this,
+        activeCamera,
+        effectDt,
+        braking || hand,
+        steer,
+        hand,
+      );
+      this.pipeline.render(activeCamera, frameDt, this.mode, replaying);
+      this.captureFrame?.();
+      this.vehicles.afterRender();
+    } finally {
+      if (interpolate) {
+        this.vehicle.position.copy(this.actualPosition);
+        this.vehicle.quaternion.copy(this.actualRotation);
+      }
+    }
   };
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     this.haptics.stop();
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.lost);
+    this.renderer.domElement.removeEventListener(
+      "webglcontextrestored",
+      this.restored,
+    );
     this.loop.dispose();
     this.stage.clear();
     this.pipeline.dispose();

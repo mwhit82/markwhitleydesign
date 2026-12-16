@@ -111,7 +111,7 @@ const vertexShader = `
    float momentum=(1.-exp(-2.7*age))*.37;
    float fines=step(.2,fract(tint.a));
    float phase=shape.z*19.+age*(2.4+fines*.7);
-   vec3 center=birth.xyz+launch.xyz*momentum+wind*(age-momentum)*(1.+.64*fines);
+   vec3 center=birth.xyz+launch.xyz*momentum+wind*(age-momentum)*(1.+.86*fines);
    center.xz+=vec2(sin(phase),cos(phase*.84))*age*(.64+.82*fines);
    center.y+=age*(shape.w-t*.47);
    float width=(1.12+shape.y*(1.-exp(-2.5*age)))*(1.+.13*t);
@@ -355,7 +355,7 @@ export class WheelWake {
               s.stage === "mountain" && edge < 0.2 ? 0.9 : fine ? 0.21 : 0.055,
             );
           else if (fine) color.lerp(sunlight, 0.27);
-          const life = mist ? 1.06 : snow ? 1.48 : paved ? 0.82 : 1.61;
+          const life = mist ? 1.06 : snow ? 1.58 : paved ? 0.82 : fine && !low ? 1.96 : 1.61;
           // Fade before the circular buffer reuses this pair at sustained speed.
           const age = Math.min(
             limit / (2 * rate),

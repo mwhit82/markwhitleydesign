@@ -32,6 +32,7 @@ export class SpatialAudio {
       const rate=w.resultReplay && w.director ? w.director.rate(w.replayClock,w.resultReplay.time) : 1;
       sound.doppler = (343 / (343 - T.MathUtils.clamp(radial, -30, 30)))*Math.sqrt(rate);
     } else sound.doppler = 1;
+    sound.reversing = driving && w.velocity.x*Math.sin(w.angle)+w.velocity.z*Math.cos(w.angle)<-0.8;
     sound.slip = slip / 7;
     const roadDistance = driving ? w.nearest(p.x, p.z).distance : 0;
     // Only sample four wheel patches near the verge. The centre-only test

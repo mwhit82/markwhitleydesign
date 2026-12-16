@@ -27,14 +27,16 @@ export async function GET(request:Request) {
       const ms=Number(q.get("ms"));
       if(!Number.isInteger(ms)||ms<1||ms>4200000)return Response.json({error:"Invalid split"},{status:400});
       const id=await player();
-      const [ahead,first,own]=await Promise.all([
+      const [ahead,first,own,nearest]=await Promise.all([
         redis<number>("ZCOUNT",key,"-inf","("+ms),
         redis<string[]>("ZRANGE",key,0,0,"WITHSCORES"),
         id?redis<string|null>("ZSCORE",key,id):null,
+        redis<string[]>("ZREVRANGEBYSCORE",key,"("+ms,"-inf","WITHSCORES","LIMIT",0,2),
       ]);
       // A previous personal best isn't an extra opponent.
       const rank=1+ahead-(own!==null && Number(own)<ms?1:0);
-      return Response.json({rank,leader:first?.[1]?Number(first[1])/1000:null},{headers:{"Cache-Control":"no-store"}});
+      const rival = nearest?.[nearest[0] === id ? 3 : 1];
+      return Response.json({rank,...(rival && {next:Number(rival)/1000}),leader:first?.[1]?Number(first[1])/1000:null},{headers:{"Cache-Control":"no-store"}});
     }
     const weekly=q.get("championship")==="weekly";
     const tour=weekly||q.get("championship")==="1";

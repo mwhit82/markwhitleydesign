@@ -184,7 +184,7 @@ export class MiniatureRenderer {
         this.profileReason = phase + " " + this.budget.reason;
         this.tier = tier;
         this.apply();
-      } else if (!this.replay && this.lean) {
+      } else if (!this.replay && (this.lean || dt >= 0.25)) {
         this.pendingTier = undefined;
       }
     }

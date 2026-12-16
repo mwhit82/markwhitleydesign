@@ -471,7 +471,7 @@ export function placeScenery(
       add(i % 4 === 0 ? "timber" : "stump", x, z, 1.14, yaw + 0.32);
   }
   for (let i = 0; i < 7600; i++) {
-    const k = Math.floor(random() * 650),
+    const k = Math.floor(random() * (world.points.length - 1)),
       p = world.points[k],
       q = world.points[k + 1];
     const a = Math.atan2(q.x - p.x, q.z - p.z);

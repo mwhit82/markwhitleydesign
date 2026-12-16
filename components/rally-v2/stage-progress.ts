@@ -1,3 +1,4 @@
+import { firstSplit, secondSplit } from "./sector-layout";
 import {
   advanceCheckpoints,
   CheckpointNotifications,
@@ -58,8 +59,14 @@ export class StageProgress {
       effects.emit(passage.events);
       for (const event of passage.events) {
         if (event.outcome !== "accepted") continue;
-        if (event.checkpoint === 6 || event.checkpoint === 12) {
-          if (this.sectorGates.length === event.checkpoint / 6 - 1) {
+        if (
+          event.checkpoint === firstSplit ||
+          event.checkpoint === secondSplit
+        ) {
+          if (
+            this.sectorGates.length ===
+            (event.checkpoint === firstSplit ? 0 : 1)
+          ) {
             event.sectorTime = event.time - (this.sectorGates.at(-1) ?? 0);
             this.sectorGates.push(event.time);
           }

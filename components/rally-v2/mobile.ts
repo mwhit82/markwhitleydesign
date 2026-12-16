@@ -90,7 +90,13 @@ export class MobileBudget {
         0;
   }
   sample(dt: number, tier: number, gpu = 0) {
-    if (dt <= 0 || dt >= 0.25) return tier;
+    if (dt <= 0) return tier;
+    if (dt >= 0.25) {
+      // An isolated interruption is not a GPU benchmark, but it also
+      // invalidates evidence that the device is ready for a larger canvas.
+      this.good = this.headroom = this.steady = 0;
+      return tier;
+    }
     // A missed budget after a promotion would repeatedly reallocate the canvas.
     // Wait before probing a failed level again. A stable half-refresh
     // cadence with GPU headroom is common in power saving mode.
@@ -164,7 +170,9 @@ export class MobileBudget {
       this.reason = "sustained frame misses";
       return Math.min(4, tier + 1);
     }
-    if (this.good >= 6) {
+    // Recover one step sooner from severe fallback once both the cooling
+    // lockout and four clean windows have passed. Keep premium tiers conservative.
+    if (this.good >= (tier >= 3 && !this.overloaded ? 4 : 6)) {
       this.reset();
       this.reason = "sustained headroom";
       return Math.min(tier, Math.max(this.ceiling, tier - 1));
