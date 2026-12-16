@@ -402,6 +402,7 @@ function RallyGame() {
     checkpointNotices
       .filter((n) => n.outcome === "missed")
       .sort((a, b) => b.id - a.id)[0] ??
+    checkpointNotices.find((n) => n.sectorTime !== undefined) ??
     checkpointNotices.reduce<CheckpointNotice | undefined>(
       (latest, n) => (!latest || n.id > latest.id ? n : latest),
       undefined,

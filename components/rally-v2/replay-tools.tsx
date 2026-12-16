@@ -99,7 +99,12 @@ export function ShareResult({ world }: { world: RallyWorld }) {
     }
   }
   return (
-    <button className={s.shareTime} onClick={share} aria-label="Share time" title="Share time">
+    <button
+      className={s.shareTime}
+      onClick={share}
+      aria-label="Share time"
+      title="Share time"
+    >
       <svg
         width="18"
         height="18"
@@ -128,6 +133,7 @@ export function ReplayTools({
   useEffect(() => {
     if (slider.current) slider.current.value = String(world.replayClock);
   }, [clock, world]);
+  const transport = useRef<HTMLDivElement>(null);
   const [clipFile, setClipFile] = useState<File>();
   const moment = useRef(0);
   const release = useRef<(() => void) | null>(null);
@@ -135,6 +141,43 @@ export function ReplayTools({
   const [recording, setRecording] = useState(false),
     [paused, setPaused] = useState(false),
     [error, setError] = useState(false);
+  useEffect(() => {
+    const panel = transport.current?.closest<HTMLElement>("[data-replay-view]");
+    const game = panel?.parentElement;
+    if (!panel || !game || paused || recording || clipFile || error) return;
+    let timer: number;
+    const reveal = (event?: Event) => {
+      if (
+        panel.dataset.idle &&
+        event instanceof KeyboardEvent &&
+        (event.key === "Enter" || event.key === " ")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      delete panel.dataset.idle;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!panel.matches(":has(:active)")) panel.dataset.idle = "true";
+      }, 3200);
+    };
+    const activity = [
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "focusin",
+      "keydown",
+      "replayactivity",
+    ];
+    for (const event of activity) game.addEventListener(event, reveal, true);
+    reveal();
+    return () => {
+      window.clearTimeout(timer);
+      delete panel.dataset.idle;
+      for (const event of activity)
+        game.removeEventListener(event, reveal, true);
+    };
+  }, [paused, recording, clipFile, error]);
   useEffect(
     () => () => {
       const rec = recorder.current;
@@ -236,7 +279,7 @@ export function ReplayTools({
     }
   }
   return (
-    <div className={s.transport}>
+    <div ref={transport} className={s.transport}>
       <button
         disabled={recording}
         onClick={() => {

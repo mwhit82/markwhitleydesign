@@ -506,10 +506,11 @@ export function placeScenery(
           : type;
       // Preserve the seeded stream even in sparse patches.
       const size = 0.68 + random() * 1.38;
-      if (grove(x * 0.135, z * 0.135) < -0.52) {
+      const patch = grove(x * 0.135, z * 0.135);
+      if (patch < -0.43) {
         random();
         random();
-      } else add(cover, x, z, size);
+      } else add(cover, x, z, size * (0.94 + 0.28 * patch));
     }
   }
 

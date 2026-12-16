@@ -92,9 +92,7 @@ export class ReplayPlayback {
     }
     if (this.world.audio) this.world.audio.replayMotor = watch;
     if (watch) {
-      this.world.replayClock = 0;
-      this.invalidateStats();
-      this.world.checkpointEffects?.seek(0);
+      this.seekReplay(0);
     } else if (!this.backgroundReplay) this.parkAfterReplay();
     return true;
   }
@@ -138,8 +136,13 @@ export class ReplayPlayback {
       this.enabled &&
       this.world.resultReplay
     ) {
-      this.world.replayClock =
-        (this.world.replayClock + dt) % this.world.resultReplay.time;
+      const next = this.world.replayClock + dt;
+      if (next >= this.world.resultReplay.time) {
+        this.presentation?.clearTyres();
+        this.presentation?.recover();
+        this.resetDust();
+      }
+      this.world.replayClock = next % this.world.resultReplay.time;
       this.world.checkpointEffects.seek(this.world.replayClock);
       const pose = replayPose(this.world.resultReplay, this.world.replayClock);
       if (pose) {

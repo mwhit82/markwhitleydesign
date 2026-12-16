@@ -59,7 +59,7 @@ export function carrySlide(
 ) {
   const after = velocity.length();
   if (after > 6 && after < before)
-    velocity.multiplyScalar(1 + (before / after - 1) * 0.57 * throttle);
+    velocity.multiplyScalar(1 + (before / after - 1) * 0.66 * throttle);
 }
 
 // Ease over the edge of the road. Grass limits sustained top speed without
@@ -155,7 +155,7 @@ export function tyreResponse(
   const release = (1-counter)*load*4*slip*(1-slip);
   const balance = car===4 ? .115 : car>=5 ? .048 : .084;
   return (
-    character(car).rear * loose * (1 - balance*release + slip * slip * (0.2 + counter * 0.49))
+    character(car).rear * loose * (1 - balance*release + slip * slip * (0.2 + counter * 0.62))
   );
 }
 
@@ -202,10 +202,10 @@ export class AxleLoad {
     this.pedal += (gas - this.pedal) * (1 - Math.exp(-dt * 8));
     this.grip =
       (1 + drive * (front ? (car === 6 ? 1.15 : 1.8) : rear ? -0.3 : 0.05)) *
-      (1 - 0.24 * transfer - 0.2 * flick);
+      (1 - 0.28 * transfer - 0.24 * flick);
     this.yaw =
       1 +
-      flick * (front ? 0.39 : rear ? 0.59 : 0.48) +
+      flick * (front ? 0.44 : rear ? 0.64 : 0.54) +
       transfer * (front ? 0.19 : 0.13) +
       drive * (front ? -0.06 : rear ? 0.12 : 0.012) * catchSlide;
     this.bite =

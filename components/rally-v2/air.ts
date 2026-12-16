@@ -60,9 +60,11 @@ export class Air {
       w.miniature.low || w.miniature.lean ? 3 : w.miniature.mobile ? 7 : 12;
     const p = w.vehicle.position;
     // Loose leaves collect at the verges. Emit by distance, even in a slide.
-    if (margin >= 0 && speed > 5 && dt > 0) {
-      this.distance +=
-        speed * dt * (0.1 + 0.58 * T.MathUtils.smoothstep(margin, 2, 5));
+    if (margin >= 0 && speed > 5 && dt > 0 && !w.inFlight) {
+      const slip = Math.abs(w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle));
+      const swirl = T.MathUtils.smoothstep(slip, 1, 9);
+      this.distance += speed * dt *
+        (0.16 + 0.25 * swirl + 0.52 * T.MathUtils.smoothstep(margin, 2, 5));
       const dx = w.velocity.x / speed,
         dz = w.velocity.z / speed;
       while (this.distance >= 1) {
@@ -76,7 +78,7 @@ export class Air {
         leaf.z = p.z - dz * 1.6 - dx * side;
         leaf.vx = (dz * side * 3.8 + dx * 1.8) * kick;
         leaf.vz = (-dx * side * 3.8 + dz * 1.8) * kick;
-        leaf.lift = (1.2 + 0.52 * Math.cos(n * 3.81)) * kick;
+        leaf.lift = (1.35 + 0.68 * swirl + 0.52 * Math.cos(n * 3.81)) * kick;
       }
     }
     for (let i = 0; i < limit; i++) {
@@ -86,7 +88,7 @@ export class Air {
       const travel = age * (1.5 - age * 0.65);
       const phase = i * 2.4 + age * 11;
       const x = leaf.x + leaf.vx * travel + age * (0.6 + 0.3 * Math.sin(phase));
-      const z = leaf.z + leaf.vz * travel;
+      const z = leaf.z + leaf.vz * travel + 0.38 * age * Math.cos(phase);
       const y = (height?.(x, z) ?? 0) + 0.14 + leaf.lift * 4 * age * (1 - age);
       this.add(
         x,

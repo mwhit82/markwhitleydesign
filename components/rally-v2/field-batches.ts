@@ -205,9 +205,9 @@ export function renderBatches({
   for (const { key, items } of buckets.values()) {
     const source = library.getObjectByName(key);
     if (/^(grass|straw|sedge|fern|bracken)$/.test(key) && !herbs.has(key))
-      herbs.set(key, tuft(key));
+      herbs.set(key, tuft(key, mobile));
     if (grain && !desert.has(key)) {
-      const prototype = desertProp(key);
+      const prototype = desertProp(key, mobile);
       if (prototype) desert.set(key, prototype);
     }
     const eroded = desert.has(key) && /^(mesa|sandstone)/.test(key);

@@ -31,6 +31,7 @@ export function Instruments({
   const gate = checkpoint?.checkpoints
     .map((n) => String(n).padStart(2, "0"))
     .join("–");
+  const gold = stats.goldDelta;
   const recovery = notice.startsWith("RECOVER ");
   return (
     <>
@@ -63,59 +64,69 @@ export function Instruments({
               <div style={{ transform: `scaleX(${stats.progress})` }} />
             </div>
           </div>
-          <div className={styles.split} role="status" aria-atomic="true">
+          <div className={styles.split}>
             {missed ? (
-              <b>Missed checkpoint {gate}</b>
+              <b role="alert">Missed checkpoint {gate}</b>
             ) : notice ? (
               <span aria-label={notice}>
                 {recovery ? notice.split(" · ")[1] : notice}
               </span>
             ) : (
               <>
-                <span>{stats.delta == null ? "Best" : "vs best"}</span>
-                <strong
-                  style={
-                    stats.delta == null
-                      ? undefined
-                      : { color: stats.delta <= 0 ? "#8fffc5" : "#ffcf81" }
-                  }
-                >
-                  {stats.delta != null
-                    ? (stats.delta > 0 ? "+" : "") +
-                      stats.delta.toFixed(2) +
-                      "s"
-                    : best
-                      ? formatTime(best)
-                      : "—"}
-                </strong>
+                {gold !== undefined && (
+                  <span className={styles.goldSplit}>
+                    Gold
+                    <strong data-ahead={gold <= 0}>
+                      {gold > 0 ? "+" : ""}
+                      {gold.toFixed(2)}s
+                    </strong>
+                  </span>
+                )}
+                {(stats.delta != null || gold === undefined || !!best) && (
+                  <span>
+                    {stats.delta == null ? "Best" : "vs best"}{" "}
+                    <strong
+                      style={
+                        stats.delta == null
+                          ? undefined
+                          : { color: stats.delta <= 0 ? "#8fffc5" : "#ffcf81" }
+                      }
+                    >
+                      {stats.delta != null
+                        ? (stats.delta > 0 ? "+" : "") +
+                          stats.delta.toFixed(2) +
+                          "s"
+                        : best
+                          ? formatTime(best)
+                          : "—"}
+                    </strong>
+                  </span>
+                )}
               </>
             )}
           </div>
         </div>
       )}
-      {!freePlay && checkpoint && !missed && !notice && (
-        <aside
-          className={styles.splitPopup}
-          key={checkpoint.id}
-          role="status"
-          data-sector={checkpoint.sectorTime !== undefined || undefined}
-        >
-          <b>
-            {checkpoint.sectorTime !== undefined
-              ? "Sector " + checkpoint.checkpoints[0] / 6
-              : "Gate " + gate + " / 18"}
-          </b>
-          <strong>
-            {formatTime(checkpoint.sectorTime ?? checkpoint.time)}
-          </strong>
-          {delta !== undefined && (
-            <small className={delta <= 0 ? styles.gain : styles.loss}>
-              {delta > 0 ? "+" : ""}
-              {delta.toFixed(2)}s overall
-            </small>
-          )}
-        </aside>
-      )}
+      {!freePlay &&
+        checkpoint?.sectorTime !== undefined &&
+        !missed &&
+        !notice && (
+          <aside
+            className={styles.splitPopup}
+            key={checkpoint.id}
+            role="status"
+            data-sector="true"
+          >
+            <b>Sector {checkpoint.checkpoints[0] / 6}</b>
+            <strong>{formatTime(checkpoint.sectorTime)}</strong>
+            {delta !== undefined && (
+              <small className={delta <= 0 ? styles.gain : styles.loss}>
+                {delta > 0 ? "+" : ""}
+                {delta.toFixed(2)}s overall
+              </small>
+            )}
+          </aside>
+        )}
       <Speedometer stats={stats} />
     </>
   );
@@ -211,7 +222,11 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
           strokeLinejoin="round"
         >
           <path d={arrows[grade]} stroke="#090a14a6" strokeWidth="10" />
-          <path d={arrows[grade]} stroke={turn.urgent ? "#ff9b42" : "var(--accent)"} strokeWidth="6" />
+          <path
+            d={arrows[grade]}
+            stroke={turn.urgent ? "#ff9b42" : "var(--accent)"}
+            strokeWidth="6"
+          />
         </g>
         <text
           x={side === "right" ? 65 : 35}
@@ -226,10 +241,10 @@ function TurnPanel({ turn }: { turn: NonNullable<RaceStats["turn"]> }) {
         </text>
         <text
           x="50"
-          y="89"
+          y="92"
           textAnchor="middle"
           fill="white"
-          fontSize="19"
+          fontSize="20"
           fontWeight="800"
         >
           {metres} m
@@ -282,11 +297,14 @@ export function Speedometer({
           strokeDashoffset={100 - (100 * stats.rpm) / 7400}
         />
       </svg>
+      {stats.gear !== undefined && (
+        <b className={styles.gear} data-limit={stats.rpm > 6600}>
+          {stats.gear}
+        </b>
+      )}
       <strong>{stats.speed}</strong>
       <span>KM/H</span>
-      <small>
-        {rpmFormat.format(stats.rpm)} RPM
-      </small>
+      <small>{rpmFormat.format(stats.rpm)} RPM</small>
     </div>
   );
 }

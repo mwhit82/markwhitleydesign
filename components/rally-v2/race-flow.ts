@@ -1,5 +1,6 @@
 import type { RallyWorld } from "./world";
 import { saveBest, personalReplay } from "./personal-best";
+import { goldSchedule } from "./competition";
 import * as T from "three";
 import type { Mode } from "../rally-core/data";
 import { RunRecording } from "./run-recording";
@@ -95,6 +96,7 @@ export class RaceFlow {
     this.world.callbacks.mode(mode);
     if (mode === "finished") void this.services.ghosts.prepare();
   }
+  private goldTimes: number[] = [];
   private referenceTimes: number[] = [];
   private buildReference(replay: Replay | null) {
     this.world.startBest = this.world.best;
@@ -114,6 +116,13 @@ export class RaceFlow {
     }
     for (let i = this.referenceTimes.length; i <= 650; i++)
       this.referenceTimes[i] = this.world.best;
+  }
+  goldDelta() {
+    if (!this.goldTimes.length || !this.world.cleanRun || this.world.mode !== "race") return;
+    const end = this.goldTimes.length - 1;
+    const p = T.MathUtils.clamp(this.world.routeProgress(this.world.vehicle.position), 0, end);
+    const i = Math.floor(p);
+    return this.world.time - T.MathUtils.lerp(this.goldTimes[i], this.goldTimes[Math.min(end, i+1)], p-i);
   }
   liveDelta() {
     if (
@@ -142,6 +151,7 @@ export class RaceFlow {
     this.world.recoveryPenalty = 0;
     this.world.startBest = null;
     this.world.flightTime = 0;
+    this.goldTimes.length = 0;
     this.referenceTimes = [];
     this.recording = new RunRecording();
     this.services.presentation?.clearTyres();
@@ -186,6 +196,7 @@ export class RaceFlow {
           ? personalReplay(this.world)
           : null;
     this.buildReference(personal);
+    goldSchedule(this.world.selection, this.world.points, this.goldTimes);
     const reference = this.services.ghosts.reference(personal);
     this.services.progress.splitReference = reference
       ? checkpointSplits(reference)

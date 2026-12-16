@@ -200,11 +200,12 @@ export function Championship({
               )}
               {comparison && (!sync || sync === "saved") && (
                 <span>
+                  <b className={s.rank} data-climb={comparison.change > 0}>
                   Est. #{comparison.now.rank}
                   {comparison.change !== 0 &&
                     (comparison.change > 0 ? " ↑" : " ↓") +
                       Math.abs(comparison.change)}{" "}
-                  · {gap(sum - comparison.now.leader!)} vs leader
+                  </b> · {gap(sum - comparison.now.leader!)} vs leader
                 </span>
               )}
               {delta !== null && <span>{gap(delta)} vs last tour</span>}

@@ -484,6 +484,7 @@ test("Sliding through autumn verges scatters leaves across the path and resets o
     miniature: { mobile: true, low: true },
     mode: "race",
     velocity: new T.Vector3(21, 0, 0),
+    angle: 1.2,
     selection: { stage: "mountain", weather: "clear" },
   };
   const step = (distance) => {

@@ -399,3 +399,20 @@
     display: none;
   }
 }
+
+.rank {
+  display:inline-block;
+  border-radius:5px;
+  padding:3px 6px;
+  background:#ffffff14;
+  color:white;
+  font-variant-numeric:tabular-nums;
+}
+.rank[data-climb="true"] {color:#9dffcf;background:#42eea51f}
+@media (prefers-reduced-motion:no-preference) {
+  .rank[data-climb="true"] {animation:climb 440ms ease-out}
+}
+@keyframes climb {
+  from {transform:translateY(5px);background:#42eea54d}
+  to {transform:translateY(0)}
+}

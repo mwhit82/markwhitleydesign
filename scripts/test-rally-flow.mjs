@@ -16,7 +16,7 @@ function fixture() {
   const progress = new StageProgress({});
   const world = {
     mode: "garage",
-    selection: { tour: true },
+    selection: { tour: 2, stage: "forest", weather: "rain" },
     ghostSource: "personal",
     callbacks: {
       mode: (m) => modes.push(m),

@@ -10,12 +10,22 @@ import {
 
 export const medals = ["Gold", "Silver", "Bronze"];
 export function targets(s: StageSelection) {
-  // Budget time for the launch and the cumulative change of heading.
-  // A flowing route should demand a higher average than tight, icy bends.
-  const points = stagePoints(s);
+  const gold = goldSchedule(s, stagePoints(s));
+  return [1, 1.21, 1.65].map((factor) => Math.round(gold * factor * 100) / 100);
+}
+// The HUD follows the same distance and corner budget as the medal.
+// Build the optional lookup once per race, using the mounted route.
+export function goldSchedule(
+  s: StageSelection,
+  points: ReturnType<typeof stagePoints>,
+  splits?: number[],
+) {
+  const turnCost = 0.04 / Math.sqrt(surfaceGrip(s));
+  const speed = 25 * 1.156 * 0.94;
   let length = 0,
     turn = 0,
     last = 0;
+  if (splits) splits[0] = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
       b = points[i];
@@ -23,16 +33,19 @@ export function targets(s: StageSelection) {
     const heading = Math.atan2(b.x - a.x, b.z - a.z);
     if (i > 1) turn += Math.acos(Math.cos(heading - last));
     last = heading;
+    if (splits) {
+      // Ease in the standing-start allowance over the first 15 metres.
+      splits[i] =
+        0.52 * Math.min(1, Math.sqrt(length / 15)) +
+        length / speed +
+        turnCost * turn;
+    }
   }
-  // Benchmarked at race speed on Forest Run and Mount Haruna. Include
-  // the run-up but account for the seven-metre finish gate radius.
-  // Keep earned medals stable when the default vehicle pace changes.
-  const benchmarkSpeed = 25 * 1.156;
-  const gold =
-    0.52 +
-    (length - 7) / (benchmarkSpeed * 0.94) +
-    (0.04 * turn) / Math.sqrt(surfaceGrip(s));
-  return [1, 1.21, 1.65].map((factor) => Math.round(gold * factor * 100) / 100);
+  const gold = 0.52 + (length - 7) / speed + turnCost * turn;
+  if (splits)
+    for (let i = splits.length - 1; i >= 0 && splits[i] > gold; i--)
+      splits[i] = gold;
+  return gold;
 }
 const key = "rally2:career:1";
 type Profile = {
@@ -84,7 +97,12 @@ export function profile(): Profile {
       p.car = data.car;
       p.times = data.times;
     }
-    if (Array.isArray(data.previous) && data.previous.length===locations.length && data.previous.every(positive)) p.previous=data.previous;
+    if (
+      Array.isArray(data.previous) &&
+      data.previous.length === locations.length &&
+      data.previous.every(positive)
+    )
+      p.previous = data.previous;
     if (
       data.sectors &&
       typeof data.sectors === "object" &&
@@ -149,14 +167,15 @@ export function recordFinish(
     p.sectors[id] = sectors;
   const index = retry ? p.times.length - 1 : p.times.length % locations.length;
   const advanced =
-    cup && index >= 0 &&
+    cup &&
+    index >= 0 &&
     tourStage(s) === index + 1 &&
     ((!retry && !index) || w.selected === p.car);
   const priorLeg = advanced && retry ? p.times[index] : undefined;
-  const oldBest=p.bestTotal;
+  const oldBest = p.bestTotal;
   if (advanced) {
     if (!index && !retry) {
-      if(p.times.length===locations.length)p.previous=p.times;
+      if (p.times.length === locations.length) p.previous = p.times;
       p.times = [];
       p.car = w.selected;
     }
@@ -178,9 +197,15 @@ export function recordFinish(
     goals,
     advanced,
     keptTime: priorLeg !== undefined && priorLeg <= time ? priorLeg : undefined,
-    canRetry: advanced && saved && Math.round(p.times[index] * 100) > Math.round(goals[0] * 100),
-    previous:p.previous,
-    personalBest:advanced && p.times.length===locations.length && (!oldBest||total(p.times)<oldBest),
+    canRetry:
+      advanced &&
+      saved &&
+      Math.round(p.times[index] * 100) > Math.round(goals[0] * 100),
+    previous: p.previous,
+    personalBest:
+      advanced &&
+      p.times.length === locations.length &&
+      (!oldBest || total(p.times) < oldBest),
     times: p.times,
     saved,
   };

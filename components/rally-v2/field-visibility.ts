@@ -74,8 +74,8 @@ export class Scatter {
         const rank = (Math.imul(k >>> 2, 0x9e3779b1) >>> 0) / 4294967296;
         // Shed peripheral tufts first. Keep the road corridor dense.
         const fade = pressure
-          ? Math.min(0.85, (edge + 0.52) * 1.8)
-          : Math.min(0.55, (edge + 0.22) * 1.8);
+          ? Math.min(0.91, (edge + 0.56) * 1.95)
+          : Math.min(0.64, (edge + 0.26) * 1.85);
         if (rank < fade) continue;
       }
       // Static placements keep the same matrix and tint until a different

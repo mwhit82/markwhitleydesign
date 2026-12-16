@@ -156,8 +156,14 @@ export class VehicleDynamics {
     );
     if (rolling) carrySlide(state.velocity, rolling, throttle);
     const stopping = brakeForce(speed, throttle);
+    // A short mid-range pull as the tyres hook up. Taper torque into
+    // top gear so long straights approach the cap without bouncing on it.
+    const exit = T.MathUtils.smoothstep(speed, 5, 12) *
+      (1 - T.MathUtils.smoothstep(speed, 18, 25)) *
+      (1 - Math.min(1, Math.abs(steer)));
+    const taper = T.MathUtils.smoothstep(speed, maxSpeed - 2.4, maxSpeed);
     const acceleration =
-      motor.torque * throttle * c.power * paceScale * powerGain -
+      motor.torque * throttle * c.power * paceScale * powerGain * (1 + 0.1 * exit - 0.82 * taper) -
       brake * stopping;
     if (!state.crest.airborne)
       state.velocity.addScaledVector(forward, acceleration * dt);

@@ -288,7 +288,9 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           const mineral = variation(pos.getX(i) * 0.27, pos.getZ(i) * 0.27);
           const exposed = T.MathUtils.smoothstep(slope + 0.07 * mineral, 0.11, 0.48);
           c.lerp(stone, 0.64 * exposed);
-          c.multiplyScalar(1 + exposed * (mineral * 0.23 - 0.09));
+          // Bake a soft sky-facing ridge and a cooler shaded face.
+          const face = normals.getX(i) * 0.58 + normals.getZ(i) * 0.42;
+          c.multiplyScalar(1 + exposed * (mineral * 0.24 - 0.09 + face * 0.18));
         }
       }
       // Rain darkens sheltered hollows more than well-drained slopes.
@@ -296,7 +298,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
         const basin = T.MathUtils.smoothstep(hollow, 0, 0.32);
         c.multiplyScalar(1 - basin * 0.16 * normals.getY(i));
       }
-      c.multiplyScalar(T.MathUtils.clamp(1 - 0.29 * hollow, 0.61, 1.1)).toArray(
+      c.multiplyScalar(T.MathUtils.clamp(1 - 0.36 * hollow, 0.59, 1.12)).toArray(
         colors,
         i * 3,
       );

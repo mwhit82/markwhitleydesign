@@ -27,6 +27,15 @@ export class FrameStats {
         playhead: this.playback.watching ? w.replayClock : undefined,
         turn: this.codriver.guidance(),
         delta: this.flow.liveDelta(),
+        ...(w.mode === "race" && {
+          goldDelta: this.flow.goldDelta(),
+          gear:
+            w.velocity.x * Math.sin(w.angle) +
+              w.velocity.z * Math.cos(w.angle) <
+            -0.8
+              ? "R"
+              : w.gear,
+        }),
         time: w.time,
         speed: Math.round((recordedSpeed ?? w.velocity.length()) * 4),
         rpm: Math.round(w.rpm / 50) * 50,

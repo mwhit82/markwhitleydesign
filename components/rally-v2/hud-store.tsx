@@ -4,6 +4,8 @@ export type RaceStats = {
   playhead?: number;
   turn?: import("./navigation").Turn;
   delta?: number;
+  goldDelta?: number;
+  gear?: number | "R";
   time: number;
   speed: number;
   rpm: number;

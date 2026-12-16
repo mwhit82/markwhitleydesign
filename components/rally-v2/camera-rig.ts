@@ -248,7 +248,7 @@ export class CameraRig {
         );
       world.camera.position.copy(desired);
       world.camera.zoom =
-        raceZoom(world.miniature.mobile, reveal) * (1 - 0.037 * this.crestView - .012*this.speedView);
+        raceZoom(world.miniature.mobile, reveal) * (1 - 0.037 * this.crestView - (world.miniature.mobile ? 0.026 : 0.043) * this.speedView);
     }
     world.camera.position.lerp(
       desired,

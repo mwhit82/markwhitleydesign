@@ -315,7 +315,9 @@ export class WheelWake {
       !clean && moving && speed > 2.8 && !airborne && w.selected !== 9;
     if (emitting) {
       const lateral = w.velocity.dot(axle);
-      const rate = (low ? limit / 4 : 21) * (0.48 + 0.66 * load + 0.16 * slide);
+      // Give each rear wheel a longer trail inside the same instance budget.
+      const tracking = w.directing && !w.miniature.lean;
+      const rate = (low ? limit / 4 : w.miniature.mobile ? 15 : 21) * (0.48 + 0.66 * load + 0.16 * slide);
       this.delay -= dt;
       const due = this.delay <= 0;
       let changed = false;
@@ -365,12 +367,12 @@ export class WheelWake {
           const spread =
             (paved ? 3.8 : pool ? 12 : mist ? 9.6 : snow ? 12.7 : 15.3) *
             (0.42 + 0.58 * load + 0.36 * slide) *
-            (fine ? 1.07 : 0.73) *
+            (fine ? 1.07 : 0.73) * (tracking ? 1.13 : 1) *
             (low ? 0.86 : 1);
           const density =
-            (paved ? 0.21 : pool ? 0.71 : mist ? 0.56 : snow ? 0.69 : 0.84) *
+            (paved ? 0.29 : pool ? 0.71 : mist ? 0.56 : snow ? 0.69 : 0.84) *
             (0.13 + 0.87 * load + 0.44 * slide) *
-            (fine ? 0.56 : 1.14) *
+            (fine ? 0.56 : 1.14) * (tracking ? 1.17 : 1) *
             (low ? 1.62 : 1);
           const kick =
             side * (1.55 + Math.random() * 4.1 + slide * 3.1) * lift +

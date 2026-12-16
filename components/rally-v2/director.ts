@@ -1,6 +1,8 @@
 import { MathUtils, Vector3 } from "three";
 import { replayPose, type Replay } from "../rally-core/replay";
 
+const shotLength = 3.45;
+
 // Fixed roadside camera stations. Pan from one position through the pass.
 // Choose the outside of each bend from the recorded path.
 export class ReplayDirector {
@@ -50,7 +52,7 @@ export class ReplayDirector {
         dz = z - z0,
         length = dx * dx + dz * dz;
       let pass = 0;
-      if (length > 4 && air < 0.5)
+      if (length > 0.25 && air < 0.5)
         for (const o of obstacles) {
           if (
             Math.abs(o.x - x) > 12 + o.radius ||
@@ -87,7 +89,7 @@ export class ReplayDirector {
         Math.abs(Math.sin(yaw - run.samples[i - 1][3])) /
         Math.max(0.05, t - t0);
       if (air > 0.52 || turn > 2.1 || slip > 8 || pass > 5)
-        this.low.add(Math.floor(t / 2.8));
+        this.low.add(Math.floor(t / shotLength));
       if (score > peak) {
         peak = score;
         this.best = t;
@@ -115,14 +117,14 @@ export class ReplayDirector {
     let distance = end - t;
     for (const time of this.highlights)
       distance = Math.min(distance, Math.abs(t - time));
-    return 0.52 + 0.48 * MathUtils.smoothstep(distance, 0.24, 0.8);
+    return 0.44 + 0.56 * MathUtils.smoothstep(distance, 0.22, 0.76);
   }
 
   frame(run: Replay, t: number, target: Vector3, aspect: number) {
-    const shot = Math.floor(t / 2.8);
+    const shot = Math.floor(t / shotLength);
     if (shot !== this.shot) {
       this.shot = shot;
-      const middle = (2.8 * shot + Math.min(run.time, 2.8 * (shot + 1))) / 2;
+      const middle = (shotLength * shot + Math.min(run.time, shotLength * (shot + 1))) / 2;
       const a = replayPose(run, Math.max(0, middle - 0.6))!;
       const b = replayPose(run, Math.min(run.time, middle + 0.6))!;
       const m = replayPose(run, middle)!;
@@ -186,9 +188,9 @@ export class ReplayDirector {
                     : [-0.38, 34];
       // Ease both the boom and orbit into each cut, including a short final shot.
       const u = MathUtils.smoothstep(
-        t - 2.8 * shot,
+        t - shotLength * shot,
         0,
-        Math.min(2.8, run.time - 2.8 * shot),
+        Math.min(shotLength, run.time - shotLength * shot),
       );
       const orbit = this.bearing + azimuth + 0.54 * (u - 0.5);
       position.set(
@@ -203,13 +205,13 @@ export class ReplayDirector {
     }
     if (close) {
       // A short tracking movement keeps the foreground moving past the lens.
-      const follow = MathUtils.smoothstep(t - shot * 2.8, 0, 2.8);
-      position.lerp(this.apex, 0.22 + follow * 0.13);
+      const follow = MathUtils.smoothstep(t - shot * shotLength, 0, shotLength);
+      position.lerp(this.apex, 0.28 + follow * 0.15);
       position.x += Math.sin(this.bearing) * (follow - 0.5) * 3;
       position.z += Math.cos(this.bearing) * (follow - 0.5) * 3;
       position.y =
-        Math.max(this.apex.y + 6.4, target.y + 5.3) +
-        11 * MathUtils.smoothstep(target.distanceTo(this.apex), 10, 32);
+        Math.max(this.apex.y + 5.4, target.y + 4.6) +
+        14 * MathUtils.smoothstep(target.distanceTo(this.apex), 9, 39);
     } else position.y = Math.max(position.y, target.y + 14);
     // Orthographic sight lines continue beyond the nominal lens. Sample
     // terrain along the ray and use the scenery mask for nearby branches.

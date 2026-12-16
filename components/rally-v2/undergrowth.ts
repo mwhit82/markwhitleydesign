@@ -3,7 +3,7 @@ import { valueNoise } from "./noise";
 
 // One shared tuft per species. Keep the original 28 triangles for grasses
 // and 88 for ferns, including the stems and individual leaflets.
-export function tuft(species: string) {
+export function tuft(species: string, mobile = false) {
   const fern = species === "fern" || species === "bracken";
   const tip = new T.Color(
     {
@@ -22,7 +22,8 @@ export function tuft(species: string) {
     const color = root.clone().lerp(tip, light);
     colors.push(color.r, color.g, color.b);
   };
-  const stems = fern ? 4 : 14;
+  const sparse = mobile && species === "straw";
+  const stems = fern ? 4 : sparse ? 9 : 14;
   for (let i = 0; i < stems; i++) {
     const a = i * (fern ? 1.64 : 2.4),
       spread = (i + 1) / stems;
@@ -39,7 +40,7 @@ export function tuft(species: string) {
       p.y = -0.065 + height * t * (fern ? 2.82 - 2.03 * t : 1.56 - 0.44 * t);
       return p.addScaledVector(side, offset);
     };
-    const width = fern ? 0.019 : 0.028;
+    const width = fern ? 0.019 : sparse ? 0.036 : 0.028;
     const light = 0.82 + 0.18 * Math.sin(i * 4);
     if (fern) {
       vertex(point(0, -width), 0);
@@ -127,7 +128,7 @@ export function groundContacts(base: T.Mesh, extent: number) {
             : long
               ? 1.12
               : small
-                ? 0.59
+                ? 0.68
                 : /^(granite|snowrock|sandstone|grit)$/.test(key)
                   ? 1.45
                   : /^(beech|fir|maple|frost|stump|yucca|saguaro|pear)$/.test(
@@ -147,7 +148,7 @@ export function groundContacts(base: T.Mesh, extent: number) {
       : footing
         ? 231
         : small
-          ? 83
+          ? 96
           : key === "snowbank"
             ? 65
             : van

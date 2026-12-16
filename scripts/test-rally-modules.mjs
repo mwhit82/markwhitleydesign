@@ -727,12 +727,13 @@ test("Replay loops synchronise checkpoint time, recorded pose, motor and pause s
       ],
     },
   };
+  const resets = [];
   const playback = new ReplayPlayback(
     world,
-    {},
+    { clearTyres: () => resets.push("tyres"), recover: () => resets.push("wake") },
     () => 0,
     (_x, _z, y) => y,
-    () => {},
+    () => resets.push("dust"),
     () => {},
   );
   playback.watching = true;
@@ -741,6 +742,7 @@ test("Replay loops synchronise checkpoint time, recorded pose, motor and pause s
     motorAt: (time) => ({ rpm: 4200, speed: 17, steer: 0.4, brake: 0.2, time }),
   };
   const speed = playback.step(playback.elapsed(0.2), controls, recording, []);
+  assert.deepEqual(resets, ["tyres", "wake", "dust"]);
   assert.equal(speed, 17);
   assert.equal(world.rpm, 4200);
   assert.equal(controls.steer, 0.4);
@@ -1074,4 +1076,46 @@ test("countdown ignores loading intervals but still responds to sustained load",
   for (let i = 0; i < 12; i++) pipe.render(camera, 1 / 35, "countdown", false);
   assert.equal(pipe.miniature.profile, "Performance");
   assert.match(pipe.miniature.profileReason, /countdown/);
+});
+
+test("Live gold pace ends on the actual medal target in either direction", async () => {
+  const { goldSchedule, targets } = await load("rally-v2/competition");
+  const { stagePoints } = await load("rally-core/stages");
+  for (const preset of Object.values(presets)) {
+    for (const reverse of [false, true]) {
+      const selection = { ...preset, reverse };
+      const times = [];
+      goldSchedule(selection, stagePoints(selection), times);
+      assert.equal(times[0], 0);
+      assert.equal(+times.at(-1).toFixed(2), targets(selection)[0]);
+      assert.ok(times.every((t, i) => !i || t >= times[i - 1]));
+    }
+  }
+});
+
+test("Slow-motion playback retains landing detail between ranked trace points", () => {
+  const recording = new RunRecording(), car = driver();
+  for (let i = 0; i <= 60; i++) {
+    car.time = i / 60;
+    car.vehicle.position.y = i === 6 ? 1.8 : 0;
+    recording.sample(car, 0, false, 1, 0);
+  }
+  const { replay, resultReplay } = recording.finish(car, true);
+  assert.equal(recording.trace.length, 5);
+  assert.equal(replay.samples.length, 5);
+  assert.ok(resultReplay.samples.some((s) => s[4] === 1.8));
+  assert.ok(resultReplay.samples.every((s, i, a) => !i || s[0] > a[i-1][0]));
+});
+
+test("Mobile desert plants keep their height with fewer triangles", async () => {
+  const { desertProp } = await load("rally-v2/badlands");
+  const { tuft } = await load("rally-v2/undergrowth");
+  for (const [model, key] of [[desertProp, "saguaro"], [tuft, "straw"]]) {
+    const full = model(key), lite = model(key, true);
+    const vertices = g => g.index?.count ?? g.attributes.position.count;
+    assert.ok(vertices(lite) < vertices(full) * 0.8);
+    full.computeBoundingBox();
+    lite.computeBoundingBox();
+    assert.ok(lite.boundingBox.max.y > full.boundingBox.max.y * 0.93);
+  }
 });

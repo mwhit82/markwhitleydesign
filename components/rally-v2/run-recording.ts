@@ -21,6 +21,9 @@ export class RunRecording {
   readonly trace: number[][] = [];
   private traceAt = 0;
   private replaySamples: number[][] = [];
+  // Denser local playback keeps small steering movements and jump arcs.
+  // The submission trace and saved ghost stay at the original cadence.
+  private localPoses: number[][] = [];
   private motorSamples: (MotorSample & { gear: number })[] = [];
   private replaySample(car: CarFrame, time: number) {
     const p = car.vehicle.position,
@@ -49,6 +52,8 @@ export class RunRecording {
       car.time <= 600 &&
       car.time - (this.motorSamples.at(-1)?.time ?? -1) >= 0.049
     ) {
+      if (this.localPoses.length < 2599)
+        this.localPoses.push(this.replaySample(car, car.time));
       const speed = car.velocity.length();
       this.motorSamples.push({
         steer,
@@ -95,12 +100,17 @@ export class RunRecording {
             samples: this.replaySamples,
           }
         : undefined;
+    const poses = this.localPoses.length < 2599
+      ? this.localPoses
+      : this.replaySamples.map((s) => [...s]);
+    if (poses.at(-1)?.[0] !== car.time)
+      poses.push(this.replaySample(car, car.time));
     const resultReplay: Replay = {
       version: 2,
       selection: { ...car.selection },
       car: car.selected,
       time: car.time,
-      samples: this.replaySamples.map((s) => [...s]),
+      samples: poses,
     };
     return { replay, resultReplay };
   }

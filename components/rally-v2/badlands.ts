@@ -226,7 +226,7 @@ function rosette(
   }
 }
 
-export function desertProp(key: string) {
+export function desertProp(key: string, mobile = false) {
   const m = new Shape();
   if (key === "sandstone" || /^mesa[012]$/.test(key))
     outcrop(m, key === "sandstone" ? -1 : Number(key.at(-1)));
@@ -249,18 +249,20 @@ export function desertProp(key: string) {
   } else if (key === "agave") rosette(m, new V(0, 0.08, 0), 0.61, 16, 0x689078);
   else if (key === "yucca" || key === "saguaro") {
     const tall = key === "saguaro";
-    rosette(m, new V(0, 0.08, 0), 0.85, 36, 0x747f44);
+    rosette(m, new V(0, 0.08, 0), 0.85, mobile ? 21 : 36, 0x747f44);
     if (tall) {
       pad(m, new V(0, -0.13, 0), new V(0.13, 2.78, 0.07), 0.071, 0xa4773e, 5);
-      for (let i = 0; i < 9; i++) {
+      const blooms = mobile ? 5 : 9;
+      for (let i = 0; i < blooms; i++) {
+        const level = (8 * i) / (blooms - 1);
         const a = 2.4 * i;
         pad(
           m,
-          new V(0.09, 1.51 + i * 0.108, 0.05),
+          new V(0.09, 1.51 + level * 0.108, 0.05),
           new V(0.23 * cos(a), 0.41, 0.23 * sin(a)),
-          0.12 - i * 0.006,
+          0.12 - level * 0.006,
           0xedd595,
-          4,
+          mobile ? 3 : 4,
         );
       }
     }

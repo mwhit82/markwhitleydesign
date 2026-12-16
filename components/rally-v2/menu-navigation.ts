@@ -238,7 +238,12 @@ export function useMenuNavigation(
       return;
     }
 
-    moveFocus(activeMenu(game.current), action);
+    const menu = activeMenu(game.current);
+    if (watchingReplay && menu?.dataset.idle) {
+      menu.dispatchEvent(new Event("replayactivity"));
+      if (action === "activate") return;
+    }
+    moveFocus(menu, action);
   };
   useEffect(() => {
     if (api.current) api.current.menuOpen = open;

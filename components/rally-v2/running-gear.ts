@@ -355,13 +355,13 @@ export class RunningGear {
     const response = character(world.selected).damping;
     this.roll = damp(
       this.roll,
-      (lateral * 1.17 - drift) / response,
+      (lateral * 1.28 - drift) / response,
       10 * response,
       dt,
     );
     const noseDip =
       this.touchdown > 0 && this.touchdown < 0.28
-        ? 0.046 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
+        ? 0.059 * Math.sin(this.touchdown * 22) * Math.exp(-this.touchdown * 6)
         : 0;
     this.pitch = damp(
       this.pitch,
@@ -403,8 +403,8 @@ export class RunningGear {
       : airborne
         ? 0.085
         : playback
-          ? rebound * 1.35
-          : (world.crest?.compression ?? 0) * 1.35;
+          ? rebound * 1.5
+          : (world.crest?.compression ?? 0) * 1.5;
     const forwardGrade = -Math.tan(world.vehicle.rotation.x);
     const sideGrade = Math.tan(world.vehicle.rotation.z);
     let lift = 0;
