@@ -3,6 +3,7 @@ import * as T from "three";
 import type { RallyWorld } from "./world";
 import { insidePuddle, type Puddle } from "../rally-core/puddles";
 import { surfaces } from "./road";
+import { daylight } from "./daylight";
 import {windScale} from "./air";
 import { valueNoise } from "./noise";
 
@@ -78,7 +79,7 @@ function wakeGeometry() {
 const vertexShader = `
  attribute float chip;
  uniform float clock;
- uniform vec3 wind, tail, axle;
+ uniform vec3 wind, tail, axle, skyLight, sunAxis;
  varying vec2 local, coord, drift;
  varying vec4 scatter;
  varying vec3 fromLamp;
@@ -119,9 +120,14 @@ const vertexShader = `
    float phase=shape.z*19.+age*(2.4+fines*.7);
    vec3 center=birth.xyz+launch.xyz*momentum+wind*(age-momentum)*(1.+.86*fines);
    center.xz+=vec2(sin(phase),cos(phase*.84))*age*(.64+.82*fines);
-   center.y+=age*(shape.w-t*.47);
+   // Coarse drops sink along the outside of the wheel fan. Fine snow
+   // rises into the slipstream and then settles in the crosswind.
+   float spray=step(1.5,tint.a)*(1.-step(2.5,tint.a));
+   float flurry=step(2.5,tint.a);
+   center.y+=age*(shape.w-t*(.47+spray*.66+flurry*.18));
+   center.y+=flurry*fines*.29*sin(phase)*t;
    float width=(1.12+shape.y*(1.-exp(-2.5*age)))*(1.+.13*t);
-   vec2 extent=vec2(width,width*(.63+.23*shape.z));
+   vec2 extent=vec2(width,width*(.63+.23*shape.z+.14*flurry*fines-.14*spray*t));
    vec4 eye=viewMatrix*vec4(center,1.);
    vec2 offset=position.xy*extent;
    // Fold the lower edge along the ground in the orthographic race view.
@@ -141,7 +147,13 @@ const vertexShader = `
    float clear=toCar.z>0.?smoothstep(.8,2.55,length(toCar.xy)):1.;
    float fade=mix((1.-t)*(1.-.48*t),1.-smoothstep(.08,.94,t),fines);
    float alpha=shape.x*fade*smoothstep(.0,.035+.14*fines,age)*clear;
-   scatter=vec4(tint.rgb*(.84+.34*fines+.36*t),alpha);
+   // Backlit wisps pick up the colour of the sun. Calculate per vertex,
+   // sharing the same draw and two existing noise reads.
+   vec3 lightDir=mat3(viewMatrix)*sunAxis;
+   float rim=max(0.,dot(local,lightDir.xy)-lightDir.z*.45);
+   vec3 lit=tint.rgb*(.84+.34*fines+.36*t);
+   lit+=skyLight*rim*(.08+.21*fines+.08*flurry)*(.34+.66*t);
+   scatter=vec4(lit,alpha);
  }`;
 const fragmentShader = `
  uniform sampler2D turbulence;
@@ -185,6 +197,8 @@ export class WheelWake {
     clock: { value: 0 },
     lamps: { value: 0 },
     turbulence: { value: turbulence() },
+    skyLight: { value: new T.Color() },
+    sunAxis: { value: new T.Vector3() },
     wind: { value: new T.Vector3() },
     tail: { value: new T.Vector3() },
     axle: { value: new T.Vector3() },
@@ -202,12 +216,17 @@ export class WheelWake {
   ) {
     const s = w.selection;
     this.night = s.timeOfDay === "night";
+    const light = daylight(s);
+    this.uniforms.skyLight.value.copy(light.sun).multiplyScalar(this.night ? .11 : .33 + light.shadow);
+    this.uniforms.sunAxis.value.copy(light.direction);
     const palette =
       surfaces[s.stage as keyof typeof surfaces] ?? surfaces.forest;
     const earth = ([r, g, b]: number[]) =>
       new T.Color().setRGB(r / 255, g / 255, b / 255, T.SRGBColorSpace);
     this.base = earth(palette[0]);
     this.verge = earth(palette[1]);
+    this.spray.lerp(light.horizon, .28);
+    this.snow.lerp(light.sky, .21);
     this.uniforms.wind.value.set(s.weather === "wind" ? 3.7 : 0.85, 0, -0.48);
     const mat = new T.ShaderMaterial({
       uniforms: this.uniforms,
@@ -358,7 +377,7 @@ export class WheelWake {
           else if (rain)
             color.lerp(
               this.spray,
-              s.stage === "mountain" && edge < 0.2 ? 0.9 : fine ? 0.21 : 0.055,
+              s.stage === "mountain" && edge < 0.2 ? 0.9 : fine ? 0.42 - 0.26 * edge : 0.085,
             );
           else if (fine) color.lerp(sunlight, 0.27);
           const life = mist ? 1.06 : snow ? 1.58 : paved ? 0.82 : fine && !low ? 1.96 : 1.61;
@@ -369,7 +388,7 @@ export class WheelWake {
           );
           const lift =
             (pool ? 1.7 : snow ? 1.32 + 0.52 * edge : mist ? 0.94 : 1.05) *
-            (fine ? 1.24 : 0.79);
+            (fine ? 1.24 : 0.79) * (mist ? .65 + load * .49 : 1);
           const spread =
             (paved ? 3.8 : pool ? 12 : mist ? 9.6 : snow ? 12.7 : 15.3) *
             (0.42 + 0.58 * load + 0.36 * slide) *

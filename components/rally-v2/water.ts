@@ -42,6 +42,8 @@ export class Shallows {
     earth: { value: new T.Color() },
     haze: { value: new T.Vector2(80, 120) },
     lampMap: { value: null as T.Texture | null },
+    canopyMap: { value: null as T.Texture | null },
+    rainfall: { value: 0 },
     shadeMap: { value: null as T.Texture | null },
     lighting: { value: new T.Vector3(208, 0, 0) },
     headlights: { value: new T.Vector4() },
@@ -84,7 +86,8 @@ export class Shallows {
           }
           float t=age*(.45+.55*uv.y);
           float arc=launch.y*t-10.*t*t;
-          vec2 line=origin.xz+launch.xz*t;
+          vec2 line=origin.xz+launch.xz*t*(1.-.37*t);
+          line+=along*(uv.y*uv.y*energy*age*.85);
           line+=along*((uv.x-.5)*(.72+energy*1.85+age*3.));
           float height=max(0.,arc)*(.36+.64*uv.y);
           vUv=uv;
@@ -101,6 +104,8 @@ export class Shallows {
           float fleck=texture2D(grain,uv*vec2(.47,.18)+state.x).r;
           float crest=texture2D(grain,uv*vec2(1.8,.62)+state.x).r;
           float body=smoothstep(.0,.24,(.69+fleck*.48+crest*.27)-uv.y-.97*abs(uv.x-.5));
+          float gaps=smoothstep(.26,.58,crest+.34*fleck);
+          body*=mix(1.,gaps,uv.y*state.y);
           float alpha=body*(.24+.55*crest)*state.z*(.4+.6*state.y);
           vec3 spray=mix(vec3(.32,.32,.24),vec3(1.35,1.52,1.59),uv.y*.65+.48*fleck);
           gl_FragColor=state.x<0.?vec4(vec3(1.25,1.46,1.61)*light,state.z*.91):vec4(spray*light,alpha);
@@ -134,7 +139,8 @@ export class Shallows {
         uniform vec3 horizon, canopy, earth, lighting;
         uniform vec2 haze;
         uniform vec4 headlights;
-        uniform sampler2D lampMap,shadeMap;
+        uniform sampler2D lampMap,shadeMap,canopyMap;
+        uniform float rainfall;
         uniform mat4 reflectionMatrix;
         uniform vec4 waves[12];
         uniform float clock, light;
@@ -161,7 +167,7 @@ export class Shallows {
           hash=fract((hash.xxy+hash.yzz)*hash.zyx);
           float age=fract(clock*.92+hash.z);
           vec2 drop=fract(cell)-.5+(hash.xy-.5)*.28;
-          float rain=(1.-smoothstep(.0,.061,abs(length(drop)-age*.42)))*(1.-age);
+          float rain=rainfall*(1.-smoothstep(.0,.061,abs(length(drop)-age*.42)))*(1.-age);
           tilt+=drop*rain*2.2;
           float foam=0.;
           for(int i=0;i<12;i++){
@@ -180,19 +186,27 @@ export class Shallows {
             tilt+=d/max(.1,dist)*(crest-trough*.55)*energy;
             foam+=energy*(crest*.53+trough*.12);
           }
-          vec2 ray=p+tilt*.87;
+          // Orthographic view direction is constant across a pool. Reflect
+          // it toward the same tree and building mask used by the car.
+          vec3 eye=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+          vec2 ray=p+tilt*.87-eye.xz*(4.2/max(.36,eye.y));
           float cloud=noiseAt(ray*.056);
           float shade=lighting.z>0.?texture2D(shadeMap,.5+p*(208./256.)/lighting.x).r:1.;
           vec3 sky=mix(canopy,horizon,smoothstep(.25,.92,cloud));
-          float trees=smoothstep(.49,.7,noiseAt(ray*.09+vec2(.21,.42)));
-          sky=mix(sky,canopy,clamp(trees*.48+1.-shade,0.,1.));
+          float trees=texture2D(canopyMap,clamp(.5+ray*(208./224.)/lighting.x,.001,.999)).r;
+          sky=mix(sky,canopy,clamp(trees*.83+1.-shade,0.,1.));
           if(mirror){
             vec4 uv=reflectionMatrix*vec4(world,1.);
             sky=mix(sky,texture2D(reflection,clamp(uv.xy/uv.w+tilt*.027,.002,.998)).rgb,.54);
           }
           vec3 bottom=earth*(.62+gravel*.45)*light;
           float streak=noiseAt(vec2(p.x-p.y,(p.x+p.y)*3.)*.19+tilt*.28+clock*.012);
-          vec3 color=mix(bottom,sky,pool*clamp(.51+.36*tilt.y,.19,.84));
+          float grazing=1.-clamp(eye.y+dot(eye.xz,tilt)*.42,0.,1.);
+          float fresnel=.39+.42*grazing*grazing;
+          vec3 color=mix(bottom,sky,pool*clamp(fresnel+.30*tilt.y,.19,.86));
+          float shoreBand=wet*(1.-smoothstep(.01,.14,depth));
+          color*=1.-shoreBand*.26;
+          color+=light*shoreBand*.09*smoothstep(.21,.4,gravel);
           color+=light*pool*(.1*rain+.09*smoothstep(.63,.86,streak)+min(.98,foam)*(.24+gravel*.45));
           color*=mix(.28,1.,shade);
           if(lighting.y>0.){
@@ -230,6 +244,10 @@ export class Shallows {
     u.earth.value.copy(light.ground);
     u.lampMap.value = lamps ?? null;
     u.lighting.value.set(span, lamps ? 1 : 0, 0);
+  }
+  reflections(map: T.Texture, rain: boolean) {
+    this.uniforms.canopyMap.value = map;
+    this.uniforms.rainfall.value = rain ? 1 : 0;
   }
   shade(map: T.Texture | null) {
     this.uniforms.shadeMap.value = map;

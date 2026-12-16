@@ -114,6 +114,7 @@ export class SeasonalPresentation {
       post.scale.setScalar(scale);
     }
   }
+  readonly submerged = (x: number, z: number) => this.environment.submerged(x, z);
   readonly clearance = (x: number, z: number) =>
     this.field?.clearance(x, z) ?? -Infinity;
   groundAt(x: number, z: number) {
@@ -281,6 +282,7 @@ export class SeasonalPresentation {
       span,
     );
     this.environment.setupWater(w, road, base, this.lighting.range?.mesh, lamps, span);
+    this.environment.shallows?.reflections(finish.map, w.selection.weather === "rain");
     yield "Planting the roadside";
     this.lifecycle.load(w, stage, fallback, (lib) => {
       const field = new Field(
@@ -428,6 +430,7 @@ export class SeasonalPresentation {
       slip,
       sound,
       airborne,
+      w.mode === "garage",
     );
     this.lastReplayTime = replaying ? w.replayClock : -1;
     this.environment.updateMotion(

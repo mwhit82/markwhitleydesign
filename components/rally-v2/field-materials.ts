@@ -274,6 +274,12 @@ export function fieldMaterials(
               vec2 sway=(viewMatrix*vec4(1.,0.,.31,0.)).xy;
               transformed.xy+=uv.y*uv.y*(sway*gust*.44+vec2(.084*sin(breeze*2.4+origin.z)*windPower,0.));
               vColor.rgb*=.92+.075*sin(origin.x*.087+origin.z*.17+breeze*.24)+.04*cos(origin.z*.207-breeze*.18);
+              // Ground occlusion and warm sunlit tips across a crown. Keep
+              // the trunk fixed while varying the taper higher in the tree.
+              float crown=smoothstep(.23,.87,uv.y);
+              vColor.rgb*=mix(vec3(.69,.75,.82),vec3(1.17,1.11,1.02),crown);
+              transformed.x*=1.+.13*sin(variation*4.13)*crown;
+              transformed.x+=crown*crown*.31*cos(variation*1.7);
               vec3 delta=mat3(viewMatrix)*(origin-driver-vec3(0.,.75,0.));
               float size=length(instanceMatrix[1].xyz);
               float cover=delta.z>0.?smoothstep(2.8,3.2+4.5*size,length(delta.xy)):1.;

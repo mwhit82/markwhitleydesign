@@ -162,8 +162,9 @@ export class VehiclePresentation {
     slip: number,
     sound: Pick<SeasonalSound, "shoulder" | "wet">,
     airborne: boolean,
+    garage = false,
   ) {
-    this.finish?.setTime(lightTime, bladeTime);
+    this.finish?.setTime(lightTime, bladeTime, garage);
     if (driving)
       this.finish?.film.advance(
         dt,

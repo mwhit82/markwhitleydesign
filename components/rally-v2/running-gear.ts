@@ -69,10 +69,14 @@ function face(w: Wheel, gold: boolean, spokes = 0) {
       // and asymmetric paint marks still travel with the wheel angle.
       float metal=mix(.055+.92*spoke,.43,spinBlur);
       metal=mix(metal,1.25,max(1.-smoothstep(.23,.3,q),smoothstep(.85,.97,q)));
-      float stripe=smoothstep(.79,.93,cos(a));
+      // Recess the hub, pick out the machined lip and let only broad
+      // highlights survive once the spokes blur together.
+      metal*=1.-.56*(1.-smoothstep(.10,.19,q));
+      metal+=.46*(1.-smoothstep(.0,.045,abs(q-.925)));
+      float stripe=smoothstep(.79,.93,cos(a))*(1.-.6*spinBlur);
       diffuseColor.rgb*=metal*(.73+.63*stripe+.24*cos(2.*a));
       float stamp=smoothstep(.71,.89,cos(a))+.55*smoothstep(.92,.99,cos(a+2.96));
-      vec3 tyre=vec3(.012+.77*stamp*smoothstep(.81,.88,r)*(1.-smoothstep(.934,.986,r)));
+      vec3 tyre=vec3(.014+(.75-.58*spinBlur)*stamp*smoothstep(.81,.88,r)*(1.-smoothstep(.934,.986,r)));
       diffuseColor.rgb=mix(diffuseColor.rgb,tyre,tyreBand*smoothstep(.75,.79,r));
     `,
       );
@@ -427,7 +431,7 @@ export class RunningGear {
       const omega = travel / w.radius;
       w.spin.rotation.x =
         (w.spin.rotation.x + w.sign * omega * dt) % (Math.PI * 2);
-      w.blur.value = T.MathUtils.smoothstep(Math.abs(omega), 9, 35);
+      w.blur.value = T.MathUtils.smoothstep(Math.abs(omega), 12, 35);
 
       // A fixed surface in world coordinates lets both axles hit the same rut.
       const x = p.x + c * w.x + s * w.z,

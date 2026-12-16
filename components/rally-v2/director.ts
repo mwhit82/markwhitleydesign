@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from "three";
 import { replayPose, type Replay } from "../rally-core/replay";
 
-const shotLength = 3.45;
+const shotLength = 2.85;
 
 // Fixed roadside camera stations. Pan from one position through the pass.
 // Choose the outside of each bend from the recorded path.
@@ -12,7 +12,7 @@ export class ReplayDirector {
   private clearance?: (x: number, z: number) => number;
   private station = new Vector3();
   private apex = new Vector3();
-  private highlights: number[] = [];
+  private accents: number[] = [];
   best = 0;
   private sequence: number[] = [];
   moment(index: number) {
@@ -26,10 +26,11 @@ export class ReplayDirector {
     floor: (x: number, z: number) => number,
     clearance?: (x: number, z: number) => number,
     obstacles: readonly { x: number; z: number; radius: number }[] = [],
+    submerged?: (x: number, z: number) => boolean,
   ) {
     this.clearance = clearance;
     this.shot = -1;
-    this.highlights = [];
+    this.accents = [];
     this.floor = floor;
     this.low.clear();
     const candidates: { t: number; score: number }[] = [];
@@ -56,10 +57,9 @@ export class ReplayDirector {
         }
     }
     const empty: typeof obstacles = [];
-    let flying = false,
-      lastJump = -4;
-    let last = -4,
-      peak = 0;
+    let inWater = false;
+    let peak = 0;
+    const impacts: { t: number; score: number }[] = [];
     this.best = run.time * 0.55;
     // Measure sideways travel against the body heading. Rank sustained
     // slides and jumps once, without modifying the recorded trajectory.
@@ -103,13 +103,27 @@ export class ReplayDirector {
         }
       const score = Math.max(slip, air * 7, pass);
       if (score > 4) candidates.push({ t, score });
-      // Reuse the ground sample for slow motion at takeoff and landing.
-      if (air > 0.58 && t - lastJump >= 3) {
-        this.highlights.push(t + 0.15);
-        lastJump = t;
-      }
-      if (flying && air <= 0.35) this.highlights.push(t);
-      flying = air > 0.35;
+      // Only actual airtime and fast front-tyre water entries change
+      // playback speed. Slides and near misses still get highlight cuts.
+      const speed = Math.sqrt(length) / (t - t0);
+      if (air > 0.58) impacts.push({ t, score: 2 + air });
+      if (submerged && speed > 11 && air < 0.24) {
+        const fx = Math.sin(yaw),
+          fz = Math.cos(yaw);
+        const tx = x + fx * 1.33,
+          tz = z + fz * 1.33;
+        const wet =
+          submerged(tx + 0.94 * fz, tz - 0.94 * fx) ||
+          submerged(tx - 0.94 * fz, tz + 0.94 * fx);
+        if (wet && !inWater) {
+          impacts.push({
+            t: t + 0.13,
+            score: Math.min(2, Math.round(speed) / 17),
+          });
+          this.low.add(Math.floor(t / shotLength));
+        }
+        inWater = wet;
+      } else inWater = false;
       const turn =
         Math.abs(Math.sin(yaw - run.samples[i - 1][3])) /
         Math.max(0.05, t - t0);
@@ -119,10 +133,17 @@ export class ReplayDirector {
         peak = score;
         this.best = t;
       }
-      if (slip > 7 && t - last > 4) {
-        this.highlights.push(t);
-        last = t;
-      }
+    }
+    // Reserve at least six seconds of full-speed driving between accents.
+    for (const hit of impacts.sort((a, b) => b.score - a.score)) {
+      if (hit.t < 0.45 || hit.t > run.time - 0.45) continue;
+      if (this.accents.every((t) => Math.abs(t - hit.t) > 7))
+        this.accents.push(hit.t);
+      if (
+        this.accents.length >=
+        Math.min(3, Math.max(1, Math.floor(run.time / 10)))
+      )
+        break;
     }
     this.sequence = [this.best];
     for (const event of candidates.sort((a, b) => b.score - a.score)) {
@@ -130,19 +151,14 @@ export class ReplayDirector {
         this.sequence.push(event.t);
       if (this.sequence.length === 4) break;
     }
-    for (const time of this.sequence)
-      if (
-        candidates.length &&
-        this.highlights.every((t) => Math.abs(t - time) > 1.1)
-      )
-        this.highlights.push(time);
   }
 
   rate(t: number, end: number) {
-    let distance = end - t;
-    for (const time of this.highlights)
+    if (t <= 0 || t >= end) return 1;
+    let distance = Infinity;
+    for (const time of this.accents)
       distance = Math.min(distance, Math.abs(t - time));
-    return 0.44 + 0.56 * MathUtils.smoothstep(distance, 0.22, 0.76);
+    return 0.58 + 0.42 * MathUtils.smoothstep(distance, 0.24, 0.41);
   }
 
   frame(run: Replay, t: number, target: Vector3, aspect: number) {
@@ -222,7 +238,7 @@ export class ReplayDirector {
         0,
         Math.min(shotLength, run.time - shotLength * shot),
       );
-      const orbit = this.bearing + azimuth + 0.54 * (u - 0.5);
+      const orbit = this.bearing + azimuth + 0.32 * (u - 0.5);
       position.set(
         target.x - 27 * Math.sin(orbit),
         target.y + altitude - 7 * u,
@@ -230,7 +246,7 @@ export class ReplayDirector {
       );
       return {
         position,
-        zoom: (1.18 + 0.58 * u) * Math.min(1, aspect * 1.95),
+        zoom: (1.74 + 0.48 * u) * Math.min(1, aspect * 1.95),
       };
     }
     if (close) {
@@ -240,8 +256,8 @@ export class ReplayDirector {
       position.x += Math.sin(this.bearing) * (follow - 0.5) * 3;
       position.z += Math.cos(this.bearing) * (follow - 0.5) * 3;
       position.y =
-        Math.max(this.apex.y + 5.4, target.y + 4.6) +
-        14 * MathUtils.smoothstep(target.distanceTo(this.apex), 9, 39);
+        Math.max(this.apex.y + 4.7, target.y + 4.1) +
+        11 * MathUtils.smoothstep(target.distanceTo(this.apex), 9, 39);
     } else position.y = Math.max(position.y, target.y + 14);
     // Orthographic sight lines continue beyond the nominal lens. Sample
     // terrain along the ray and use the scenery mask for nearby branches.
@@ -259,7 +275,7 @@ export class ReplayDirector {
     }
     const distance = target.distanceTo(this.apex);
     const zoom =
-      (3.95 - 1.65 * MathUtils.smoothstep(distance, 0, 37)) *
+      (4.12 - 1.45 * MathUtils.smoothstep(distance, 0, 37)) *
       Math.min(1, aspect * 1.65);
     return { position, zoom: close ? zoom * 1.13 : zoom };
   }

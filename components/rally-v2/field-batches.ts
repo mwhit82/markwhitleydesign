@@ -136,7 +136,7 @@ export function renderBatches({
       );
       const sakura = blossom && key === "maple";
       const map = new T.TextureLoader().load(
-        "/rally-v2/" + (sakura ? "sakura" : key) + ".webp",
+        "/rally-v2/" + (sakura ? "sakura" : key === "fir" ? "spruce" : key) + ".webp",
         () => {
           visibility.invalidate();
           ready();
@@ -336,7 +336,12 @@ export function renderBatches({
           size * (0.35 + 0.65 * tint),
           size * tint,
         );
-      if (herbs.has(key)) temp.scale.y *= 0.63 + 0.35 * tint;
+      if (herbs.has(key)) {
+        // Group tall seed heads in sheltered clumps with shorter blades at the edges.
+        const clump = grove(x * .41, z * .41);
+        temp.scale.y *= (.63 + .35 * tint) * (1 + clump * .38);
+        temp.scale.x *= 1 - .21 * clump;
+      }
       if (desert.has(key)) {
         const variation = grove(x * 0.38, z * 0.38);
         temp.scale.y *= 0.98 + 0.29 * variation;

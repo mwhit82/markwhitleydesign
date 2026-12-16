@@ -467,10 +467,12 @@ export function fireworks(stand: T.Group, mobile: boolean) {
  float a=clock-timing.x-timing.y;
  float t=max(0.,a);
  vec3 p=vec3(timing.z,timing.w,2.)+position*(1.-exp(-t*1.4))-.5*vec3(0.,6.,0.)*t*t;
+ float burst=exp(-t*11.);
+ float ember=.78+.22*sin(17.*t+dot(position,vec3(2.,5.,3.)));
  float fade=step(0.,a)*(1.-smoothstep(.52,1.35,t))*(1.-timing.y*4.8);
- glow=vec4(mix(hue,vec3(1.),.6*exp(-t*6.)),fade);
+ glow=vec4(mix(hue,vec3(1.,.95,.83),.84*burst),fade*ember);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
- gl_PointSize=1.+5.*fade;
+ gl_PointSize=1.+(4.5+7.*burst)*fade;
  }`,
     fragmentShader: `varying vec4 glow;
  void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(glow.rgb,glow.a*(1.-smoothstep(.14,.5,d)));

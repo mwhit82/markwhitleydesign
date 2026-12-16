@@ -60,7 +60,10 @@ export function* createRange(
         const u = (x + depth * 0.75) / scale,
           v = seed + depth * 0.009;
         const ridge =
-          Math.abs(noise(u, v)) * 94 +
+          // Broad rounded shoulders in the Highlands and serrated granite
+          // needles above the Bavella pass, confined to the distant atlas.
+          Math.abs(noise(u, v)) * (north ? 82 : 97) +
+          (north ? noise(u*.54, v)*13 : -18*Math.pow(1-Math.abs(noise(u*7,v*4)),5)) +
           noise(u * 3, v * 2) * 17 +
           noise(u * 9, v * 6) * 7 + Math.abs(noise(u * 16 + v, v * 9)) * 5 +
           noise(u * 32, v * 23) * 3;
@@ -71,7 +74,7 @@ export function* createRange(
           3,
         );
         prior = ridge;
-        const cap = north && y < 76 + noise(u * 9, v * 14) * 16;
+        const cap = north && y < (s.weather === "snow" ? 107 : 67) + noise(u * 9, v * 14) * 16;
         ctx.fillStyle =
           palette[layer][depth][Math.round(facing * 15) + (cap ? 16 : 0)];
         ctx.fillRect(x, y, 2, 9);

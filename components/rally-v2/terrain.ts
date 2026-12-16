@@ -6,6 +6,7 @@ import {
   mountainStage,
   type StageSelection,
 } from "../rally-core/stages";
+import { daylight } from "./daylight";
 import { regions } from "../rally-core/destinations";
 import type { RallyWorld } from "./world";
 import { terrainLookup } from "./stage-route";
@@ -273,6 +274,15 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
   // Bake light occlusion in concave ground and tint exposed rock on steep faces.
   if (world.selection?.tour) {
     const normals = geo.attributes.normal;
+    const light = daylight(world.selection);
+    // Probe the horizon at two distances towards the actual stage sun.
+    // One vertex bake gives valleys cool fill without extra shadow draws.
+    const { x: sx, y: sy, z: sz } = light.direction;
+    const horizontal = Math.max(.01, Math.hypot(sx, sz));
+    const stepX = Math.round(3 * sx / horizontal);
+    const stepZ = Math.round(3 * sz / horizontal);
+    const step = stepZ * row + stepX;
+    const rise = 2 * extent * Math.hypot(stepX, stepZ) * sy / horizontal;
     for (let i = row; i < pos.count - row; i++) {
       if (i % (row * 24) === 0) yield "Shading terrain";
       const hollow =
@@ -283,6 +293,17 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           0.25 -
         heights[i];
       c.fromArray(colors, 3 * i);
+      if (light.shadow && i >= row * 6 && i < pos.count - row * 6 &&
+          i % row >= 6 && i % row < row - 6) {
+        const shade = Math.max(
+          heights[i + step] - heights[i] - rise,
+          (heights[i + step * 2] - heights[i]) * .5 - rise,
+        );
+        const shelter = light.shadow * T.MathUtils.smoothstep(shade, -1, 3);
+        c.r *= 1 - .32 * shelter;
+        c.g *= 1 - .24 * shelter;
+        c.b *= 1 - .12 * shelter;
+      }
       if (highland || cliffs || world.selection.region === "japan") {
         const slope = 1 - normals.getY(i);
         if (slope > 0.055) {
@@ -295,7 +316,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
           c.g += (0.45 - c.g)*air*.21;
           c.b += (0.57 - c.b)*air*.21;
           // Bake a soft sky-facing ridge and a cooler shaded face.
-          const face = normals.getX(i) * 0.58 + normals.getZ(i) * 0.42;
+          const face = (normals.getX(i) * sx + normals.getZ(i) * sz) * light.shadow;
           c.multiplyScalar(1 + exposed * (mineral * 0.24 - 0.09 + face * 0.18));
         }
       }
@@ -347,18 +368,16 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
     for (let i = 0; i < grain.length; i += 4) {
       const a = (i / 4) % 256,
         b = Math.floor(i / 1024);
-      const patches =
-        14 * Math.sin(0.09817477 * a + 1.8 * Math.cos(0.049087 * b)) +
-        11 * Math.sin(0.122718 * b + 0.9 * Math.cos(0.07363 * a));
+      // Wrap all octaves across the tile. Break up uniform grass with
+      // warm dry tufts and cooler low spots, also used on the jump banks.
+      const patches = variation(a / 32, b / 32, 7) * 23;
       const fibres =
-        variation(a * 0.25, b * 0.25, 63) * 14 +
-        variation(a * 0.0625, b * 0.0625, 15) * 13;
-      const v = T.MathUtils.clamp(
-        173 + random() * 55 + patches + fibres,
-        0,
-        255,
-      );
-      grain[i] = grain[i + 1] = grain[i + 2] = v;
+        variation(a * 0.25, b * 0.25, 63) * 19 +
+        variation(a * 0.0625, b * 0.0625, 15) * 15;
+      const v = 173 + random() * 55 + patches + fibres;
+      grain[i] = T.MathUtils.clamp(v + patches * .4, 0, 255);
+      grain[i + 1] = T.MathUtils.clamp(v, 0, 255);
+      grain[i + 2] = T.MathUtils.clamp(v - patches * .29, 0, 255);
       grain[i + 3] = 255;
     }
     groundPixels = grain;

@@ -30,7 +30,10 @@ export function tuft(species: string, mobile = false) {
     const axis = new T.Vector3(Math.cos(a), 0, Math.sin(a));
     const side = new T.Vector3(-axis.z, 0, axis.x);
     const reach = fern ? 0.53 + spread * 0.48 : 0.1 + spread * 0.34;
-    const height = (fern ? 0.66 : 0.48) * (1 - 0.44 * spread);
+    const height =
+      (fern ? 0.66 : 0.48) *
+      (1 - 0.44 * spread) *
+      (1 + 0.23 * Math.cos(i * 7.7));
     const point = (t: number, offset = 0) => {
       const p = axis
         .clone()
@@ -38,10 +41,13 @@ export function tuft(species: string, mobile = false) {
           reach * ((fern ? 0.02 : 0.24) + t * t * (fern ? 0.98 : 0.76)),
         );
       p.y = -0.065 + height * t * (fern ? 2.82 - 2.03 * t : 1.56 - 0.44 * t);
-      return p.addScaledVector(side, offset);
+      return p.addScaledVector(
+        side,
+        offset + t * t * 0.094 * Math.sin(i * 1.7),
+      );
     };
     const width = fern ? 0.019 : sparse ? 0.036 : 0.028;
-    const light = 0.82 + 0.18 * Math.sin(i * 4);
+    const light = 0.88 + 0.27 * Math.sin(i * 4);
     if (fern) {
       vertex(point(0, -width), 0);
       vertex(point(0, width), 0);
@@ -113,9 +119,11 @@ export function groundContacts(base: T.Mesh, extent: number) {
   ) => {
     // Projected rock shadows have a broad penumbra. The much tighter
     // footing is baked separately, so an open arch never gets a solid base.
-    const projected = key === "cast";
+    const foliage = key === "crown";
+    const projected = key === "cast" || foliage;
     const footing = key === "footing";
     const van = key === "service" || key === "rescue";
+    const cabin = /^(chalet|lodge|workshop)$/.test(key);
     const long = key === "timber" || key === "snowbank";
     const small = /^(grass|sedge|straw|flowers|bracken|fern|agave)$/.test(key);
     const radius =
@@ -123,22 +131,25 @@ export function groundContacts(base: T.Mesh, extent: number) {
         ? 1
         : key === "fan"
           ? 0.63
-          : van
-            ? 1.9
-            : long
-              ? 1.12
-              : small
-                ? 0.68
-                : /^(granite|snowrock|sandstone|grit)$/.test(key)
-                  ? 1.45
-                  : /^(beech|fir|maple|frost|stump|yucca|saguaro|pear)$/.test(
-                        key,
-                      )
-                    ? 0.96
-                    : 0;
+          : cabin
+            ? 3.55
+            : van
+              ? 1.9
+              : long
+                ? 1.12
+                : small
+                  ? 0.68
+                  : /^(granite|snowrock|sandstone|grit)$/.test(key)
+                    ? 1.45
+                    : /^(beech|fir|maple|frost|stump|yucca|saguaro|pear)$/.test(
+                          key,
+                        )
+                      ? 0.96
+                      : 0;
     if (!radius || scale * radius * density < 0.6) return;
     const w = Math.max(1.2, scale * radius * density);
-    const h = van ? w * 1.69 : long ? w * 2.12 : w;
+    const h = van ? w * 1.69 : long ? w * 2.12 : cabin ? w * 0.88 : w;
+    const bound = Math.max(w, h);
     const cx = resolution / 2 + x * density - 0.5,
       cy = resolution / 2 + z * density - 0.5;
     const c = Math.cos(angle),
@@ -155,25 +166,30 @@ export function groundContacts(base: T.Mesh, extent: number) {
               ? 218
               : 161;
     for (
-      let j = Math.max(1, Math.ceil(cy - h));
-      j <= Math.min(resolution - 2, cy + h);
+      let j = Math.max(1, Math.ceil(cy - bound));
+      j <= Math.min(resolution - 2, cy + bound);
       j++
     )
       for (
-        let i = Math.max(1, Math.ceil(cx - h));
-        i <= Math.min(resolution - 2, cx + h);
+        let i = Math.max(1, Math.ceil(cx - bound));
+        i <= Math.min(resolution - 2, cx + bound);
         i++
       ) {
         const dx = ((i - cx) * c - (j - cy) * s) / w,
           dz = ((i - cx) * s + (j - cy) * c) / h;
-        const d = van ? dx ** 4 + dz ** 4 : dx * dx + dz * dz;
+        const d = van || cabin ? dx ** 4 + dz ** 4 : dx * dx + dz * dz;
         if (d >= 1) continue;
         const fade =
           projected || footing
             ? 1 - T.MathUtils.smoothstep(d, footing ? 0.17 : 0.24, 1)
             : (1 - d) ** 2 * (1 + 0.09 * grain(i * 0.65, j * 0.65));
+        // Filtered gaps between branches stay fixed in world space.
+        const canopy = foliage ? 0.83 + 0.33 * grain(i * 0.47, j * 0.47) : 1;
         const k = j * resolution + i;
-        data[k] = Math.min(data[k], 255 - strength * fade * opacity);
+        data[k] = Math.min(
+          data[k],
+          255 - strength * fade * opacity * Math.min(1, canopy),
+        );
       }
   };
 }
@@ -218,7 +234,7 @@ export function sunlightShadows(
       dz = 0,
     ) => {
       stamp(
-        "cast",
+        conifer || broad ? "crown" : "cast",
         x + size * (height * sx + dx),
         z + size * (height * sz + dz),
         0,

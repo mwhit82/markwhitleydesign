@@ -144,6 +144,11 @@ export class CameraRig {
             target,
             world.captureFrame ? 9 / 16 : viewport.width / Math.max(1, viewport.height),
           );
+          // Pan just ahead of travel so the car crosses the frame at a
+          // hairpin instead of being locked to the centre on every cut.
+          const lead = Math.min(.066, .18 * viewport.width / viewport.height);
+          target.x += world.velocity.x * lead;
+          target.z += world.velocity.z * lead;
           desired = shot.position;
           world.camera.position.copy(desired);
           world.camera.zoom = shot.zoom;

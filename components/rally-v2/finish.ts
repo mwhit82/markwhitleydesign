@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { StageSelection } from "../rally-core/stages";
+import { courseScale, type StageSelection } from "../rally-core/stages";
 import { surfaces } from "./road";
 import { valueNoise } from "./noise";
 
@@ -98,12 +98,12 @@ varying vec3 panelPoint;
 varying vec3 stagePoint;
 uniform sampler2D fieldMask;
 uniform vec3 roadFilm, soilTint, skyTint, horizonTint, treeTint, solarAxis;
-uniform float axleSize;
+uniform float axleSize, canopySpan;
 #ifdef RALLY_GLASS
 varying vec2 pane;
 uniform float bladeSweep, precipitation;
 #endif
-uniform float breeze, daylight;
+uniform float breeze, daylight, showroom;
 `;
 // Object-space projection keeps splashes continuous across livery UV seams.
 const deposits = `
@@ -129,7 +129,10 @@ const deposits = `
   // than tinting the whole panel avoids mixing blue paint into brown mud.
   float speckle=smoothstep(.67,.83,grain.y*.67+fleck*.33);
   float loadMask=spray+.46*(dusty-.7)+.28*(grain.y-.5);
+  // Directional tails from the two wheel arches with dry paint between.
+  float thrown = sideFace * fan * smoothstep(.46,.85,grain.z+.15*fleck);
   float coverage=.075*dusty+.93*smoothstep(.50,.92,loadMask)*smoothstep(.02,.42,debris);
+  coverage+=.38*dusty*thrown;
   coverage+=speckle*smoothstep(.015,.33,debris)*(.51+skirt*.46);
   // Preserve a thin, broken veil on high panels and collect powder on
   // the roof, bonnet and boot. The heaviest deposits stay at sill height.
@@ -181,7 +184,7 @@ const deposits = `
 const highlights = `
   vec3 ray=transformDirectionByInverseViewMatrix(reflect(-geometryViewDir,normal),viewMatrix);
   vec2 sampleXZ=stagePoint.xz+ray.xz*(6.8/max(.22,ray.y+.12));
-  vec4 cover=texture2D(fieldMask,clamp(.5+sampleXZ/224.,.001,.999));
+  vec4 cover=texture2D(fieldMask,clamp(.5+sampleXZ/canopySpan,.001,.999));
   vec2 skyUV=ray.xz/(.46+abs(ray.y))*.48+vec2(breeze,.07);
   float cloud=smoothstep(.26,.78,texture2D(fieldMask,skyUV).g);
   float above=smoothstep(-.15,.12,ray.y);
@@ -196,10 +199,19 @@ const highlights = `
   float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
   float fresnel=edge*edge*edge;
   #ifdef RALLY_GLASS
-    float strength=.22+.47*fresnel;
+    float strength=.245+.50*fresnel;
+    // Thin reflected horizon and the darker edge of the laminated pane.
+    reflected+=horizonTint*(1.-smoothstep(.0,.085,abs(ray.y-.065)))*.32*(1.-crowns);
+    outgoingLight*=1.-.19*edge;
   #else
-    float strength=.059+.28*fresnel;
+    float strength=.074+.32*fresnel;
+    reflected+=skyTint*.22*fresnel*(1.-crowns);
   #endif
+  // A broad strip of sky rolls across clearcoat as the garage lens orbits.
+  if(showroom>0.){
+    float strip=1.-smoothstep(.015,.115,abs(ray.y-.38-.16*ray.x));
+    reflected+=mix(skyTint,vec3(1.),.56)*strip*(1.-crowns*.76)*.87;
+  }
   outgoingLight+=reflected*strength*daylight*(1.+waterFilm*.53)*(1.-coverage);
   #ifdef RALLY_GLASS
     outgoingLight=mix(outgoingLight,vec3(.005+.085*glint*daylight),blade);
@@ -210,6 +222,7 @@ export class StageFinish {
   readonly film: RoadFilm;
   readonly map = fieldTexture();
   private readonly uniforms;
+  private readonly canopySpan: number;
   constructor(
     private selection: StageSelection,
     stage: Terrain,
@@ -220,10 +233,13 @@ export class StageFinish {
     private span = 208,
   ) {
     this.film = new RoadFilm(selection);
+    this.canopySpan = 224 * courseScale(selection);
 
     const [r, g, b] =
       surfaces[stage][stage === "alpine" || stage === "mountain" ? 1 : 0];
     this.uniforms = {
+      canopySpan: { value: this.canopySpan },
+      showroom: { value: 0 },
       bladeSweep: { value: 0 },
       precipitation: {
         value:
@@ -268,7 +284,8 @@ export class StageFinish {
   setAxle(distance: number) {
     this.uniforms.axleSize.value = distance;
   }
-  setTime(t: number, bladeTime = t) {
+  setTime(t: number, bladeTime = t, garage = false) {
+    this.uniforms.showroom.value = garage ? 1 : 0;
     this.uniforms.bladeSweep.value = sweep(this.selection.weather, bladeTime);
     this.uniforms.breeze.value = t * 0.0035;
   }
@@ -283,9 +300,9 @@ export class StageFinish {
           : 0;
     if (!radius) return;
     const pixels = this.map.image.data!;
-    const cx = (x / 224 + 0.5) * size,
-      cy = (z / 224 + 0.5) * size,
-      r = (radius * scale * size) / 224;
+    const cx = (x / this.canopySpan + 0.5) * size,
+      cy = (z / this.canopySpan + 0.5) * size,
+      r = (radius * scale * size) / this.canopySpan;
     for (
       let j = Math.max(0, Math.floor(cy - r));
       j <= Math.min(size - 1, cy + r);
@@ -333,7 +350,8 @@ export class StageFinish {
         float debris=roadFilm.x+roadFilm.y;
         float loaded=1.-exp(-4.2*debris);
         float gritMask=smoothstep(.23,.83,grain.x*.65+grain.z*.35+.23*loaded-.12);
-        float cover=loaded*(.23+.74*gritMask)*(.45+.67*edge);
+        float bead=1.-smoothstep(.0,.045,abs(length(facePoint)-.27));
+        float cover=min(.98,loaded*(.23+.74*gritMask)*(.45+.67*edge+.21*bead));
         vec3 dirt=mix(soilTint,vec3(.72,.82,.93),roadFilm.y/max(.001,debris));
         diffuseColor.rgb=mix(diffuseColor.rgb,dirt*(.47+.57*grain.y)*(1.-.36*roadFilm.z),min(.96,cover));
         roughnessFactor=mix(roughnessFactor,.88,cover)*(1.-.35*roadFilm.z);

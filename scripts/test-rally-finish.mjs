@@ -313,7 +313,7 @@ test("Trackside cameras track smoothly within each shot, slow at jumps and norma
   director.prepare(replay, () => 6);
   assert.ok(director.rate(2, 8) < 0.6);
   assert.equal(director.rate(5, 8), 1);
-  assert.ok(director.rate(7.9, 8) < 0.6);
+  assert.equal(director.rate(7.9, 8), 1);
   const view = (t) =>
     director.frame(replay, t, new T.Vector3(0, 6, t * 12), 0.48);
   const move=view(1).position.distanceTo(view(2).position);
@@ -588,4 +588,44 @@ test("Night service lights stay local and reflectors respond to the forward cone
   assert.equal(reflectivity(9, 4, 0, 1), 0);
   assert.equal(reflectivity(32, 0, 1, 0), 0);
   map.dispose();
+});
+
+test("World tour reflections include trees beyond the original map edge", () => {
+  const finish = new StageFinish(
+    { stage: "forest", tour: true, weather: "rain" },
+    "forest", new T.Vector3(0, 1, 0), new T.Color(), new T.Color(),
+  );
+  finish.addProp("beech", 126, 0, 1);
+  const shader = { ...T.ShaderLib.physical, uniforms: {} };
+  const paint = new T.MeshPhysicalMaterial();
+  finish.bind(paint, false);
+  paint.onBeforeCompile(shader);
+  const span = shader.uniforms.canopySpan.value;
+  const col = Math.round((126 / span + 0.5) * 256);
+  assert.ok(col < 256 && finish.map.image.data[4 * (128 * 256 + col)] > 0);
+  paint.dispose();
+  finish.dispose();
+});
+
+test("Trackside slides and finishes stay at race speed, with brief water-entry accents", async () => {
+  const { ReplayDirector } = await load("director");
+  const director = new ReplayDirector();
+  const run = {
+    time: 22,
+    samples: Array.from({ length: 221 }, (_, i) => [i / 10, 0, i * 2, .86, 0, 0, 0]),
+  };
+  director.prepare(run, () => 0, undefined, [{ x: 2.3, z: 110, radius: 1 }]);
+  for (const [t] of run.samples) assert.equal(director.rate(t, run.time), 1);
+  director.prepare(run, () => 0, undefined, [], (_x, z) => z % 80 < 8);
+  assert.ok(director.rate(4.13, run.time) < .6);
+  assert.equal(director.rate(5, run.time), 1);
+  // Bound the extra time even on a road covered with puddles.
+  let clock = 0, frames = 0;
+  while (clock < run.time) {
+    clock += director.rate(clock, run.time) / 60;
+    frames++;
+  }
+  assert.ok(frames / 60 < run.time + 1);
+  director.prepare(run, () => 0);
+  assert.equal(director.rate(4.13, run.time), 1);
 });

@@ -210,7 +210,14 @@ function* paintPixels(
     const ditch = dist - (tar ? 5.08 : 5.35) + 0.38 * broad + 0.18 * bed;
     const drainage = (1 - smooth(Math.abs(ditch) / 0.53)) * smooth(0.65 + bed + 0.42 * broad);
     const shingle = (1 - smooth(Math.abs(ditch + 0.67) / 0.48)) * (0.5 + chip);
+    // Raised stones catch light on the exposed side and cast a short
+    // contact shadow into the bed. Bake into the existing albedo atlas.
+    const ballast = (tar ? bank : 1 - clean * 0.84) * (snow ? 0.32 : 1);
+    const face = chip - noise((x - 1) * 0.42, (z - 1) * 0.42);
+    const aggregate = ballast * (face * 24 + 23 * smooth((grit - .63) * 4));
+    const wash = smooth((bed - .18 + .36 * broad) * 2) * (bank + .45 * loose);
     const dry =
+      aggregate - wash * (rain ? 19 : snow ? 4 : 9) +
       texture * (tar ? 0.67 : 1) + shingle * (snow ? 6 : 14) -
       drainage * (rain ? 36 : snow ? 9 : 20) +
       lip * (snow ? 18 : tar ? 1 : 11) -
@@ -231,7 +238,7 @@ function* paintPixels(
             0.24 * bank,
         )
       : 0;
-    const moisture = rain ? 9 + 24 * film + 4 * rut : 0;
+    const moisture = rain ? 9 + 24 * film + 4 * rut + 10 * film * channel : 0;
     const sheen = film * film * (9 + 4 * chip + 2 * grit);
     // Pack the racing line down into darker ice. Accumulate deeper drifts
     // beyond the tyres, leaving patches of the original surface exposed.
