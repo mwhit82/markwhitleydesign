@@ -121,6 +121,7 @@ export class CodriverSession {
         this.subtitleUntil =
           this.world.time + Math.max(2.5, note.clips.length * 1.7);
         if (!this.world.muted) {
+          this.pipeline.performanceSession?.audioEvent("pace note");
           this.world.audio?.speak(note.clips);
           if (this.world.audio)
             this.pipeline.metrics.voice(this.world.audio.diagnostics);

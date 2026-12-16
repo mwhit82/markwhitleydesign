@@ -70,6 +70,7 @@ export class StageEnvironment {
         road,
         base,
         fx.group,
+        w.checkpointEffects.group,
         w.atmosphere.group,
         ...(w.precipitation ? [w.precipitation.object] : []),
         this.tracks!.mesh,
@@ -196,7 +197,6 @@ export class StageEnvironment {
         camera.projectionMatrix,
         camera.matrixWorldInverse,
       );
-      const water = this.water;
       const visible =
         !low &&
         this.fx.puddles.some((pool) => {
@@ -207,21 +207,60 @@ export class StageEnvironment {
           return Math.abs(pt.x) < 1 + 6 * e[0] && Math.abs(pt.y) < 1 + 6 * e[5];
         });
       if (visible && dt > 0) {
-        water.update(dt, [], w.renderer, w.scene, camera, this.hidden);
+        this.reflect(w, camera, dt);
       }
     }
   }
-  warmEffects(w: RallyWorld) {
+  // The translucent replay is a driving aid. Reflect only the physical car.
+  // Append temporarily so a changed ghost cannot be retained across retries.
+  private reflect(w: RallyWorld, camera: T.Camera, dt: number, warmup = false) {
+    const count = this.hidden.length;
+    const ghost = w.ghostCar;
+    if (ghost) this.hidden.push(ghost);
+    try {
+      this.water?.update(dt, [], w.renderer, w.scene, camera, this.hidden, warmup);
+    } finally {
+      this.hidden.length = count;
+    }
+  }
+
+  warmEffects(w: RallyWorld, field?: Field) {
     this.wake?.warm(w.renderer);
     if (!this.water || w.miniature.low) return;
     // The garage camera only covers the opening stretch. Use the existing
     // offscreen warm-up to touch the clipped geometry around every puddle.
     // During driving the mirror still contracts to the visible pools.
-    const preview = new T.OrthographicCamera(-130, 130, 130, -130, 0.1, 350);
-    preview.position.set(92, 118, 92);
+    const preview = new T.OrthographicCamera(-225, 225, 225, -225, 0.1, 750);
+    preview.position.set(185, 238, 185);
     preview.lookAt(0, 0, 0);
     preview.updateMatrixWorld();
-    this.water.update(1 / 15, [], w.renderer, w.scene, preview, this.hidden);
+    // Garage culling omits the opening bend and its material variants.
+    // Prepare the clipped, linear-colour pass too, including dynamic lamps.
+    const restore: T.Object3D[] = [];
+    const reveal = (o: T.Object3D) => {
+      if (!o.visible) {
+        restore.push(o);
+        o.visible = true;
+      }
+    };
+    for (const cell of field?.cells ?? []) {
+      if (!cell.detail) reveal(cell.canopy ?? cell.mesh);
+    }
+    w.scene?.traverse(o => {
+      if (o.name.endsWith("-gantry")) reveal(o);
+    });
+    w.vehicle?.traverse(o => {
+      if (o.name === "brake-halo") reveal(o);
+    });
+    try {
+      // The first accepted checkpoint swaps both sign materials. Its
+      // reflection needs a separate clipped shader from the overhead view.
+      const draw = () => this.reflect(w, preview, 1 / 15, true);
+      if (w.checkpointEffects) w.checkpointEffects.preview(draw);
+      else draw();
+    } finally {
+      for (const o of restore) o.visible = false;
+    }
   }
 
   clear() {

@@ -70,6 +70,26 @@ export class GhostSession {
     this.world.callbacks.ghostVisibility?.(true);
     savePreference(sourceKey, source);
   }
+  // A new personal recording changes the poses, not the car's geometry.
+  // Only reuse it between attempts on the same mounted stage and vehicle.
+  skipPendingDownload() {
+    // Retrying should not wait on a leaderboard request. Once a model
+    // exists its GPU preparation must still finish before the countdown.
+    if (this.controller) this.cancelPending();
+  }
+
+  async refresh() {
+    if (this.source === "personal" && !this.world.challenge && this.car) {
+      const replay = personalReplay(this.world);
+      if (replay) {
+        this.replay = replay;
+        this.car.visible = false;
+        return;
+      }
+    }
+    await this.prepare();
+  }
+
   async prepare() {
     this.clear();
     if (this.world.selection.yard) return;

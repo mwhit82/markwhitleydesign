@@ -1,8 +1,37 @@
 import type { WebGLRenderer } from "three";
 
 type Load = Pick<WebGLRenderer, "info" | "domElement">;
+// Snapshot the work submitted before a slow interval. A new program count
+// signals new shader programs, not a measurement of driver compile time.
+class FrameContext {
+  started = 0;
+  last = 0;
+  cpu = 0;
+  ghost = false;
+  scenery = -1;
+  changed = false;
+  programs = -1;
+  added = 0;
+  gate = 0;
+  audio = "";
+  pendingAudio = "";
+  gap = 0;
+
+  describe() {
+    return [
+      "gate " + this.gate,
+      this.ghost ? "ghost visible" : "ghost hidden",
+      this.changed && "scenery update",
+      this.added && "+" + this.added + " shader programs",
+      this.audio,
+      "CPU " + this.cpu.toFixed(1) + "ms",
+    ].filter(Boolean).join(", ");
+  }
+}
+
 // Opt-in only. Retain fixed-size histograms, never a trace of player inputs.
 class RunFrames {
+  private slow: { at: number; ms: number; detail: string }[] = [];
   private bins = new Uint32Array(501);
   private draws = 0;
   private triangles = 0;
@@ -36,8 +65,17 @@ class RunFrames {
     gpu = 0,
     lean = false,
     reason = "",
+    context?: FrameContext,
   ) {
     const ms = dt * 1000;
+    // RAF timestamps can hide a delayed callback. Keep these wall-clock
+    // gaps separate from the game's presentation cadence and physics.
+    const delay = Math.max(ms, context?.gap ?? 0, context?.cpu ?? 0);
+    if (context && delay >= 32 && (this.slow.length < 5 || delay > this.slow[4].ms)) {
+      this.slow.push({at: this.seconds, ms: delay, detail: context.describe()});
+      this.slow.sort((a,b) => b.ms - a.ms);
+      if (this.slow.length > 5) this.slow.pop();
+    }
     if (ms > this.peak) this.peakAt = this.seconds;
     if (!this.frames && reason)
       this.initial = "start " + profile + " (" + reason + ")";
@@ -130,7 +168,10 @@ class RunFrames {
           ]
             .map((part) => " · " + part)
             .join("")
-        : "")
+        : "") +
+      this.slow.map(({at, ms, detail}) =>
+        " · slow " + at.toFixed(2) + "s " + Math.round(ms) + "ms (" + detail + ")"
+      ).join("")
     );
   }
 }
@@ -140,6 +181,30 @@ export class SessionPerformance {
   private current?: RunFrames;
   private skip = true;
   private setup = "";
+  private frame = new FrameContext();
+
+  beginFrame(now: number) {
+    const f = this.frame;
+    f.gap = f.last ? now - f.last : 0;
+    f.started = f.last = now;
+  }
+
+  audioEvent(event: string) {
+    this.frame.pendingAudio = event;
+  }
+
+  endFrame(now: number, ghost: boolean, scenery: number, programs: number, gate: number) {
+    const f = this.frame;
+    f.cpu = now - f.started;
+    f.ghost = ghost;
+    f.changed = f.scenery !== scenery;
+    f.scenery = scenery;
+    f.added = f.programs < 0 ? 0 : Math.max(0, programs - f.programs);
+    f.programs = programs;
+    f.gate = gate;
+    f.audio = f.pendingAudio;
+    f.pendingAudio = "";
+  }
 
   built(elapsed: number, longest: number) {
     this.setup =
@@ -151,6 +216,7 @@ export class SessionPerformance {
   }
 
   interrupt() {
+    this.frame = new FrameContext();
     this.skip = true;
   }
   start() {
@@ -178,7 +244,7 @@ export class SessionPerformance {
       this.runs.unshift(this.current);
       if (this.runs.length > 12) this.runs.pop();
     }
-    this.current.add(dt, profile, load, gpu, lean, reason);
+    this.current.add(dt, profile, load, gpu, lean, reason, this.frame);
   }
 
   report() {

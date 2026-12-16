@@ -366,3 +366,56 @@ test("pause fades the race bus and only suspends after its own cue", async () =>
   audio.uiLayer.source.onended();
   assert.equal(events.length, 2, "a late cue cannot suspend a resumed race");
 });
+
+test("Reflection warmup includes culled scenery and brake sprites, excluding the ghost only", () => {
+  const scene = new T.Scene();
+  const car = new T.Group(), ghost = new T.Group(), lamp = new T.Sprite(), tree = new T.Mesh();
+  lamp.name = "brake-halo";
+  lamp.visible = tree.visible = false;
+  car.add(lamp);
+  scene.add(ghost, car, tree);
+  const environment = new StageEnvironment();
+  const world = { scene, vehicle: car, ghostCar: ghost, miniature: { low: false } };
+  const field = { cells: [{ mesh: tree, detail: false }] };
+  environment.water = {
+    update(_dt, _rings, _renderer, _scene, _camera, hidden) {
+      assert.ok(tree.visible && lamp.visible);
+      assert.ok(hidden.includes(ghost) && !hidden.includes(car));
+      throw Error("interrupted reflection");
+    },
+  };
+  assert.throws(() => environment.warmEffects(world, field), /interrupted reflection/);
+  assert.equal(environment.hidden.length, 0);
+  assert.ok(!tree.visible && !lamp.visible && ghost.visible);
+});
+
+test("The extra warm view follows the first substantial bend", async () => {
+  const { openingBend } = await load("render-lifecycle");
+  for (const bend of [49, 83]) {
+    const points = Array.from({length: 130}, (_,i) =>
+      new T.Vector3(Math.min(i,bend),0,Math.max(0,i-bend)));
+    assert.ok(Math.abs(openingBend(points)-bend) <= 1);
+  }
+});
+
+test("Retry warmup restores a hidden ghost and the renderer even on a failed draw", () => {
+  const ghost = new T.Group();
+  ghost.visible = false;
+  let region = new T.Vector4(4, 5, 40, 60), scissor = false;
+  const renderer = {
+    shadowMap: { autoUpdate: true },
+    getScissor: v => v.copy(region),
+    getScissorTest: () => scissor,
+    setScissorTest: value => { scissor = value; },
+    setScissor: (...args) => { region = args.length === 1 ? args[0] : new T.Vector4(...args); },
+    render() {
+      assert.ok(ghost.visible && scissor);
+      assert.equal(renderer.shadowMap.autoUpdate, false);
+      throw Error("interrupted draw");
+    },
+  };
+  const lifecycle = new RenderLifecycle();
+  assert.throws(() => lifecycle.warmGhost({renderer, scene: new T.Scene()}, ghost), /interrupted draw/);
+  assert.ok(!ghost.visible && !scissor && renderer.shadowMap.autoUpdate);
+  assert.deepEqual(region.toArray(), [4, 5, 40, 60]);
+});

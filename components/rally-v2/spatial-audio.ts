@@ -62,7 +62,9 @@ export class SpatialAudio {
     }
     sound.shoulder = roadDistance > roadHalfWidth;
 
-    sound.wet = driving && !w.inFlight && environment.submerged(p.x, p.z);
+    const wet = driving && !w.inFlight && environment.submerged(p.x, p.z);
+    if (wet && !sound.wet && !w.muted) w.performanceSession?.audioEvent("splash");
+    sound.wet = wet;
     const across = this.cameraRight
       .set(1, 0, 0)
       .applyQuaternion(camera.quaternion);

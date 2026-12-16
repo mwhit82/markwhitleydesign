@@ -506,7 +506,8 @@ test("Changing ghost source rejects late responses and keeps the active car inta
   assert.equal(world.root.children.length, 0);
   const pending = session.prepare();
   world.mode = "countdown";
-  session.cancelPending();
+  session.skipPendingDownload();
+  assert.ok(requests[2].signal.aborted);
   requests[2].respond(replay);
   await pending;
   assert.equal(session.replay, null);
@@ -581,6 +582,7 @@ function preflight() {
     { ready: Promise.resolve(), warmEffects() {}, warmStart() {} },
     {
       prepare: async () => calls.push("ghost"),
+      skipPendingDownload() {},
       cancelPending: () => calls.push("cancel"),
     },
     { unlocked: true },
@@ -1233,4 +1235,101 @@ test("Ranked V2 rejoins pay once per reset and cannot jump ahead", async () => {
     trace[reset] = row;
     assert.equal(valid(trace), false);
   }
+});
+
+test("Retry waits for the first saved ghost and skips repeat compilation for the same car", async () => {
+  const { world, preparation, calls } = preflight();
+  const model = Promise.resolve();
+  await preparation.prepare(model);
+  world.mode = "finished";
+  const car = new T.Group();
+  const compiled = Promise.withResolvers();
+  preparation.ghosts.refresh = async () => { preparation.ghosts.car = car; };
+  world.renderer.compileAsync = (object, camera, scene) => {
+    assert.equal(object, car);
+    assert.equal(scene, world.scene);
+    assert.equal(camera, world.camera);
+    calls.push("compile ghost");
+    return compiled.promise;
+  };
+  preparation.presentation.warmGhost = () => calls.push("draw ghost");
+  preparation.refreshGhost();
+  const launch = preparation.requestStart(model);
+  await Promise.resolve();
+  assert.equal(calls.at(-1), "compile ghost");
+  compiled.resolve();
+  await launch;
+  preparation.refreshGhost();
+  await preparation.requestStart(model);
+  assert.deepEqual(calls.slice(-4), ["compile ghost", "draw ghost", "start", "start"]);
+});
+
+test("Changing stage while preparing a new ghost prevents stale drawing and launch", async () => {
+  const { preparation, calls } = preflight();
+  const staged = Promise.withResolvers();
+  preparation.ghosts.refresh = () => staged.promise;
+  preparation.presentation.warmGhost = () => calls.push("draw ghost");
+  preparation.refreshGhost();
+  const launch = preparation.requestStart(Promise.resolve());
+  preparation.cancel();
+  staged.resolve();
+  await launch;
+  assert.deepEqual(calls, ["cancel", ""]);
+});
+
+test("Slow diagnostics retain only five previous-frame contexts and skip pause gaps", async () => {
+  const { SessionPerformance } = await load("rally-v2/session-performance");
+  const log = new SessionPerformance();
+  log.start();
+  for (let i = 0; i < 10; i++) {
+    log.beginFrame(i * 40);
+    log.sample(1 / 60, "Forest", "High");
+    if (i === 3) log.audioEvent("pace note");
+    log.endFrame(i * 40 + 8, i === 3, i, i * 2, i);
+  }
+  log.interrupt();
+  log.beginFrame(6000);
+  log.sample(5, "Forest", "High");
+  const report = log.report();
+  assert.equal(report.match(/ · slow /g).length, 5);
+  assert.match(report, /gate 3, ghost visible, scenery update, \+2 shader programs, pace note, CPU 8.0ms/);
+  assert.doesNotMatch(report, /5000ms/);
+});
+
+test("A faster local recording replaces the replay without replacing the warmed car", async (t) => {
+  const { saveBest } = await load("rally-v2/personal-best");
+  const storage = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+  const world = {
+    ...driver(), mode: "finished", root: new T.Group(),
+    callbacks: {}, release: releaseVisual,
+  };
+  const ghosts = new GhostSession(world);
+  const finish = async (time) => {
+    const run = new RunRecording();
+    world.time = 0;
+    run.sample(world, 0, false, 0, 0);
+    world.time = world.best = time;
+    saveBest(world, time, run.finish(world, true).replay);
+    await ghosts.refresh();
+  };
+  await finish(22);
+  const car = ghosts.car;
+  assert.ok(car);
+  await finish(20);
+  assert.equal(ghosts.car, car);
+  assert.equal(ghosts.replay.time, 20);
+  assert.equal(world.root.children.length, 1);
+  ghosts.clear();
 });

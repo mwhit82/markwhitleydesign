@@ -117,6 +117,7 @@ export class Scatter {
 export class FieldVisibility {
   readonly projection = new T.Matrix4();
   private currentProjection = new T.Matrix4();
+  revision = 0;
   private lastX = Infinity;
   private groundWindow?: TerrainWindow;
   private lastZ = Infinity;
@@ -190,6 +191,7 @@ export class FieldVisibility {
       low === this.low
     )
       return;
+    this.revision++;
     this.projection.copy(this.currentProjection);
     if (camera) this.groundWindow?.select(this.projection);
     this.low = low;

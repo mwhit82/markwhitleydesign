@@ -297,7 +297,15 @@ export class SeasonalPresentation {
     });
   }
 
-  warmStart(w: RallyWorld, checkpoints: CheckpointEffects) {
+  get sceneryRevision() {
+    return this.field?.visibility.revision ?? 0;
+  }
+
+  warmGhost(w: RallyWorld, ghost: T.Group) {
+    this.lifecycle.warmGhost(w, ghost);
+  }
+
+  warmStart(w: RallyWorld, checkpoints: CheckpointEffects, openingOnly = false) {
     this.lifecycle.warmStart(
       w,
       checkpoints,
@@ -305,11 +313,12 @@ export class SeasonalPresentation {
       this.lighting,
       this.car.gear,
       this.crew,
+      openingOnly,
     );
   }
 
   warmEffects(w: RallyWorld) {
-    this.environment.warmEffects(w);
+    this.environment.warmEffects(w, this.field);
   }
 
   impact(speed: number) {

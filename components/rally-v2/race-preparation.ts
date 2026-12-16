@@ -7,6 +7,7 @@ import { boardKey } from "../rally-core/stages";
 
 export class RacePreparation {
   private generation = 0;
+  private preparedGhost: T.Group | null = null;
   private preparedKey = "";
   private pending?: Promise<boolean>;
   private starting?: Promise<void>;
@@ -19,11 +20,44 @@ export class RacePreparation {
 
   cancel() {
     this.generation++;
+    this.preparedGhost = null;
     this.preparedKey = "";
     this.pending = undefined;
     this.starting = undefined;
     this.ghosts.cancelPending();
     this.world.callbacks.preparation?.("");
+  }
+
+  // The first PB creates a ghost after the garage has already warmed up.
+  // Start its GPU work behind results and let an immediate retry join it.
+  refreshGhost() {
+    const generation = this.generation;
+    const current = () => generation === this.generation && !this.world.disposed;
+    const refresh = async () => {
+      await this.ghosts.refresh();
+      if (!current()) return false;
+      const ghost = this.ghosts.car;
+      if (ghost && ghost !== this.preparedGhost) {
+        const { renderer, camera, scene } = this.world;
+        await renderer.compileAsync(ghost, camera, scene);
+        if (!current() || ghost !== this.ghosts.car) return false;
+        this.presentation.warmGhost(this.world, ghost);
+      }
+      this.preparedGhost = ghost;
+      return true;
+    };
+    const pending = refresh().catch(() => {
+      // A missing ghost must never prevent another attempt.
+      if (current()) {
+        this.ghosts.clear();
+        this.preparedGhost = null;
+        this.world.callbacks.ghost?.("Ghost unavailable · racing still works");
+      }
+      return current();
+    }).finally(() => {
+      if (this.pending === pending) this.pending = undefined;
+    });
+    this.pending = pending;
   }
 
   prepare(model: Promise<void>) {
@@ -38,14 +72,16 @@ export class RacePreparation {
       ":" +
       world.ghostSource;
 
-    if (this.preparedKey === key) return Promise.resolve(true);
     if (this.pending) return this.pending;
+    if (this.preparedKey === key && this.preparedGhost === this.ghosts.car)
+      return Promise.resolve(true);
     const generation = this.generation;
     const cancelled = () => generation !== this.generation || world.disposed;
     this.pending = this.warm(model, cancelled)
       .then(() => {
         if (cancelled()) return false;
         this.preparedKey = key;
+        this.preparedGhost = this.ghosts.car;
         return true;
       })
       .catch(() => false)
@@ -115,12 +151,18 @@ export class RacePreparation {
     await world.miniature?.calibrate?.(cancelled);
     if (cancelled()) return;
     // Calibration can enable reflections that were skipped in the garage.
-    if (reduced && !world.miniature.low) presentation?.warmEffects(world);
+    if (reduced && !world.miniature.low) {
+      presentation?.warmEffects(world);
+      // Auto just enabled new detail batches. Submit them at race quality
+      // before the first corner, without repeating the full stage pass.
+      presentation?.warmStart(world, world.checkpointEffects, true);
+    }
     world.renderer.render(world.scene, world.camera);
   }
 
   requestStart(model: Promise<void>) {
     if (this.starting) return this.starting;
+    if (this.world.mode === "finished") this.ghosts.skipPendingDownload();
     const generation = this.generation;
     this.starting = this.launch(model, generation).finally(() => {
       if (generation === this.generation) this.starting = undefined;

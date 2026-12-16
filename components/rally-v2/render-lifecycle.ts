@@ -7,6 +7,25 @@ import type { StageEnvironment } from "./stage-environment";
 import type { StageLighting } from "./stage-lighting";
 import type { coverage } from "./coverage";
 
+// Preload the first change of direction after launch. Distances between
+// samples vary by course, so use the local heading instead of a fixed time.
+export function openingBend(points: T.Vector3[]) {
+  let best = 0, score = 0;
+  for (let i = 40; i <= 94 && i + 10 < points.length; i += 2) {
+    const p = points[i], a = points[i-10], b = points[i+10];
+    const angle = Math.abs(Math.atan2(
+      (p.x-a.x)*(b.z-p.z) - (p.z-a.z)*(b.x-p.x),
+      (p.x-a.x)*(b.x-p.x) + (p.z-a.z)*(b.z-p.z),
+    ));
+    if (angle > score) {
+      score = angle;
+      best = i;
+    }
+    if (score > 0.35 && angle < score * 0.8) break;
+  }
+  return score > 0.1 ? best : 65;
+}
+
 export class RenderLifecycle {
   private generation = 0;
   private stopWaiting?: () => void;
@@ -62,6 +81,30 @@ export class RenderLifecycle {
     this.field = undefined;
     this.ready = Promise.resolve();
   }
+  warmGhost(w: RallyWorld, ghost: T.Group) {
+    const r = w.renderer;
+    const scissor = r.getScissor(new T.Vector4());
+    const test = r.getScissorTest();
+    const shadows = r.shadowMap.autoUpdate;
+    const position = ghost.position;
+    const visible = ghost.visible;
+    try {
+      const camera = new T.OrthographicCamera(-6, 6, 6, -6, 0.1, 100);
+      camera.position.copy(position).add(new T.Vector3(12, 16, 12));
+      camera.lookAt(position);
+      r.setScissor(0, 0, 8, 8);
+      r.setScissorTest(true);
+      r.shadowMap.autoUpdate = false;
+      ghost.visible = true;
+      r.render(w.scene, camera);
+    } finally {
+      ghost.visible = visible;
+      r.shadowMap.autoUpdate = shadows;
+      r.setScissor(scissor);
+      r.setScissorTest(test);
+    }
+  }
+
   warmStart(
     w: RallyWorld,
     checkpoints: CheckpointEffects,
@@ -69,6 +112,7 @@ export class RenderLifecycle {
     lighting: StageLighting,
     gear?: RunningGear,
     crew?: ReturnType<typeof coverage>,
+    openingOnly = false,
   ) {
     if (!environment.tracks || !w.points.length) return;
     // CompileAsync doesn't upload vertex buffers or issue a draw. Use the
@@ -85,7 +129,7 @@ export class RenderLifecycle {
       environment.shallows?.sheets,
     ].filter((o): o is T.InstancedMesh => !!o);
     w.scene.traverse((o) => {
-      if (o.name.endsWith("-gantry")) effects.push(o);
+      if (o.name.endsWith("-gantry") || o.name === "brake-halo") effects.push(o);
     });
     const visible = effects.map((o) => o.visible);
     const tracks = environment.tracks.mesh.geometry;
@@ -114,9 +158,11 @@ export class RenderLifecycle {
       // transparent draw midway through a corner. Warm just the first view.
       if (ghost) ghost.position.copy(focus);
       // Stage the start and upcoming scenery batches while the loading UI is up.
-      for (const index of this.field
-        ? [35, 0, 105, 175, 252, 325, 415, 510, 604]
-        : [35]) {
+      const bend = openingBend(w.points);
+      const views = openingOnly ? [35, bend] :
+        this.field ? [35, 0, bend, 105, 175, 252, 325, 415, 510, 604] : [35, bend];
+      for (const index of views) {
+        if (!w.points[index]) continue;
         if (ghost) ghost.visible = index === 35;
         const point = w.points[index];
         camera.position.copy(point).add(new T.Vector3(28, 36, 28));

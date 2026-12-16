@@ -36,14 +36,14 @@ export class TrialWater {
    }`});const mesh=new T.Mesh(new T.CircleGeometry(1,64),material);mesh.rotation.x=-Math.PI/2;mesh.scale.set(p.rx,p.rz,1);mesh.position.set(p.x,p.level,p.z);mesh.renderOrder=2;this.group.add(mesh);}
  }
  lighting(night:boolean,rain:boolean){this.night=night;this.uniforms.tint.value.set(night?'#243c49':rain?'#708c91':'#8ca4a2');}
- update(dt:number,rings:{x:number;z:number;age:number}[],renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,hidden:T.Object3D[]){
+ update(dt:number,rings:{x:number;z:number;age:number}[],renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,hidden:T.Object3D[],warmup=false){
   this.time+=dt;this.elapsed+=dt;this.uniforms.time.value=this.time;camera.getWorldPosition(this.uniforms.eye.value);
   rings.forEach((r,i)=>this.waveData[i]?.set(r.x,r.z,r.age,this.night?.55:1));
   if(this.elapsed<1/15)return;this.elapsed=0;
   if(!this.mirror||this.mirror.type!==camera.type)this.mirror=camera.clone();
   const mirror:T.Camera=this.mirror;
   mirror.copy(camera,false);const target=new T.Vector3();camera.getWorldDirection(target);target.add(camera.position);mirror.position.copy(camera.position);mirror.position.y=-.07-camera.position.y;target.y=-.07-target.y;mirror.up.copy(camera.up);mirror.up.y*=-1;mirror.lookAt(target);mirror.updateMatrixWorld(true);
-  if(this.focusPools && mirror instanceof T.OrthographicCamera){
+  if(this.focusPools && !warmup && mirror instanceof T.OrthographicCamera){
    // Work in the mirror's own coordinates since its horizontal axis is flipped.
    const width=(mirror.right-mirror.left)/2/mirror.zoom,height=(mirror.top-mirror.bottom)/2/mirror.zoom;
    let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity;

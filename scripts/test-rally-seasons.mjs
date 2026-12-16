@@ -1365,7 +1365,7 @@ test("Start preflight draws hidden buffers and restores the scissor, car effects
     { points: stagePoints(selection), renderer, scene: new T.Scene() },
     { preview: (draw) => draw() },
   );
-  assert.equal(draws, 1);
+  assert.equal(draws, 2); // Start and opening bend, even with fallback scenery.
   assert.equal(wake.visible, false);
   assert.equal(scissor, false);
   assert.equal(renderer.shadowMap.autoUpdate, true);

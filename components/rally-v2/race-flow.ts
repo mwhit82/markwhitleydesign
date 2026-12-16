@@ -94,7 +94,7 @@ export class RaceFlow {
     this.services.presentation?.sound.changeMode(mode, freshRun);
     this.world.audio?.setMode(mode);
     this.world.callbacks.mode(mode);
-    if (mode === "finished") void this.services.ghosts.prepare();
+    if (mode === "finished") this.world.prepareRetry();
   }
   private goldTimes: number[] = [];
   private referenceTimes: number[] = [];

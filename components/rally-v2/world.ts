@@ -81,6 +81,9 @@ export class RallyWorld {
     if (!this.stage.mounted) return Promise.resolve(false);
     return this.preparation.prepare(this.vehicles.pending);
   }
+  prepareRetry() {
+    this.preparation.refreshGhost();
+  }
   cancelPreparation() {
     this.preparation.cancel();
   }
@@ -236,7 +239,10 @@ export class RallyWorld {
       () => this.stats.invalidate(),
     );
     this.selection = { ...presentation.initial };
-    presentation.sound.onTrack = callbacks.track;
+    presentation.sound.onTrack = (title) => {
+      this.performanceSession?.audioEvent("music change");
+      callbacks.track?.(title);
+    };
     this.session = new AudioSession(this, presentation.sound);
     this.pipeline = new RenderPipeline(
       host,
@@ -429,6 +435,8 @@ export class RallyWorld {
   private actualRotation = new T.Quaternion();
   private updateFrame = (now: number, frameDt: number) => {
     if (!this.stage.mounted || this.contextLost) return;
+    const diagnostics = this.mode === "race" ? this.performanceSession : undefined;
+    diagnostics?.beginFrame(performance.now());
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
     const dt =
@@ -521,6 +529,15 @@ export class RallyWorld {
       this.pipeline.render(activeCamera, frameDt, this.mode, replaying);
       this.captureFrame?.();
       this.vehicles.afterRender();
+      if (diagnostics && this.mode === "race") {
+        diagnostics.endFrame(
+          performance.now(),
+          !!this.ghostCar?.visible,
+          this.presentation.sceneryRevision,
+          this.renderer.info.programs?.length ?? 0,
+          this.checkpoint,
+        );
+      }
     } finally {
       if (interpolate) {
         this.vehicle.position.copy(this.actualPosition);
