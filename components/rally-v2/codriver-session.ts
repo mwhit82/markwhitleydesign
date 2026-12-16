@@ -22,8 +22,10 @@ export class CodriverSession {
   }
   private returning = false;
   guidance(): Turn | undefined {
-    if (this.world.mode !== "race" || this.world.selection.yard || !this.pace)
-      return;
+    if (this.world.selection.yard || !this.pace) return;
+    // Show the opening turn on the grid without advancing voice or recovery.
+    if (this.world.mode === "countdown") return nextTurn(this.pace.notes, 0);
+    if (this.world.mode !== "race") return;
     const back = rejoin(
       this.world.points,
       this.world.checkpoints,

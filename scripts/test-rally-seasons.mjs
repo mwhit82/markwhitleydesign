@@ -2239,11 +2239,14 @@ test("Finish truss stays solid over the car and shares the cloth print and light
   }
 });
 
-test("Mobile Auto probes Ultra before launch and falls back on a slow trial", async () => {
+test("Desktop and mobile Auto probe Ultra before launch and fall back on a slow trial", async () => {
   const { MiniatureRenderer } = await load("rally-v2/miniature");
   const old = globalThis.requestAnimationFrame;
   try {
-    for (const [warm, trial, expected, frames] of [
+    for (const [warm, trial, expected, frames, mobile = true] of [
+      [8.4, 16.7, "Ultra", 23, false],
+      [16.7, 24, "High", 23, false],
+      [25, 16.7, "Balanced", 12, false],
       [16.7, 16.7, "Ultra", 23],
       [16.7, 23, "High", 23],
       [16.7, 40, "High", 23],
@@ -2253,7 +2256,7 @@ test("Mobile Auto probes Ultra before launch and falls back on a slow trial", as
       let n = 0, time = 0;
       globalThis.requestAnimationFrame = callback => callback(time += ++n <= 12 ? warm : trial);
       const mini = new MiniatureRenderer(
-        { render() {}, setDrawingBufferSize() {} }, new T.Scene(), new T.Camera(), true,
+        { render() {}, setDrawingBufferSize() {} }, new T.Scene(), new T.Camera(), mobile,
       );
       mini.resize(820, 1180);
       await mini.calibrate(() => false);
@@ -2301,4 +2304,22 @@ test("Graded jumps support the extra car width on both edges", async () => {
     assert.ok(Math.abs(surface.height(x, 0) - surface.height(0, 0)) < 0.001);
   road.dispose();
   earth.dispose();
+});
+
+test("A decoded race song is scheduled once ahead of GO with a fallback for late decoding", () => {
+  for (const decoded of [true, false]) {
+    const sound = new SeasonalSound(selection);
+    const starts = [];
+    const song = { start: at => starts.push(at) };
+    sound.index = 0;
+    sound.context = { currentTime: 10 };
+    sound.mode = "countdown";
+    if (decoded) sound.music = song;
+    sound.cueRace(0.25);
+    sound.cueRace(0.2);
+    assert.deepEqual(starts, decoded ? [10.25] : []);
+    sound.music = song;
+    sound.changeMode("race");
+    assert.deepEqual(starts, [decoded ? 10.25 : 0]);
+  }
 });

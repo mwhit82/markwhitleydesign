@@ -332,6 +332,8 @@ export class SeasonalPresentation {
     steer = 0,
     hand = false,
   ) {
+    if (w.mode === "countdown" && w.countdown <= 0.25)
+      this.sound.cueRace(w.countdown);
     const p = w.vehicle.position,
       low = w.miniature.low || w.miniature.lean,
       reduced = w.atmosphere.reduced;

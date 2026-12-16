@@ -427,8 +427,12 @@ function RallyGame() {
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
   const selectionChange = useRef(0);
   const loadingSeed = selected + selectionChange.current;
+  // Rebuilding a preview also reloads the vehicle. Keep the garage and its
+  // focus targets mounted while a picker owns the screen.
+  const showLoadingUI = !touring && !menus.open;
   const showingArtwork =
-    !error && mode === "garage" && (!ready || loadingCar || !garageShown || launchingEvent);
+    showLoadingUI && !error && mode === "garage" &&
+    (!ready || loadingCar || !garageShown || launchingEvent);
   const editingPractice = !!yard && mode === "paused" && setupPanel;
   const practiceOriginal = useRef<StageSelection | null>(null);
   const openPractice = () => {
@@ -800,15 +804,13 @@ function RallyGame() {
               {notice}
             </div>
           )}
-        <PreparationBar
-          step={
-            !touring && !showingArtwork && preparing
-              ? quotes[loadingSeed % quotes.length]
-              : ""
-          }
-          onCancel={() => api.current?.cancelPreparation()}
-        />
-        {!touring && showingArtwork && (
+        {showLoadingUI && !showingArtwork && (
+          <PreparationBar
+            step={preparing ? quotes[loadingSeed % quotes.length] : ""}
+            onCancel={() => api.current?.cancelPreparation()}
+          />
+        )}
+        {showingArtwork && (
           <GarageLoader
             compact={garageShown}
             selection={selection}
@@ -851,7 +853,7 @@ function RallyGame() {
         )}
         {(mode === "race" || mode === "countdown") && (
           <>
-            {song && audioPlaying && mode === "race" && music && volume > 0 && (
+            {song && audioPlaying && music && volume > 0 && (
               <div key={song} className={styles.song} data-playing-track="">
                 ♫ {song}
               </div>

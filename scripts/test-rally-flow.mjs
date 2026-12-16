@@ -138,3 +138,11 @@ test("Nearby switchbacks cannot advance gold pace beyond the next checkpoint", (
   progress.markPractice("missed-checkpoint");
   assert.equal(flow.goldDelta(),undefined);
 });
+
+test("Countdown previews the opening turn without starting voice or rejoin logic", () => {
+  const { world, calls, codriver } = fixture();
+  codriver.pace.notes = [{ distance: 48, clips: ["3-right"] }];
+  assert.deepEqual(codriver.guidance(), { grade: 3, side: "right", metres: 48 });
+  assert.equal(world.time, 0);
+  assert.deepEqual(calls, []);
+});

@@ -76,9 +76,9 @@ export class MiniatureRenderer {
     if (!samples || cancel() || this.graphics !== "auto") return;
     this.measured = true;
     this.profileReason = "calibration " + samples[6].toFixed(1) + " ms";
-    // Probe Ultra directly under the loading artwork. Skip the intermediate
-    // High buffer allocation on a phone that can run at full detail.
-    if (this.mobile && samples[7] <= 18.5) {
+    // Probe the actual Ultra buffer before launch on either input type.
+    // A fast display alone doesn't guarantee the GPU can sustain it.
+    if (samples[7] <= 18.5) {
       const previous = this.tier;
       this.tier = 0;
       this.apply();

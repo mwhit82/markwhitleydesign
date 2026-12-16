@@ -28,6 +28,7 @@ export class FrameStats {
         playhead: this.playback.watching ? w.replayClock : undefined,
         turn: this.codriver.guidance(),
         delta: this.flow.liveDelta(index),
+        ...(w.mode === "countdown" && { gear: w.gear }),
         ...(w.mode === "race" && {
           goldDelta: this.flow.goldDelta(index),
           splitSource: w.challenge

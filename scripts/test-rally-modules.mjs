@@ -1333,3 +1333,27 @@ test("A faster local recording replaces the replay without replacing the warmed 
   assert.equal(world.root.children.length, 1);
   ghosts.clear();
 });
+
+test("GO reports the last countdown gaps and the actual launch frame without counting the countdown", async () => {
+  const { SessionPerformance } = await load("rally-v2/session-performance");
+  const log = new SessionPerformance();
+  log.start();
+  for (const now of [100, 200, 216, 233, 249, 266]) {
+    log.beginFrame(now);
+    log.endFrame(now + 2, false, 1, 2, 0, "countdown");
+  }
+  log.beginFrame(283);
+  log.audioEvent("pace note");
+  log.sample(0.017, "Forest", "Ultra");
+  log.endFrame(289, true, 2, 3, 0, "go");
+  log.beginFrame(325);
+  log.sample(0.042, "Forest", "Ultra");
+  const report = log.report();
+  assert.match(report, /countdown → GO gaps 16\/17\/16\/17\/17 ms/);
+  assert.match(report, /GO \(gate 0, ghost visible, scenery update, \+1 shader programs, pace note, CPU 6.0ms\)/);
+  assert.match(report, /slow 0.00s 42ms \(gate 0, ghost visible/);
+  log.start();
+  log.sample(1, "Sandbox", "High");
+  log.sample(0.017, "Sandbox", "High");
+  assert.doesNotMatch(log.report().split("\n")[0], /GO|slow/);
+});

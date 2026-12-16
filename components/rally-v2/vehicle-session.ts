@@ -149,6 +149,7 @@ export class VehicleSession {
           (this.world.mode === "race" || replaying) && (braking || hand);
         halo.visible =
           replaying ||
+          this.world.mode === "countdown" ||
           this.world.mode === "race" ||
           this.world.mode === "paused";
         halo.scale.setScalar(lit ? 2.6 : 1.68);

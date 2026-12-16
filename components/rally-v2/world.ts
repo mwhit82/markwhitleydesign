@@ -435,7 +435,8 @@ export class RallyWorld {
   private actualRotation = new T.Quaternion();
   private updateFrame = (now: number, frameDt: number) => {
     if (!this.stage.mounted || this.contextLost) return;
-    const diagnostics = this.mode === "race" ? this.performanceSession : undefined;
+    const countdown = this.mode === "countdown";
+    const diagnostics = countdown || this.mode === "race" ? this.performanceSession : undefined;
     diagnostics?.beginFrame(performance.now());
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
@@ -529,13 +530,14 @@ export class RallyWorld {
       this.pipeline.render(activeCamera, frameDt, this.mode, replaying);
       this.captureFrame?.();
       this.vehicles.afterRender();
-      if (diagnostics && this.mode === "race") {
+      if (diagnostics && (this.mode === "race" || this.mode === "countdown")) {
         diagnostics.endFrame(
           performance.now(),
           !!this.ghostCar?.visible,
           this.presentation.sceneryRevision,
           this.renderer.info.programs?.length ?? 0,
           this.checkpoint,
+          countdown ? (this.mode === "race" ? "go" : "countdown") : "race",
         );
       }
     } finally {

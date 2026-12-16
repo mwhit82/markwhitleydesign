@@ -56,7 +56,7 @@ class RunFrames {
   changes = 0;
   profile = "";
   first = "";
-  constructor(readonly stage: string) {}
+  constructor(readonly stage: string, readonly launch: string) {}
 
   add(
     dt: number,
@@ -169,6 +169,7 @@ class RunFrames {
             .map((part) => " · " + part)
             .join("")
         : "") +
+      this.launch +
       this.slow.map(({at, ms, detail}) =>
         " · slow " + at.toFixed(2) + "s " + Math.round(ms) + "ms (" + detail + ")"
       ).join("")
@@ -182,6 +183,8 @@ export class SessionPerformance {
   private skip = true;
   private setup = "";
   private frame = new FrameContext();
+  private countdownGaps: number[] = [];
+  private launch = "";
 
   beginFrame(now: number) {
     const f = this.frame;
@@ -190,10 +193,19 @@ export class SessionPerformance {
   }
 
   audioEvent(event: string) {
-    this.frame.pendingAudio = event;
+    const f = this.frame;
+    if (f.pendingAudio.length < 64)
+      f.pendingAudio = f.pendingAudio ? f.pendingAudio + " + " + event : event;
   }
 
-  endFrame(now: number, ghost: boolean, scenery: number, programs: number, gate: number) {
+  endFrame(
+    now: number,
+    ghost: boolean,
+    scenery: number,
+    programs: number,
+    gate: number,
+    phase: "countdown" | "go" | "race" = "race",
+  ) {
     const f = this.frame;
     f.cpu = now - f.started;
     f.ghost = ghost;
@@ -204,6 +216,14 @@ export class SessionPerformance {
     f.gate = gate;
     f.audio = f.pendingAudio;
     f.pendingAudio = "";
+    if (phase === "countdown" && f.gap > 0) {
+      if (this.countdownGaps.length === 4) this.countdownGaps.shift();
+      this.countdownGaps.push(Math.round(f.gap));
+    } else if (phase === "go") {
+      const gaps = [...this.countdownGaps, Math.round(f.gap)];
+      this.launch = " · countdown → GO gaps " + gaps.join("/") +
+        " ms · GO (" + f.describe() + ")";
+    }
   }
 
   built(elapsed: number, longest: number) {
@@ -216,6 +236,8 @@ export class SessionPerformance {
   }
 
   interrupt() {
+    this.countdownGaps.length = 0;
+    this.launch = "";
     this.frame = new FrameContext();
     this.skip = true;
   }
@@ -240,7 +262,7 @@ export class SessionPerformance {
     }
     if (!Number.isFinite(dt) || dt <= 0) return;
     if (!this.current) {
-      this.current = new RunFrames(stage + this.setup);
+      this.current = new RunFrames(stage + this.setup, this.launch);
       this.runs.unshift(this.current);
       if (this.runs.length > 12) this.runs.pop();
     }

@@ -153,11 +153,17 @@ export class SeasonalSound {
     void this.loadMusic();
   }
   private started = false;
-  private startRecord() {
+  // Queue decoded audio shortly before GO, outside the first driving frame.
+  // Gain stays muted until the simulation actually changes mode.
+  cueRace(remaining: number) {
+    if (this.mode === "countdown" && this.context && this.index >= 0 && !this.started)
+      this.startRecord(this.context.currentTime + remaining);
+  }
+  private startRecord(when = 0) {
     if (
       !this.music ||
       this.started ||
-      this.mode === "countdown" ||
+      (this.mode === "countdown" && !when) ||
       this.mode === "paused"
     )
       return;
@@ -174,7 +180,7 @@ export class SeasonalSound {
       }
     };
     const cue = [6, 9, 0, 13, 18][this.index] ?? 0;
-    this.music.start(0, (current.buffer?.duration ?? 0) > cue + 15 ? cue : 0);
+    this.music.start(when, (current.buffer?.duration ?? 0) > cue + 15 ? cue : 0);
     this.started = true;
     this.onTrack?.(this.index >= 0 ? playlist[this.index].name : "");
   }
@@ -354,7 +360,7 @@ export class SeasonalSound {
     if (this.musicLevel)
       target(
         this.musicLevel.gain,
-        this.musicEnabled && this.started
+        this.musicEnabled && this.started && mode !== "countdown"
           ? this.volume *
               (this.index >= 0 ? playlist[this.index].level * 1.45 : 0.55) *
               (speaking ? 0.24 : 1 - 0.18 * action)
