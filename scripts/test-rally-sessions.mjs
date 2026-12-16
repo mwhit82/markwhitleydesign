@@ -481,3 +481,40 @@ test("Browser probes correlate late and early entries, exclude URLs and disconne
   probe.dispose();
   assert.ok(disconnected);
 });
+
+test("one prepared car survives stage and ghost disposal with isolated paint and poses", async () => {
+  const { VehicleTemplate } = await load("vehicle-visual");
+  const { retainVisual, releaseVisual, cloneGhost } = await load("../rally-core/visual-resources");
+  let reads = 0, freed = 0;
+  const cache = new VehicleTemplate(async () => {
+    reads++;
+    const source = new T.Group();
+    const geometry = new T.BoxGeometry(), map = new T.Texture();
+    for (const item of [geometry, map]) item.addEventListener("dispose", () => freed++);
+    const paint = new T.MeshStandardMaterial({ map });
+    source.add(new T.Mesh(geometry, paint), new T.Mesh(geometry, paint));
+    return source;
+  });
+  const first = await cache.acquire(0, () => true);
+  retainVisual(first);
+  const ghost = cloneGhost(first, "#ffffff", 0.3);
+  first.children[0].material.color.set(0);
+  first.children[0].rotation.x = 1;
+  releaseVisual(ghost);
+  releaseVisual(first);
+  assert.equal(freed, 0);
+  const next = await cache.acquire(0, () => true);
+  retainVisual(next);
+  assert.equal(reads, 1);
+  assert.equal(next.children[0].geometry, first.children[0].geometry);
+  assert.equal(next.children[0].material, next.children[1].material);
+  assert.equal(next.children[0].material.color.getHex(), 0xffffff);
+  assert.equal(Math.abs(next.children[0].rotation.x), 0);
+  releaseVisual(next);
+  assert.equal(await cache.acquire(1, () => false), undefined);
+  assert.equal(cache.has(0), true);
+  assert.equal(freed, 2);
+  cache.dispose();
+  cache.dispose();
+  assert.equal(freed, 4);
+});

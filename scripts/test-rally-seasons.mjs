@@ -2323,3 +2323,23 @@ test("A decoded race song is scheduled once ahead of GO with a fallback for late
     assert.deepEqual(starts, [decoded ? 10.25 : 0]);
   }
 });
+
+test("championship signs share only artwork and release it once at world teardown", async () => {
+  const { CheckpointEffects } = await load("rally-core/checkpoint-effects");
+  const { releaseVisual } = await load("rally-core/visual-resources");
+  const maps = new Map();
+  let disposed = 0;
+  for (let i = 0; i < 2; i++) {
+    const fx = new CheckpointEffects(false, true, maps);
+    const flag = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
+    fx.register(0, flag);
+    assert.equal(flag.material.map, maps.get("01"));
+    if (!i) for (const map of maps.values()) map.addEventListener("dispose", () => disposed++);
+    if (!i) fx.emit([{ checkpoint: 1, time: 1, outcome: "accepted" }]);
+    fx.dispose();
+    releaseVisual(flag);
+    assert.equal(disposed, 0);
+  }
+  for (const map of maps.values()) map.dispose();
+  assert.equal(disposed, 3);
+});

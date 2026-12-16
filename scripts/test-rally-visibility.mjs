@@ -126,3 +126,16 @@ test("adaptive edge thinning recovers at rest and preserves the centre", () => {
   assert.deepEqual(select(true), reduced);
   assert.deepEqual(select(false), full);
 });
+
+test("only the previously padded side delays a moving camera refresh", () => {
+  const { car, camera, visibility } = field([0, 10, -10]);
+  const speed = new T.Vector3(16, 0, 0);
+  visibility.update(car, false, camera, speed);
+  const start = visibility.revision;
+  car.x = camera.position.x = 1.5;
+  visibility.update(car, false, camera, speed);
+  assert.equal(visibility.revision, start);
+  car.x = camera.position.x = -1.5;
+  visibility.update(car, false, camera, speed.negate());
+  assert.equal(visibility.revision, start + 1);
+});

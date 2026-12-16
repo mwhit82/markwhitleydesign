@@ -1285,6 +1285,7 @@ test("Slow diagnostics retain only five previous-frame contexts and skip pause g
     log.beginFrame(i * 40);
     log.sample(1 / 60, "Forest", "High");
     if (i === 3) log.audioEvent("pace note");
+    log.submission(i * 40 + 1, i * 40 + 3, 73, 75000);
     log.endFrame(i * 40 + 8, i === 3, i, i * 2, i);
   }
   log.interrupt();
@@ -1293,6 +1294,7 @@ test("Slow diagnostics retain only five previous-frame contexts and skip pause g
   const report = log.report();
   assert.equal(report.match(/ · slow /g).length, 5);
   assert.match(report, /gate 3, ghost visible, scenery update, \+2 shader programs, pace note, CPU 8.0ms/);
+  assert.match(report, /update\/scene\/render 1.0\/2.0\/5.0ms, 73 draws 75000 tris/);
   assert.doesNotMatch(report, /5000ms/);
 });
 
@@ -1356,4 +1358,27 @@ test("GO reports the last countdown gaps and the actual launch frame without cou
   log.sample(1, "Sandbox", "High");
   log.sample(0.017, "Sandbox", "High");
   assert.doesNotMatch(log.report().split("\n")[0], /GO|slow/);
+});
+
+test("preflight skips warm maps until mutation, disposal or context restoration", async () => {
+  const { world, preparation } = preflight();
+  const map = new T.DataTexture(new Uint8Array(4), 1, 1);
+  map.needsUpdate = true;
+  world.scene.add(new T.Sprite(new T.SpriteMaterial({ map })));
+  let calls = 0;
+  world.renderer.initTexture = () => calls++;
+  const warm = async () => {
+    preparation.cancel();
+    assert.equal(await preparation.prepare(Promise.resolve()), true);
+  };
+  await warm();
+  await warm();
+  assert.equal(calls, 1);
+  map.needsUpdate = true;
+  await warm();
+  map.dispose();
+  await warm();
+  preparation.resetTextures();
+  await warm();
+  assert.equal(calls, 4);
 });

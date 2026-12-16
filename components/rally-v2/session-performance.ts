@@ -13,6 +13,10 @@ class FrameContext {
   started = 0;
   last = 0;
   cpu = 0;
+  sceneStart = 0;
+  renderStart = 0;
+  draws = 0;
+  triangles = 0;
   ghost = false;
   scenery = -1;
   changed = false;
@@ -37,6 +41,15 @@ class FrameContext {
       this.wake && this.wake + " wake instances",
       this.shadows && "shadows",
       "CPU " + this.cpu.toFixed(1) + "ms",
+      this.renderStart &&
+        "update/scene/render " +
+          this.sceneStart.toFixed(1) +
+          "/" +
+          (this.renderStart - this.sceneStart).toFixed(1) +
+          "/" +
+          (this.cpu - this.renderStart).toFixed(1) +
+          "ms",
+      this.draws && this.draws + " draws " + this.triangles + " tris",
     ]
       .filter(Boolean)
       .join(", ");
@@ -334,6 +347,20 @@ export class SessionPerformance {
     const f = this.frame;
     f.gap = f.last ? now - f.last : 0;
     f.started = f.last = now;
+  }
+
+  submission(
+    sceneStart: number,
+    renderStart: number,
+    draws: number,
+    triangles: number,
+  ) {
+    const f = this.frame;
+    // The following beginFrame advances started before we report this gap.
+    f.sceneStart = sceneStart - f.started;
+    f.renderStart = renderStart - f.started;
+    f.draws = draws;
+    f.triangles = triangles;
   }
 
   audioEvent(event: string) {

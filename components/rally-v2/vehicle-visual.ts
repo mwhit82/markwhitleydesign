@@ -1,6 +1,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { releaseVisual } from "../rally-core/visual-resources";
+import { batchBody } from "./vehicle-batches";
+import { retainVisual, releaseVisual } from "../rally-core/visual-resources";
 // Cache compressed source bytes, not mutable GPU objects. Each owner has its own materials.
 const buffers = new Map<string, Promise<ArrayBuffer>>();
 async function loadScene(path: string, current: () => boolean) {
@@ -37,6 +38,54 @@ export async function loadVehicle(
   );
   return scene;
 }
+// One unposed template per world. Paint, steering and suspension belong to
+// the stage. Geometry and image maps stay resident across consecutive stages.
+export class VehicleTemplate {
+  private source?: T.Group;
+  private index = -1;
+  constructor(private read = loadVehicle) {}
+  has(index: number) {
+    return !!this.source && index === this.index;
+  }
+  async acquire(index: number, current: () => boolean) {
+    let source = this.source;
+    if (!source || index !== this.index) {
+      const scene = await this.read(index, current);
+      if (!scene) return;
+      if (!current()) {
+        releaseVisual(scene);
+        return;
+      }
+      batchBody(scene);
+      retainVisual(scene);
+      this.dispose();
+      this.source = source = scene;
+      this.index = index;
+    }
+    const instance = source.clone(true);
+    const materials = new Map<T.Material, T.Material>();
+    const copy = (original: T.Material) => {
+      let local = materials.get(original);
+      if (!local) {
+        local = original.clone();
+        materials.set(original, local);
+      }
+      return local;
+    };
+    instance.traverse((o) => {
+      if (o instanceof T.Mesh)
+        o.material = Array.isArray(o.material)
+          ? o.material.map(copy)
+          : copy(o.material);
+    });
+    return instance;
+  }
+  dispose() {
+    if (this.source) releaseVisual(this.source);
+    this.source = undefined;
+  }
+}
+
 export class VehicleVisual {
   constructor(readonly group: T.Group) {
     group.traverse((o) => {
@@ -77,23 +126,22 @@ export class VehicleVisual {
       wheel.quaternion.copy(wheel.userData.steerBase);
       if (wheel.name.includes("front")) wheel.rotateY(-steer * 0.22);
     }
-    for (const [list, on, color] of [
-      [this.front, lamps, "#ffedcc"],
-      [this.rear, braking || lamps, "#ef3926"],
-      [this.reverse, speed < -0.15, "#fff2d6"],
-    ] as const)
-      for (const mesh of list)
-        for (const m of Array.isArray(mesh.material)
-          ? mesh.material
-          : [mesh.material]) {
-          const mat = m as T.MeshStandardMaterial;
-          mat.emissive?.set(color);
-          mat.emissiveIntensity = on
-            ? braking && list === this.rear
-              ? 3
-              : 1
-            : 0.04;
-        }
+    this.light(this.front, lamps ? 1 : 0.04, 0xffedcc);
+    this.light(this.rear, braking ? 3 : lamps ? 1 : 0.04, 0xef3926);
+    this.light(this.reverse, speed < -0.15 ? 1 : 0.04, 0xfff2d6);
+  }
+  private light(meshes: T.Mesh[], intensity: number, color: number) {
+    for (const mesh of meshes) {
+      const m = mesh.material;
+      if (Array.isArray(m))
+        for (const part of m) this.illuminate(part, intensity, color);
+      else this.illuminate(m, intensity, color);
+    }
+  }
+  private illuminate(material: T.Material, intensity: number, color: number) {
+    const mat = material as T.MeshStandardMaterial;
+    mat.emissive?.setHex(color);
+    mat.emissiveIntensity = intensity;
   }
   dispose() {
     releaseVisual(this.group);

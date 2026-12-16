@@ -12,9 +12,9 @@ const full = 96,
 
 // The texture is a periodic density field, not a picture of a puff. Each eddy
 // samples two moving, differently scaled regions as it rolls and disperses.
-export function turbulence() {
+let density: Uint8Array | undefined;
+function buildDensity(size: number) {
   const n = valueNoise(1427),
-    size = 128,
     data = new Uint8Array(size * size);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -23,6 +23,11 @@ export function turbulence() {
         v += n((x * f) / size, (y * f) / size, f - 1) * Math.pow(4 / f, 0.63);
       data[y * size + x] = T.MathUtils.clamp(129 + v * 65, 0, 255);
     }
+  return data;
+}
+export function turbulence() {
+  const size = 128;
+  const data = (density ??= buildDensity(size));
   const texture = new T.DataTexture(data, size, size, T.RedFormat);
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.generateMipmaps = true;

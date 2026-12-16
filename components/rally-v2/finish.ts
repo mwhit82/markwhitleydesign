@@ -57,7 +57,8 @@ export class RoadFilm {
 // noise fields sampled independently in sky and body space. One 256 KiB
 // texture serves the entire stage, including every car in the garage.
 const size = 256;
-function fieldTexture() {
+let baseNoise: Uint8Array | undefined;
+function bakeNoise() {
   const pixels = new Uint8Array(size * size * 4);
   const n = valueNoise(803);
   for (let y = 0; y < size; y++)
@@ -72,6 +73,11 @@ function fieldTexture() {
       pixels[i + 3] =
         128 + 83 * n(x / 4, y / 4, 63) + 39 * n(x / 2, y / 2, 127);
     }
+  return pixels;
+}
+function fieldTexture() {
+  // The red channel changes with every stage. Copy before stamping props.
+  const pixels = (baseNoise ??= bakeNoise()).slice();
   const texture = new T.DataTexture(pixels, size, size);
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.generateMipmaps = true;

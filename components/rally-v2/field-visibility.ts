@@ -46,7 +46,13 @@ export class Scatter {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
   }
-  select(projection: T.Matrix4, stride: number, leadX = 0, leadY = 0, pressure = false) {
+  select(
+    projection: T.Matrix4,
+    stride: number,
+    leadX = 0,
+    leadY = 0,
+    pressure = false,
+  ) {
     const m = projection.elements,
       src = this.transforms,
       dst = this.mesh.instanceMatrix;
@@ -66,7 +72,8 @@ export class Scatter {
         margin = bounds[k + 3];
       const px = Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12] - leadX);
       const py = Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13] - leadY);
-      if (px > limitX + margin * scaleX || py > limitY + margin * scaleY) continue;
+      if (px > limitX + margin * scaleX || py > limitY + margin * scaleY)
+        continue;
       // Thin only the outer band on mobile. A stable per-tuft threshold
       // keeps the transition gradual and the central driving area intact.
       if (this.thinEdges) {
@@ -99,24 +106,28 @@ export class Scatter {
     }
     this.mesh.count = count;
     if (last < 0) return;
-    for (const attr of [dst, rgb]) {
-      // A culled mesh can still have a pending upload from a previous frame.
-      const pending = attr.updateRanges[0];
-      const start = Math.min(first * attr.itemSize, pending?.start ?? Infinity);
-      const end = Math.max(
-        (last + 1) * attr.itemSize,
-        pending ? pending.start + pending.count : 0,
-      );
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(start, end - start);
-      attr.needsUpdate = true;
-    }
+    this.upload(dst, first, last);
+    this.upload(rgb, first, last);
+  }
+  private upload(attr: T.BufferAttribute, first: number, last: number) {
+    // A culled mesh can still have a pending upload from a previous frame.
+    const pending = attr.updateRanges[0];
+    const start = Math.min(first * attr.itemSize, pending?.start ?? Infinity);
+    const end = Math.max(
+      (last + 1) * attr.itemSize,
+      pending ? pending.start + pending.count : 0,
+    );
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(start, end - start);
+    attr.needsUpdate = true;
   }
 }
 
 export class FieldVisibility {
   readonly projection = new T.Matrix4();
   private currentProjection = new T.Matrix4();
+  private leadX = 0;
+  private leadY = 0;
   revision = 0;
   private lastX = Infinity;
   private groundWindow?: TerrainWindow;
@@ -174,11 +185,21 @@ export class FieldVisibility {
       );
       const a = this.currentProjection.elements,
         b = this.projection.elements;
+      // Only travel into the previously padded edge can spend the extra
+      // margin. Keep the old bounds on the trailing edge and on pans.
+      const extraX = Math.max(0, Math.sign(b[12] - a[12]) * this.leadX);
+      const extraY = Math.max(0, Math.sign(b[13] - a[13]) * this.leadY);
       if (
         Math.abs(a[12] - b[12]) >
-          Math.min(0.12, 2.6 * Math.hypot(a[0], a[4], a[8])) ||
+          Math.min(
+            0.16,
+            Math.min(0.12, 2.6 * Math.hypot(a[0], a[4], a[8])) + extraX,
+          ) ||
         Math.abs(a[13] - b[13]) >
-          Math.min(0.1, 2.6 * Math.hypot(a[1], a[5], a[9])) ||
+          Math.min(
+            0.14,
+            Math.min(0.1, 2.6 * Math.hypot(a[1], a[5], a[9])) + extraY,
+          ) ||
         Math.abs(a[8] - b[8]) > 0.0005 ||
         Math.abs(a[9] - b[9]) > 0.0005 ||
         Math.abs(a[0] - b[0]) > 0.0005 ||
@@ -186,8 +207,14 @@ export class FieldVisibility {
       )
         this.lastX = Infinity;
     }
+    const travelX = car.x - this.lastX,
+      travelZ = car.z - this.lastZ;
+    const advancing =
+      camera && velocity && velocity.x * travelX + velocity.z * travelZ > 0;
     if (
-      Math.abs(car.x - this.lastX) + Math.abs(car.z - this.lastZ) < 4 &&
+      (advancing
+        ? travelX * travelX + travelZ * travelZ < 20
+        : Math.abs(travelX) + Math.abs(travelZ) < 4) &&
       low === this.low
     )
       return;
@@ -205,9 +232,17 @@ export class FieldVisibility {
     const leadY = velocity
       ? 0.125 * (velocity.x * e[1] + velocity.z * e[9])
       : 0;
+    this.leadX = leadX;
+    this.leadY = leadY;
     for (const c of this.cells) {
       if (camera && c.scatter) {
-        c.scatter.select(this.projection, c.detail ? step : 1, leadX, leadY, pressure);
+        c.scatter.select(
+          this.projection,
+          c.detail ? step : 1,
+          leadX,
+          leadY,
+          pressure,
+        );
         c.mesh.visible = c.mesh.count > 0;
         continue;
       }
@@ -218,7 +253,8 @@ export class FieldVisibility {
       const range = c.detail ? (low ? 43 : 69) : low ? 81 : 113;
       const visible = distanceSq < range * range;
       const distant = this.mobile && distanceSq > (pressure ? 32 : 49) ** 2;
-      const shadow = c.shadow && !distant && distanceSq < (low ? 42 * 42 : 65 * 65);
+      const shadow =
+        c.shadow && !distant && distanceSq < (low ? 42 * 42 : 65 * 65);
       const useAtlas =
         c.canopy &&
         Boolean((c.canopy.material as T.MeshBasicMaterial).map?.image);
@@ -228,7 +264,12 @@ export class FieldVisibility {
       }
       c.mesh.visible = visible && !useAtlas;
       c.mesh.castShadow = shadow;
-      c.mesh.count = c.detail && low ? Math.ceil(c.count * 0.32) : distant && c.detail ? Math.ceil(c.count * 0.6) : c.count;
+      c.mesh.count =
+        c.detail && low
+          ? Math.ceil(c.count * 0.32)
+          : distant && c.detail
+            ? Math.ceil(c.count * 0.6)
+            : c.count;
     }
   }
 }

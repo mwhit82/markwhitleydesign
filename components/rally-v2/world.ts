@@ -195,6 +195,7 @@ export class RallyWorld {
   disposed = false;
   selection: StageSelection = { ...initialStage };
   precipitation: WeatherParticles | null = null;
+  readonly checkpointPanels = new Map<string, T.CanvasTexture>();
   checkpointEffects!: CheckpointEffects;
   menuOpen = false;
   atmosphere!: Atmosphere;
@@ -424,6 +425,7 @@ export class RallyWorld {
     this.callbacks.pad("Graphics interrupted");
   };
   private restored = () => {
+    this.preparation.resetTextures();
     this.contextLost = false;
     this.resize();
     this.callbacks.pad("Graphics restored");
@@ -518,6 +520,7 @@ export class RallyWorld {
     }
     try {
       this.vehicles.update(dt, steer, braking);
+      const sceneStart = diagnostics ? performance.now() : 0;
       this.pipeline.begin(frameDt, this.mode, this.selection);
       this.presentation?.update(
         this,
@@ -527,11 +530,14 @@ export class RallyWorld {
         steer,
         hand,
       );
+      const renderStart = diagnostics ? performance.now() : 0;
       this.pipeline.render(activeCamera, frameDt, this.mode, replaying);
       this.captureFrame?.();
       this.vehicles.afterRender();
       if (diagnostics && (this.mode === "race" || this.mode === "countdown")) {
         const weather = this.precipitation?.object;
+        const info = this.renderer.info.render;
+        diagnostics.submission(sceneStart, renderStart, info.calls, info.triangles);
         diagnostics.environment(
           weather?.visible ? weather.geometry.drawRange.count / (weather instanceof T.LineSegments ? 2 : 1) : 0,
           this.presentation.wakeInstances,
@@ -564,6 +570,9 @@ export class RallyWorld {
     );
     this.loop.dispose();
     this.stage.clear();
+    for (const map of this.checkpointPanels.values()) map.dispose();
+    this.checkpointPanels.clear();
+    this.vehicles.dispose();
     this.pipeline.dispose();
     this.session.dispose();
   }

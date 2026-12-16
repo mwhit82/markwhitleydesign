@@ -3,6 +3,8 @@
 export class StageTimings {
   private times = new Map<string, number>();
   towers = 0;
+  carReuse?: boolean;
+  textureWork = "";
 
   timer(label: string) {
     const start = performance.now();
@@ -46,7 +48,13 @@ export class StageTimings {
       " · load ms (overlapping) " +
       phases.join(", ") +
       " · floodlight towers " +
-      this.towers
+      this.towers +
+      (this.carReuse === undefined
+        ? ""
+        : this.carReuse
+          ? " · car reused"
+          : " · car decoded") +
+      this.textureWork
     );
   }
 }

@@ -40,7 +40,8 @@ export class CheckpointEffects {
  }
  private history:CheckpointEvent[]=[];
  private playhead=-1;
- constructor(private reduced:boolean,private seasonal=false){
+ constructor(private reduced:boolean,private seasonal=false,private sharedPanels?:Map<string,T.CanvasTexture>){
+  if(sharedPanels)this.panels=sharedPanels;
   const material=(symbol:string,color:string)=>{
    if(this.seasonal){const map=this.face(symbol);return new T.MeshStandardMaterial({map,roughness:.6,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.48});}
    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d')!;
@@ -115,5 +116,27 @@ export class CheckpointEffects {
   }
   this.particles.visible=live;this.particles.instanceMatrix.needsUpdate=true;
  }
- dispose(){for(const map of this.panels.values())map.dispose();this.panels.clear();for(const m of Object.values(this.materials)){if(!this.seasonal)m.map?.dispose();m.dispose();}for(const pair of this.flags)for(const f of pair){const m=Array.isArray(f.original)?f.original:[f.original];m.forEach(material=>material.dispose());}}
+ dispose(){
+  // Detach borrowed maps before the stage root releases its materials.
+  // Keep the live state and checkpoint history local to this stage.
+  const release=(m:T.Material)=>{
+   if(this.sharedPanels && m instanceof T.MeshStandardMaterial){
+    m.map=null;
+    m.emissiveMap=null;
+   }
+   m.dispose();
+  };
+  if(!this.sharedPanels){
+   for(const map of this.panels.values())map.dispose();
+   this.panels.clear();
+  }
+  for(const m of Object.values(this.materials)){
+   if(!this.seasonal)m.map?.dispose();
+   release(m);
+  }
+  for(const pair of this.flags)for(const f of pair){
+   if(Array.isArray(f.original))f.original.forEach(release);
+   else release(f.original);
+  }
+ }
 }

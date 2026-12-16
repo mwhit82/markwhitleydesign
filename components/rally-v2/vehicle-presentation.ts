@@ -1,10 +1,8 @@
-import { batchBody } from "./vehicle-batches";
 import { StageFinish } from "./finish";
 import { ContactShadow } from "./contact";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import { RunningGear } from "./running-gear";
-import { ghostOpacity } from "../rally-core/visual-resources";
 import type { SeasonalSound } from "./sound";
 function finishMaterials(model: T.Object3D, finish?: StageFinish) {
   // Preserve the imported textures and material sharing across body panels.
@@ -71,6 +69,7 @@ function finishMaterials(model: T.Object3D, finish?: StageFinish) {
 }
 
 export class VehiclePresentation {
+  private ghostMaterials = new WeakMap<T.Group, T.Material[]>();
   gear?: RunningGear;
   private contact?: ContactShadow;
   private finish?: StageFinish;
@@ -93,7 +92,6 @@ export class VehiclePresentation {
     this.gear = undefined;
   }
   finishCar(model: T.Group) {
-    batchBody(model);
     finishMaterials(model, this.finish);
     this.gear = undefined;
     const pivots: T.Object3D[] = [];
@@ -199,7 +197,18 @@ export class VehiclePresentation {
         0.3 *
         T.MathUtils.smoothstep(ghost.position.distanceToSquared(p), 0.75, 21);
       if (ghost.userData.fade !== opacity) {
-        ghostOpacity(ghost, opacity);
+        let materials = this.ghostMaterials.get(ghost);
+        if (!materials) {
+          const list: T.Material[] = [];
+          ghost.traverse((o) => {
+            if (!(o instanceof T.Mesh)) return;
+            if (Array.isArray(o.material)) list.push(...o.material);
+            else list.push(o.material);
+          });
+          this.ghostMaterials.set(ghost, list);
+          materials = list;
+        }
+        for (const material of materials) material.opacity = opacity;
         ghost.userData.fade = opacity;
       }
       if (!opacity) ghost.visible = false;

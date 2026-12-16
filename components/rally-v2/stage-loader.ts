@@ -72,6 +72,7 @@ export function* loadStage(
   world.checkpointEffects = new CheckpointEffects(
     world.atmosphere.reduced,
     true,
+    world.checkpointPanels,
   );
   world.root.add(world.checkpointEffects.group);
   const service = world.atmosphere.layout.center;

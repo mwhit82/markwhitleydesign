@@ -2,7 +2,8 @@ import * as T from "three";
 import type { RallyWorld } from "./world";
 import type { GhostSession } from "./ghost-session";
 import type { SeasonalPresentation } from "./presentation";
-import { type VehicleVisual, loadVehicle } from "./vehicle-visual";
+import { retainVisual } from "../rally-core/visual-resources";
+import { type VehicleVisual, VehicleTemplate } from "./vehicle-visual";
 import { buildLocalCar, bindDetailedCar } from "./vehicle-builder";
 import { readBest } from "./personal-best";
 import { timeOfDay } from "../rally-core/stages";
@@ -22,8 +23,12 @@ export class VehicleSession {
     private presentation: SeasonalPresentation,
     private simulation: Pick<RaceSimulation, "axle" | "wheelOffset">,
     private ghosts: Pick<GhostSession, "clear">,
-    private load = loadVehicle,
+    private load?: typeof import("./vehicle-visual").loadVehicle,
   ) {}
+  private template = new VehicleTemplate();
+  dispose() {
+    this.template.dispose();
+  }
   // Release the active group through the stage root or the car swap, never both.
   clear() {
     this.generation++;
@@ -85,7 +90,11 @@ export class VehicleSession {
     const loaded = w.performanceSession?.timings.timer("vehicle");
     let model: T.Group | undefined;
     try {
-      model = await this.load(index, current);
+      const timings = w.performanceSession?.timings;
+      if (timings) timings.carReuse = this.template.has(index);
+      model = await (this.load
+        ? this.load(index, current)
+        : this.template.acquire(index, current));
       if (!model || !current()) return;
       let animated = false;
       const visual = bindDetailedCar(model, fallback, (car) => {
@@ -108,6 +117,8 @@ export class VehicleSession {
     } catch {
       if (current()) this.presentation.detachCar();
     } finally {
+      // Retain only after finishCar has replaced paint and attached the rig.
+      if (model && !this.load) retainVisual(model);
       if (model && model !== w.vehicle) w.release(model);
       if (!w.disposed && generation === this.generation) {
         loaded?.();
