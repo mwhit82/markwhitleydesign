@@ -53,23 +53,46 @@ export class MiniatureRenderer {
   get profile() {
     return ["Ultra", "High", "Balanced", "Performance", "Safe"][this.tier];
   }
-  // Measure the actual scene after shader warmup, once per Auto session.
-  async calibrate(cancel: () => boolean) {
-    if (this.graphics !== "auto" || this.measured) return;
+  private async measureFrames(cancel: () => boolean, count: number) {
     const samples: number[] = [];
     let previous = 0;
-    for (let i = 0; i < 12; i++) {
+    // Discard the first three frames after a buffer change.
+    for (let i = 0; i < count + 3; i++) {
       const now = await new Promise<number>((resolve) =>
         requestAnimationFrame(resolve),
       );
       if (cancel() || this.graphics !== "auto" || document.hidden) return;
-      if (i > 2) samples.push(now - previous);
+      if (i >= 3) samples.push(now - previous);
       previous = now;
       this.renderer.render(this.scene, this.camera);
     }
-    samples.sort((a, b) => a - b);
+    return samples.sort((a, b) => a - b);
+  }
+
+  // Measure the actual scene after shader warmup, once per Auto session.
+  async calibrate(cancel: () => boolean) {
+    if (this.graphics !== "auto" || this.measured) return;
+    const samples = await this.measureFrames(cancel, 9);
+    if (!samples || cancel() || this.graphics !== "auto") return;
     this.measured = true;
     this.profileReason = "calibration " + samples[6].toFixed(1) + " ms";
+    // Probe Ultra directly under the loading artwork. Skip the intermediate
+    // High buffer allocation on a phone that can run at full detail.
+    if (this.mobile && samples[7] <= 18.5) {
+      const previous = this.tier;
+      this.tier = 0;
+      this.apply();
+      const trial = await this.measureFrames(cancel, 8);
+      if (this.graphics !== "auto") return;
+      if (!trial || cancel()) {
+        this.measured = false;
+        this.tier = previous;
+        this.apply();
+        return;
+      }
+      this.profileReason = "Ultra trial " + trial[6].toFixed(1) + " ms";
+      if (trial[6] <= 19 && trial[7] <= 34) return;
+    }
     this.tier = samples[6] > 33.8 ? 3 : samples[6] > 21 ? 2 : 1;
     this.apply();
   }

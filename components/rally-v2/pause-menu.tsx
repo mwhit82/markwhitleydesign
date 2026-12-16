@@ -47,22 +47,6 @@ export function PauseMenu({
           {trackName(selection)} · {timeNames[timeOfDay(selection)]}
           {!yard && " / " + formatTime(time)}
         </p>
-        <button
-          className={styles.start}
-          data-menu-default="true"
-          onClick={resume}
-        >
-          {"Resume"}{" "}
-          <span>
-            <HudIcon name="right" />
-          </span>
-        </button>
-        <button className={styles.menuButton} onClick={restart}>
-          {yard ? "Return to start" : "Restart stage"} <span>↻</span>
-        </button>
-        <button className={styles.menuButton} onClick={mainMenu}>
-          Main menu <small>Ends this run</small>
-        </button>
         <div className={`${styles.secondaryTiles} ${styles.menuUtilities}`}>
           <button onClick={openControls}>
             <HudIcon name="wheel" />
@@ -80,6 +64,22 @@ export function PauseMenu({
             </button>
           )}
         </div>
+        <button className={styles.menuButton} onClick={restart}>
+          {yard ? "Return to start" : "Restart stage"} <span>↻</span>
+        </button>
+        <button className={styles.menuButton} onClick={mainMenu}>
+          Main menu <small>Ends this run</small>
+        </button>
+        <button
+          className={styles.start}
+          data-menu-default="true"
+          onClick={resume}
+        >
+          {"Resume"}{" "}
+          <span>
+            <HudIcon name="right" />
+          </span>
+        </button>
       </div>
     </div>
   );

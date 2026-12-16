@@ -86,13 +86,6 @@ export function RaceSetup({
             styles.stageChoices + " " + (editingPractice ? "" : g.conditions)
           }
         >
-          {editingPractice && (
-            <button onClick={closeSetup} data-apply-practice="">
-              <small>Free play</small>
-              <strong>{unchanged ? "Resume" : "Apply & drive"}</strong>
-              <HudIcon name="right" />
-            </button>
-          )}
           {tile(
             "track",
             yard
@@ -110,6 +103,13 @@ export function RaceSetup({
           {yard
             ? tile("editor", `${yard.path.length} points`, "Build a track")
             : tile("ghost", "Ghost", ghostLabel)}
+          {editingPractice && (
+            <button data-menu-default onClick={closeSetup} data-apply-practice="">
+              <small>Free play</small>
+              <strong>{unchanged ? "Resume" : "Apply & drive"}</strong>
+              <HudIcon name="right" />
+            </button>
+          )}
         </div>
         {!yard && <MedalTimes selection={selection} />}
       </section>

@@ -162,9 +162,9 @@ export function Championship({
           <div className={s.title}>
             <b>
               {board
-                ? "This tour"
+                ? "Tour standings"
                 : complete
-                  ? "Your stages"
+                  ? "Tour results"
                   : weatherNames[stage.weather] +
                     " · " +
                     timeNames[timeOfDay(stage)]}
@@ -199,7 +199,7 @@ export function Championship({
                 </span>
               )}
               {comparison && (!sync || sync === "saved") && (
-                <span>
+                <span className={s.estimate}>
                   <b className={s.rank} data-climb={comparison.change > 0}>
                     Est. #{comparison.now.rank}
                     {comparison.change !== 0 &&
@@ -242,21 +242,30 @@ export function Championship({
             <TourLegs times={times} />
           )}
           <div className={s.actions}>
+            {complete && !board && (
+              <button onClick={launch}>
+                <HudIcon name="list" />
+                {place.name} stage details
+              </button>
+            )}
+            {complete && !board && retryStage && (
+              <button onClick={retryStage}>
+                <HudIcon name="recover" /> Retry stage
+              </button>
+            )}
+            <button data-menu-back={!board || undefined} onClick={exit}>
+              <HudIcon name="left" />
+              Main menu
+            </button>
             {complete ? (
-              <>
-                <button
-                  data-menu-default
-                  data-menu-back={board || undefined}
-                  onClick={() => setBoard(!board)}
-                >
-                  <HudIcon name={board ? "left" : "list"} />
-                  {board ? "Your stages" : "Standings"}
-                </button>
-                <button onClick={launch}>
-                  <HudIcon name="wheel" />
-                  Stage results
-                </button>
-              </>
+              <button
+                data-menu-default
+                data-menu-back={board || undefined}
+                onClick={() => setBoard(!board)}
+              >
+                <HudIcon name={board ? "left" : "list"} />
+                {board ? "Back to tour" : "Standings"}
+              </button>
             ) : (
               <button
                 key={status}
@@ -274,15 +283,6 @@ export function Championship({
                 <HudIcon name="right" />
               </button>
             )}
-            {complete && retryStage && (
-              <button onClick={retryStage}>
-                <HudIcon name="recover" /> Retry stage
-              </button>
-            )}
-            <button data-menu-back onClick={exit}>
-              <HudIcon name="left" />
-              Main menu
-            </button>
           </div>
         </div>
       </section>

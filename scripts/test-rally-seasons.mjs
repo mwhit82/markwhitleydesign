@@ -2238,3 +2238,31 @@ test("Finish truss stays solid over the car and shares the cloth print and light
     assert.equal(gate.visible, false);
   }
 });
+
+test("Mobile Auto probes Ultra before launch and falls back on a slow trial", async () => {
+  const { MiniatureRenderer } = await load("rally-v2/miniature");
+  const old = globalThis.requestAnimationFrame;
+  try {
+    for (const [warm, trial, expected, frames] of [
+      [16.7, 16.7, "Ultra", 23],
+      [16.7, 23, "High", 23],
+      [16.7, 40, "High", 23],
+      [20, 16.7, "High", 12],
+      [25, 16.7, "Balanced", 12],
+    ]) {
+      let n = 0, time = 0;
+      globalThis.requestAnimationFrame = callback => callback(time += ++n <= 12 ? warm : trial);
+      const mini = new MiniatureRenderer(
+        { render() {}, setDrawingBufferSize() {} }, new T.Scene(), new T.Camera(), true,
+      );
+      mini.resize(820, 1180);
+      await mini.calibrate(() => false);
+      await mini.calibrate(() => false);
+      assert.equal(mini.profile, expected);
+      assert.equal(n, frames);
+    }
+  } finally {
+    if (old) globalThis.requestAnimationFrame = old;
+    else delete globalThis.requestAnimationFrame;
+  }
+});

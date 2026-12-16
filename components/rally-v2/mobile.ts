@@ -155,9 +155,9 @@ export class MobileBudget {
     this.slow = this.late > this.frames * 0.18 ? this.slow + 1 : 0;
     // Recover from reduced resolution even with an occasional late frame.
     // Keep the stricter test for High/Ultra and respect the thermal lockout.
-    const required = tier >= 3 && !this.stalls ? 0.92 : 0.97;
+    const required = tier >= 3 && !this.stalls ? 0.92 : 0.94;
     this.good =
-      this.headroom >= this.frames * required && !this.cooldown
+      !this.stalls && this.headroom >= this.frames * required && !this.cooldown
         ? this.good + 1
         : 0;
     this.headroom = 0;

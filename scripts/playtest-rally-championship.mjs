@@ -168,10 +168,11 @@ try {
   }
   await page.getByLabel("Championship complete", { exact: true }).waitFor();
   await click(/Standings/);
-  await click(/Stage results/);
+  await click(/Back to tour/);
+  await click(/Japan stage details/);
   await click(/Watch replay/);
   await click(/Back to results/);
-  await click(/Tour results/);
+  await click(/Back to tour/);
   await click(/Main menu/);
   await launch.waitFor();
   console.table(scores);

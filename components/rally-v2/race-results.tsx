@@ -194,7 +194,7 @@ export function RaceResults({
         </button>
         <button onClick={openBoard}>
           <HudIcon name="list" />
-          {"Leaderboard"}
+          {complete ? "Stage leaderboard" : "Leaderboard"}
         </button>
         {retryStage && (
           <button data-tour-retry disabled={preparing} onClick={retryStage}>
@@ -203,12 +203,13 @@ export function RaceResults({
         )}
         <button
           className={styles.start}
+          data-menu-back={complete || undefined}
           data-menu-default
           disabled={preparing}
           onClick={race}
         >
-          {complete ? "Tour results" : nextStage ? "Next stage" : "Race again"}{" "}
-          <HudIcon name="right" />
+          {complete ? "Back to tour" : nextStage ? "Next stage" : "Race again"}{" "}
+          <HudIcon name={complete ? "left" : "right"} />
         </button>
       </div>
     </div>

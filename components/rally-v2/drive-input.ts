@@ -14,9 +14,12 @@ export class DriveInput {
     this.held.set(id, action);
     this.resolve();
   }
+  steering(id: number) {
+    const action = this.held.get(id);
+    return action === "left" || action === "right";
+  }
   slide(id: number, direction: "left" | "right") {
-    const from = this.held.get(id);
-    if (from === "left" || from === "right") this.press(id, direction);
+    if (this.steering(id)) this.press(id, direction);
   }
   release(id: number) {
     if (this.held.delete(id)) this.resolve();

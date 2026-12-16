@@ -235,7 +235,13 @@
   white-space: nowrap;
 }
 
+.estimate {
+  margin-inline-start: auto;
+  text-align: right;
+}
 .pace {
+  align-items: baseline;
+  line-height: 1.4;
   display: flex;
   flex-wrap: wrap;
   gap: 3px 12px;
@@ -344,7 +350,7 @@
   gap: 6px;
 }
 .deck .actions {
-  grid-template-columns: 1.58fr 1fr;
+  grid-template-columns: 1fr 1.58fr;
   gap: 9px;
 }
 .scrim .setup .actions button[data-launch] {
@@ -354,7 +360,7 @@
 }
 @media (max-width: 380px) {
   .deck .actions {
-    grid-template-columns: 1.35fr 1fr;
+    grid-template-columns: 1fr 1.35fr;
   }
   .deck .actions svg {
     display: none;
@@ -402,17 +408,14 @@
 
 .rank {
   display:inline-block;
-  border-radius:5px;
-  padding:3px 6px;
-  background:#ffffff14;
   color:white;
   font-variant-numeric:tabular-nums;
 }
-.rank[data-climb="true"] {color:#9dffcf;background:#42eea51f}
+.rank[data-climb="true"] {color:#9dffcf}
 @media (prefers-reduced-motion:no-preference) {
   .rank[data-climb="true"] {animation:climb 440ms ease-out}
 }
 @keyframes climb {
-  from {transform:translateY(5px);background:#42eea54d}
+  from {transform:translateY(5px);opacity:.6}
   to {transform:translateY(0)}
 }

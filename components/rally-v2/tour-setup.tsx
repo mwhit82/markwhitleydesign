@@ -131,13 +131,13 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
             </div>
           </div>
           <div className={s.actions}>
-            <button data-menu-default data-launch autoFocus onClick={launch}>
-              {label}
-              <HudIcon name="right" />
-            </button>
             <button ref={toggle} aria-pressed={board} onClick={flip}>
               <HudIcon name={board ? "left" : "list"} />
               {board ? "Your stages" : "Standings"}
+            </button>
+            <button data-menu-default data-launch autoFocus onClick={launch}>
+              {label}
+              <HudIcon name="right" />
             </button>
           </div>
         </div>

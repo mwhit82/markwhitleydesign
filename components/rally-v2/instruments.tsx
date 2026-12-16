@@ -154,7 +154,7 @@ function TurnPanel({
           <path
             d="M50 45V8M34 24L50 8L66 24"
             transform={`rotate(${turn.returnAngle} 50 27)`}
-            stroke="var(--accent)"
+            stroke="url(#rally-turn)"
             strokeWidth="9"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -203,7 +203,7 @@ function TurnPanel({
                   ? "translate(88 6) scale(-1 1)"
                   : "translate(12 6)"
               }
-              stroke="white"
+              stroke="url(#rally-turn)"
               strokeWidth="8"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -235,7 +235,7 @@ function TurnPanel({
           <path d={arrows[grade]} stroke="#090a14a6" strokeWidth="10" />
           <path
             d={arrows[grade]}
-            stroke={turn.urgent ? "#ff9b42" : "var(--accent)"}
+            stroke={turn.urgent ? "#ff9b42" : "url(#rally-turn)"}
             strokeWidth="6"
           />
         </g>
@@ -287,6 +287,19 @@ export function Speedometer({
         aria-valuemax={7400}
         aria-valuenow={stats.rpm}
       >
+        <defs>
+          <linearGradient id="rally-revs" x1="0" y1="1" x2="0.25" y2="0">
+            <stop stopColor="#ad50ff" />
+            <stop offset=".26" stopColor="#fa82ca" />
+            <stop offset=".48" stopColor="var(--accent)" />
+          </linearGradient>
+          <linearGradient id="rally-turn" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="19" y2="59">
+            <stop stopColor="var(--accent)" />
+            <stop offset=".48" stopColor="#ffbc48" />
+            <stop offset=".76" stopColor="#ff83cb" />
+            <stop offset="1" stopColor="#ad50ff" />
+          </linearGradient>
+        </defs>
         <path d={dial} pathLength="100" stroke="#ffffff55" strokeWidth="4" />
         <path
           d={dial}
@@ -306,7 +319,7 @@ export function Speedometer({
         <path
           d={dial}
           pathLength="100"
-          stroke={stats.rpm > 6400 ? "#ffffff" : "var(--accent)"}
+          stroke={stats.rpm > 6400 ? "#ffffff" : "url(#rally-revs)"}
           strokeWidth="5"
           strokeDasharray="100"
           strokeDashoffset={100 - (100 * stats.rpm) / 7400}
