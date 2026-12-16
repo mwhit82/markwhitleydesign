@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import type { Field } from "./landscape";
@@ -64,7 +65,7 @@ export class Air {
       const slip = Math.abs(w.velocity.x * Math.cos(w.angle) - w.velocity.z * Math.sin(w.angle));
       const swirl = T.MathUtils.smoothstep(slip, 1, 9);
       this.distance += speed * dt *
-        (0.16 + 0.25 * swirl + 0.52 * T.MathUtils.smoothstep(margin, 2, 5));
+        (0.16 + 0.25 * swirl + 0.52 * T.MathUtils.smoothstep(margin - extraVerge, 2, 5));
       const dx = w.velocity.x / speed,
         dz = w.velocity.z / speed;
       while (this.distance >= 1) {

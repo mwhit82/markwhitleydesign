@@ -125,6 +125,7 @@ export function* loadStage(
     world.points,
     ramps,
     true,
+    scenery.crossings,
   );
   world.root.add(surfaceEffects.group);
   const fallbackScenery = buildStageScenery(world, ramps, presentation);

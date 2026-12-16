@@ -1,3 +1,4 @@
+import { roadHalfWidth } from "../rally-core/course-width";
 import type { Vector3 } from "three";
 
 export const pace = 1.2;
@@ -65,7 +66,7 @@ export function carrySlide(
 // Ease over the edge of the road. Grass limits sustained top speed without
 // taking away the traction needed to drive back towards the next gate.
 export function vergeDrag(distance: number, hand: boolean) {
-  const t = Math.max(0, Math.min(1, (distance - 5.6) / 3.6));
+  const t = Math.max(0, Math.min(1, (distance - roadHalfWidth) / 3.6));
   return (hand ? 0.7 : 0.12) + 0.62 * t * t * (3 - 2 * t);
 }
 
@@ -109,10 +110,12 @@ export function edgeTurn(angle: number, nx: number, nz: number, dt: number) {
 
 // Hold Brake to stop and back out in one motion. Extra pull in reverse
 // gets the car clear of obstacles without changing forward braking.
-export function brakeForce(speed: number, throttle: number) {
+export function brakeForce(speed: number, throttle: number, distance = 0) {
   if (throttle > 0) return speed > 1 ? 25 : 8;
   if (speed > 0) return 30;
-  return 10 + 14 * Math.max(0, 1 + speed / 10);
+  // Blend in extra reverse torque across the shoulder for a smooth recovery.
+  const verge = Math.max(0, Math.min(1, (distance - roadHalfWidth) / 2));
+  return (10 + 14 * Math.max(0, 1 + speed / 10)) * (1 + 0.18 * verge);
 }
 
 // Steering rack, rear traction, damper response and engine harmonic.

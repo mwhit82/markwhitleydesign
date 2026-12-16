@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import type { Vector3 } from "three";
 import type { PaceNote } from "../rally-core/codriver";
 import type { Ramp } from "../rally-core/jumps";
@@ -158,7 +159,7 @@ export function rejoin(
       best = d;
     }
   }
-  if (best < 8.5 ** 2) return;
+  if (best < (8.5 + extraVerge) ** 2) return;
   const target = points[Math.min(end, nearest + 5)];
   const x = target.x - car.x,
     z = target.z - car.z;

@@ -205,7 +205,7 @@ export class Shallows {
           }
           float fog=smoothstep(haze.x,haze.y,-(viewMatrix*vec4(world,1.)).z);
           color=mix(color,horizon,fog);
-          gl_FragColor=vec4(color,wet*(.12+.43*pool)*(1.-.75*fog));
+          gl_FragColor=vec4(color,wet*(.14+.55*pool)*(1.-.75*fog));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

@@ -1,3 +1,4 @@
+import { extraVerge, roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import { valueNoise } from "./noise";
@@ -49,9 +50,9 @@ export function finishSurface(
       const i = (y * width + x) * 4;
       const broad = noise(x * 0.09, y * 0.12),
         grit = noise(x, y);
-      const offset = Math.abs((x + 0.5) / width - 0.5) * 11.2;
+      const offset = Math.abs((x + 0.5) / width - 0.5) * (2 * roadHalfWidth);
       const edge = T.MathUtils.smoothstep(
-        offset + 0.34 * broad + 0.16 * grit,
+        offset - extraVerge + 0.34 * broad + 0.16 * grit,
         3.1,
         5.45,
       );

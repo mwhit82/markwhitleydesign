@@ -3,9 +3,10 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {gradeHeight,rampHeight,legacyRamps,type Ramp} from './jumps';
 /** Localised tessellation shares the road texture's world UVs. The flat stamped
  * route remains intact beneath raised earth; only the raised spans need triangles. */
-export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps,extent=1){
+export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps,extent=1,halfWidth=5.6){
  const roadParts:T.BufferGeometry[]=[new T.PlaneGeometry(170*extent,160*extent)],earthParts:T.BufferGeometry[]=[];
- const sides=[-13,-8,-5.6,0,5.6,8,13];
+ const apron=halfWidth+2.4, bank=halfWidth+7.4;
+ const sides=[-bank,-apron,-halfWidth,0,halfWidth,apron,bank];
  // A jump can overlap a mountain grade. Join the intervals before tessellating
  // so the shared section is drawn and sampled exactly once.
  const spans=ramps.map(r=>({lo:r.index-(r.half??12),hi:r.index+(r.half??12)}));
@@ -29,8 +30,8 @@ export function roadRelief(points:T.Vector3[],ramps:Ramp[]=legacyRamps,extent=1)
    const pass=gradeHeight(index,ramps),jump=rampHeight(index,ramps)-pass;
    const p=points[index],direction=points[index+1].clone().sub(points[index-1]).normalize();
    for(const side of sides){const x=p.x+direction.z*side,z=p.z-direction.x*side;
-    const bench=pass*(1-.62*T.MathUtils.smoothstep(Math.abs(side),5.6,13));
-    const height=bench+jump*T.MathUtils.clamp(((earth?13:8)-Math.abs(side))/(earth?7.4:2.4),0,1)+(earth?-.34:.015);
+    const bench=pass*(1-.62*T.MathUtils.smoothstep(Math.abs(side),halfWidth,bank));
+    const height=bench+jump*T.MathUtils.clamp(((earth?bank:apron)-Math.abs(side))/(earth?7.4:2.4),0,1)+(earth?-.34:.015);
     vertices.push(x,-z,height);uv.push((x/extent+85)/170,(80-z/extent)/160);
    }
    if(index<hi){const n=row++*sides.length;for(let j=0;j<sides.length-1;j++)indices.push(n+j,n+j+7,n+j+1,n+j+1,n+j+7,n+j+8);}

@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import type { Vector3 } from "three";
 import { courseScale, type StageSelection } from "../rally-core/stages";
 import { valueNoise } from "./noise";
@@ -158,7 +159,8 @@ function* paintPixels(
 ) {
   const line = racingLine(points),
     guide = wheelPath(points, line);
-  const d2 = distanceField(points, size, 8.6, extent),
+  const reach = 8.6 + extraVerge;
+  const d2 = distanceField(points, size, reach, extent),
     wear = distanceField(guide, size, 3.6, extent);
   const [base, shoulder] = surfaces[stage],
     snow = snowfall || stage === "alpine",
@@ -167,7 +169,7 @@ function* paintPixels(
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let k = 0; k < d2.length; k++) {
     if (k && k % 262144 === 0) yield "Painting the road";
-    if (d2[k] >= 8.6 * 8.6 - 0.01) continue;
+    if (d2[k] >= reach * reach - 0.01) continue;
     const x = k % size,
       z = Math.floor(k / size);
     const broad = noise(x * 0.032, z * 0.032),
@@ -175,7 +177,8 @@ function* paintPixels(
       chip = noise(x * 0.42, z * 0.42),
       grit = noise(x, z);
     const breakup = 0.65 * broad + 0.47 * bed + 0.33 * chip + 0.22 * grit;
-    const dist = Math.sqrt(d2[k]),
+    // Move only the shoulder profile. Keep tyre spacing and grain at car scale.
+    const dist = Math.sqrt(d2[k]) - extraVerge,
       edge = dist + breakup * (tar ? 0.66 : 1);
     const alpha =
       1 - smooth((edge - (tar ? 4.81 : 3.93)) / (tar ? 1.97 : 3.45));
@@ -335,7 +338,7 @@ export function* seasonalRoad(
     // Faded repairs, torn aggregate and meandering hairline fractures.
     for (let i = 7; i < end; i += 12 + Math.floor(random() * 14)) {
       const a = path[i],
-        offset = (random() - 0.5) * 8;
+        offset = (random() - 0.5) * (8 + 2 * extraVerge);
       let x = a.x + a.nx * offset,
         z = a.z + a.nz * offset;
       p.globalAlpha = 0.17;

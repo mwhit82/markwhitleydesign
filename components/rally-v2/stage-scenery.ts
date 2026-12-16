@@ -1,3 +1,4 @@
+import { extraVerge, roadHalfWidth } from "../rally-core/course-width";
 import { finishGantry } from "./finish-gantry";
 import { Model } from "./park";
 import { stageRoute } from "./stage-route";
@@ -54,7 +55,7 @@ function placeProps(world: Scenery) {
       z = (random() - 0.5) * 148 * extent;
     if (
       world.sites.some((s) => Math.hypot(x - s.x, z - s.z) < 11) ||
-      route.nearest(x, z).distance < 9 ||
+      route.nearest(x, z).distance < 9 + extraVerge ||
       world.atmosphere.reserved(x, z)
     )
       continue;
@@ -94,7 +95,7 @@ function placeProps(world: Scenery) {
   for (let i = 0; i < 90; i++) {
     const x = (random() - 0.5) * 150,
       z = (random() - 0.5) * 140;
-    if (route.nearest(x, z).distance < 7 || world.atmosphere.reserved(x, z))
+    if (route.nearest(x, z).distance < 7 + extraVerge || world.atmosphere.reserved(x, z))
       continue;
     const rock = new T.Mesh(
       new T.DodecahedronGeometry(0.5 + random(), 0),
@@ -123,9 +124,9 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
         a = world.points[Math.max(0, idx - 1)],
         dir = new T.Vector3(p.z - a.z, 0, a.x - p.x).normalize();
       for (const side of [-1, 1]) {
-        const x = p.x + dir.x * 6 * side,
-          z = p.z + dir.z * 6 * side;
-        const rise = rampHeight(idx, ramps) * 0.82;
+        const x = p.x + dir.x * (roadHalfWidth + 0.4) * side,
+          z = p.z + dir.z * (roadHalfWidth + 0.4) * side;
+        const rise = rampHeight(idx, ramps) * 0.94;
         const post = world.meshes.box(
           0.25,
           1.7,
@@ -154,6 +155,7 @@ function placeGates(world: Scenery, ramps: Ramp[], presentation: SignRegistry) {
     const gate = new T.Group();
     gate.name = idx === 0 ? "start-gantry" : "finish-gantry";
     gate.position.copy(p);
+    gate.scale.x = 1 + extraVerge / (idx === 0 ? 6 : 6.75);
     const tangent = world.points[Math.min(idx + 1, (world.points.length - 1))]
       .clone()
       .sub(world.points[Math.max(0, idx - 1)]);

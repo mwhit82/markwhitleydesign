@@ -1,3 +1,4 @@
+import { extraVerge, roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import { courseScale } from "../rally-core/stages";
@@ -39,8 +40,8 @@ export class SpatialAudio {
     // otherwise mutes the first pair to cross from asphalt to loose ground.
     sound.edge = 0;
     sound.edgePan = 0;
-    if (driving && !w.inFlight && roadDistance > 3.35) {
-      if (roadDistance > 7.9) sound.edge = 1;
+    if (driving && !w.inFlight && roadDistance > 3.35 + extraVerge) {
+      if (roadDistance > 7.9 + extraVerge) sound.edge = 1;
       else {
         const { halfWidth, axle } = footprint;
         const c = Math.cos(w.angle),
@@ -53,13 +54,13 @@ export class SpatialAudio {
             p.x + c * x + s * z,
             p.z - s * x + c * z,
           ).distance;
-          const fraction = T.MathUtils.smoothstep(distance, 5.18, 5.96) * 0.25;
+          const fraction = T.MathUtils.smoothstep(distance - extraVerge, 5.18, 5.96) * 0.25;
           sound.edge += fraction;
           sound.edgePan += side * fraction;
         }
       }
     }
-    sound.shoulder = roadDistance > 5.6;
+    sound.shoulder = roadDistance > roadHalfWidth;
 
     sound.wet = driving && !w.inFlight && environment.submerged(p.x, p.z);
     const across = this.cameraRight

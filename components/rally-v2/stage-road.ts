@@ -1,3 +1,4 @@
+import { extraVerge, roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import {
   courseScale,
@@ -36,22 +37,22 @@ export function* buildRoad(
       if (i === 0) paint.moveTo(p.x, p.z);
       else paint.lineTo(p.x, p.z);
     });
-    // Feather the shoulder outwards while retaining the original 11.2-unit route.
+    // Feather the shoulder outwards from the same edge used by the grip model.
     paint.strokeStyle = stage.ground;
     for (let width = 21; width >= 13; width -= 0.7) {
       paint.globalAlpha = 0.06;
-      paint.lineWidth = width;
+      paint.lineWidth = width + 2 * extraVerge;
       paint.stroke();
     }
     paint.strokeStyle = stage.edge;
     for (let width = 15; width >= 11.4; width -= 0.45) {
       paint.globalAlpha = 0.09;
-      paint.lineWidth = width;
+      paint.lineWidth = width + 2 * extraVerge;
       paint.stroke();
     }
     paint.globalAlpha = 1;
     paint.strokeStyle = stage.road;
-    paint.lineWidth = 11.2;
+    paint.lineWidth = 2 * roadHalfWidth;
     paint.stroke();
 
     for (let i = 0; i < points.length - 1; i += 2) {
@@ -59,7 +60,7 @@ export function* buildRoad(
         q = points[i + 1],
         a = Math.atan2(q.x - p.x, q.z - p.z);
       for (const side of [-1, 1]) {
-        const d = 5.6 + (Math.sin(i * 17) * 0.5 + 0.5) * 2;
+        const d = roadHalfWidth + (Math.sin(i * 17) * 0.5 + 0.5) * 2;
         paint.fillStyle = stage.ground;
         paint.globalAlpha = 0.58;
         paint.beginPath();
@@ -91,7 +92,7 @@ export function* buildRoad(
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = Math.min(mobile ? 2 : 4, maxAnisotropy);
-  const relief = roadRelief(points, ramps, extent);
+  const relief = roadRelief(points, ramps, extent, roadHalfWidth);
   const roadGeometry = relief?.road ?? new T.PlaneGeometry(170, 160);
   if (relief?.earth.attributes.position) {
     const terrain = new T.Mesh(

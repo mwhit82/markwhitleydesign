@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import { mountainStage, type StageSelection } from "../rally-core/stages";
 import type { Ramp } from "../rally-core/jumps";
@@ -855,10 +856,10 @@ export function hillsideDetails(
         .sub(points[j - 1])
         .normalize();
       const jitter = Math.sin(j * 6.71);
-      const offset = side * (8.25 + jitter * 0.46);
+      const offset = side * (extraVerge + 8.25 + jitter * 0.46);
       const x = center.x + tangent.z * offset,
         z = center.z - tangent.x * offset;
-      if (route.nearest(x, z).distance < 7.48) continue;
+      if (route.nearest(x, z).distance < extraVerge + 7.48) continue;
       last.copy(center);
       const level = height(x, z),
         yaw = Math.atan2(tangent.x, tangent.z);
@@ -867,7 +868,7 @@ export function hillsideDetails(
       if (mount && !desert) {
         const lateral = side * .94;
         const wx = x - tangent.z*lateral, wz = z + tangent.x*lateral;
-        if (route.nearest(wx,wz).distance > 6.65) {
+        if (route.nearest(wx,wz).distance > extraVerge + 6.65) {
           const base = height(wx,wz);
           const grade = -Math.atan2(height(wx+tangent.x,wz+tangent.z) -
             height(wx-tangent.x,wz-tangent.z),2);
@@ -908,10 +909,10 @@ export function hillsideDetails(
         stone,
       );
       if (length++ % 4 === 0 && !desert) {
-        const dx = center.x + tangent.z * side * 7.1,
-          dz = center.z - tangent.x * side * 7.1;
+        const dx = center.x + tangent.z * side * (7.1 + extraVerge),
+          dz = center.z - tangent.x * side * (7.1 + extraVerge);
         const ground = height(dx, dz);
-        if (route.nearest(dx, dz).distance < 6.8) continue;
+        if (route.nearest(dx, dz).distance < extraVerge + 6.8) continue;
         const pole = winter ? 1.85 : 1.04;
         m.part(
           winter ? 0xe2451f : 0xd9d6c6,

@@ -750,8 +750,8 @@ test("Racing wear cuts the apex, widens on entry and exit, and fades into the gr
   const alpha = (x) =>
     pixels[(256 * 512 + Math.round(256 + (x * 512) / 170)) * 4 + 3];
   assert.equal(alpha(0), 255);
-  assert.ok(alpha(5.6) > 0 && alpha(5.6) < 255);
-  assert.equal(alpha(9), 0);
+  assert.ok(alpha(7.6) > 0 && alpha(7.6) < 255);
+  assert.equal(alpha(11), 0);
   for (const stage of ["forest", "mountain", "desert", "alpine"]) {
     for (const track of [1, 2, 3]) {
       const points = stagePoints({ ...selection, stage, track });
@@ -1089,7 +1089,7 @@ test("Each rear tyre samples its own soil, standing water and asphalt edge", () 
     mode: "race",
     velocity: new T.Vector3(0, 0, 18),
     miniature: { low: false },
-    nearest: (x) => ({ distance: x > 0 ? 6.5 : 2 }),
+    nearest: (x) => ({ distance: x > 0 ? 8.5 : 2 }),
   };
   const wake = new WheelWake(w, [
     { x: -1, z: -1.63, angle: 0, rx: 0.5, rz: 0.6 },
@@ -1155,8 +1155,8 @@ test("Flat-road shortcut agrees with the rendered mesh including shoulders and c
 test("The verge eases in and an Impreza can pull away and turn even at a dead stop", async () => {
   const { pace, vergeDrag, steeringAuthority, deflect, edgeTurn } =
     await load("rally-v2/driving");
-  assert.equal(vergeDrag(5.6, false), 0.12);
-  assert.ok(vergeDrag(5.7, false) < 0.13);
+  assert.equal(vergeDrag(7.6, false), 0.12);
+  assert.ok(vergeDrag(7.7, false) < 0.13);
   assert.ok(vergeDrag(7, false) < vergeDrag(10, false));
   assert.ok(vergeDrag(20, true) > vergeDrag(20, false));
   assert.ok(steeringAuthority(0, 0, 0, true) > 0.65);
@@ -2265,4 +2265,40 @@ test("Mobile Auto probes Ultra before launch and falls back on a slow trial", as
     if (old) globalThis.requestAnimationFrame = old;
     else delete globalThis.requestAnimationFrame;
   }
+});
+
+test("Off-road reverse helps recovery without changing forward braking or road speed", async () => {
+  const { brakeForce, vergeDrag } = await load("rally-v2/driving");
+  const { roadHalfWidth } = await load("rally-core/course-width");
+  assert.equal(brakeForce(12, 0, 14), brakeForce(12, 0));
+  assert.equal(brakeForce(-4, 1, 14), brakeForce(-4, 1));
+  assert.equal(brakeForce(-4, 0, roadHalfWidth), brakeForce(-4, 0));
+  for (const hz of [30, 60, 120]) {
+    const backOut = (distance) => {
+      let v = 0;
+      for (let i = 0; i < hz; i++)
+        v = (v - brakeForce(v, 0, distance) / hz) * Math.exp(-vergeDrag(14, false) / hz);
+      return -v;
+    };
+    const gain = backOut(14) / backOut(0);
+    assert.ok(gain > 1.1 && gain < 1.2);
+  }
+});
+
+test("Graded jumps support the extra car width on both edges", async () => {
+  const { roadHalfWidth } = await load("rally-core/course-width");
+  const { roadRelief } = await load("rally-core/road-relief");
+  const { Relief } = await load("rally-v2/crest");
+  const points = Array.from({ length: 101 }, (_, i) => new T.Vector3(0, 0, i - 50));
+  const { road, earth } = roadRelief(points, [
+    { index: 50, half: 30, height: 15, grade: true },
+    { index: 50, half: 10, height: 2 },
+  ], 1, roadHalfWidth);
+  const surface = new Relief();
+  surface.add(road, 0.04);
+  assert.ok(surface.height(0, 0) > 10);
+  for (const x of [-7.59, 7.59])
+    assert.ok(Math.abs(surface.height(x, 0) - surface.height(0, 0)) < 0.001);
+  road.dispose();
+  earth.dispose();
 });

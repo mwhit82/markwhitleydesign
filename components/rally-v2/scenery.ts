@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import { Model } from "./park";
 import * as T from "three";
 import { type StageSelection } from "../rally-core/stages";
@@ -26,6 +27,7 @@ function panel(text: string, color: string, width = 14) {
 }
 export class StageScenery {
   group = new T.Group();
+  readonly crossings: T.Vector3[] = [];
   private birds: T.InstancedMesh | null = null;
   private object = new T.Object3D();
   private clock = 0;
@@ -42,7 +44,9 @@ export class StageScenery {
         next = points[index + 1],
         bridge = new T.Group();
       bridge.name = "sponsor-gantry";
+      this.crossings.push(p);
       bridge.position.copy(p);
+      bridge.scale.x = 1 + extraVerge / 7.8;
       bridge.rotation.y = Math.atan2(next.x - p.x, next.z - p.z);
       this.group.add(bridge);
       // One welded frame per crossing. Centre the geometry about banner
@@ -223,11 +227,11 @@ export function bridgeIndices(
         after = points[i + 10].clone().sub(p).normalize();
       if (before.dot(after) < 0.97 || reserved(p.x, p.z)) return false;
       return [-1, 1].every((side) => {
-        const x = p.x + direction.z * 7.8 * side,
-          z = p.z - direction.x * 7.8 * side;
+        const x = p.x + direction.z * (7.8 + extraVerge) * side,
+          z = p.z - direction.x * (7.8 + extraVerge) * side;
         return (
           !reserved(x, z) &&
-          points.every((q) => Math.hypot(q.x - x, q.z - z) > 6.9)
+          points.every((q) => Math.hypot(q.x - x, q.z - z) > 6.9 + extraVerge)
         );
       });
     });

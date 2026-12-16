@@ -1,3 +1,4 @@
+import { roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import type { GhostSession } from "./ghost-session";
@@ -152,7 +153,7 @@ export class StageSession {
     return (
       0.04 +
       rampHeight(near.index, this.ramps) *
-        T.MathUtils.clamp((8 - near.distance) / 2.4, 0, 1)
+        T.MathUtils.clamp((roadHalfWidth + 2.4 - near.distance) / 2.4, 0, 1)
     );
   }
   passAt(station: number) {

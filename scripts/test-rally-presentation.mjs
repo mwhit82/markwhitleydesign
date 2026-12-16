@@ -136,7 +136,7 @@ test("replay seeking reverses puddle spread without compounding it", () => {
   environment.updateWeather(w, 45);
   const wet = pool.rx;
   environment.updateWeather(w, 0);
-  assert.equal(pool.rx, 4 * 0.73);
+  assert.equal(pool.rx, 4 * 0.86);
   assert.ok(wet > pool.rx);
   environment.updateWeather(w, 45);
   assert.equal(pool.rx, wet);
@@ -182,7 +182,7 @@ function audioFixture() {
     angle: 0,
     selection: {},
     audio: { crowdDistance: Infinity },
-    nearest: (x) => ({ distance: 5.6 + x }),
+    nearest: (x) => ({ distance: 7.6 + x }),
   };
   const field = {
     bridges: [new T.Vector3(-12, 0, 0), new T.Vector3(4, 0, 0)],

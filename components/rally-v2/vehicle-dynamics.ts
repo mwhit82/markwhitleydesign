@@ -1,3 +1,4 @@
+import { roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import { cars } from "../rally-core/data";
 import {
@@ -75,7 +76,7 @@ export class VehicleDynamics {
       steer,
       c.grip * surfaceGrip(state.selection),
       hand,
-      road.distance > 5.6,
+      road.distance > roadHalfWidth,
     );
     const paceScale = pace;
     const lateral = state.velocity.x * forward.z - state.velocity.z * forward.x;
@@ -91,7 +92,7 @@ export class VehicleDynamics {
         !hand && !state.crest.airborne,
       );
       const guide = presentation.guide?.[road.index];
-      if (guide && !hand && road.distance < 5.6)
+      if (guide && !hand && road.distance < roadHalfWidth)
         tuning.grip *=
           this.load.grip *
           roadGrip(
@@ -103,7 +104,7 @@ export class VehicleDynamics {
             ),
           );
       tuning.drag = vergeDrag(
-        state.selection.yard ? Math.min(7, road.distance) : road.distance,
+        state.selection.yard ? Math.min(roadHalfWidth + 1.4, road.distance) : road.distance,
         hand,
       );
       if (!hand)
@@ -133,7 +134,7 @@ export class VehicleDynamics {
         character(state.selected).rack *
         (steer * lateral < 0 ? 1.06 : 1)) *
       (state.crest.airborne ? 0.16 : 1) *
-      steeringAuthority(speed, throttle, brake, road.distance > 5.6) *
+      steeringAuthority(speed, throttle, brake, road.distance > roadHalfWidth) *
       dt;
     state.angle += yaw;
     // Front axle bite redirects momentum immediately while leaving the rear free.
@@ -164,7 +165,7 @@ export class VehicleDynamics {
       state.crest.airborne ? 0 : 1 - Math.exp(-tuning.grip * dt),
     );
     if (rolling) carrySlide(state.velocity, rolling, throttle);
-    const stopping = brakeForce(speed, throttle);
+    const stopping = brakeForce(speed, throttle, road.distance);
     // A short mid-range pull as the tyres hook up. Taper torque into
     // top gear so long straights approach the cap without bouncing on it.
     const exit =
@@ -226,7 +227,7 @@ export class VehicleDynamics {
         const nz = Math.abs(z) === maxZ ? -Math.sign(z) : 0;
         if (nx) deflect(state.velocity, nx, 0);
         if (nz) deflect(state.velocity, 0, nz);
-        if (throttle > 0 && Math.abs(steer) < 0.05 && road.distance > 5.6) {
+        if (throttle > 0 && Math.abs(steer) < 0.05 && road.distance > roadHalfWidth) {
           const length = Math.hypot(nx, nz);
           state.angle += edgeTurn(state.angle, nx / length, nz / length, dt);
         }

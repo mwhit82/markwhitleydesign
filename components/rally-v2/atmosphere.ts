@@ -1,3 +1,4 @@
+import { extraVerge, roadHalfWidth } from "../rally-core/course-width";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { internationalFlags } from "../rally-core/rally-effects";
 import type { StageSelection } from "../rally-core/stages";
@@ -218,7 +219,7 @@ export class Atmosphere {
       const tangent = this.layout.approach.getTangentAt(i / 80),
         right = new T.Vector3(tangent.z, 0, -tangent.x)
           .normalize()
-          .multiplyScalar(5.6);
+          .multiplyScalar(roadHalfWidth);
       vertices.push(
         p.x - right.x,
         p.y + 0.075,
@@ -318,13 +319,13 @@ export class Atmosphere {
             if (chosen) break;
             const candidate = p
               .clone()
-              .addScaledVector(right, side * distance)
+              .addScaledVector(right, side * (distance + extraVerge))
               .addScaledVector(dir, (j - 2.5) * 1.4);
             if (selection?.tour && candidate.distanceTo(center) < 12) continue;
             if (
-              points.every((q) => q.distanceTo(candidate) > 7) &&
+              points.every((q) => q.distanceTo(candidate) > 7 + extraVerge) &&
               (finish
-                ? this.reservedPath.every((q) => q.distanceTo(candidate) > 6.8)
+                ? this.reservedPath.every((q) => q.distanceTo(candidate) > 6.8 + extraVerge)
                 : !this.reserved(candidate.x, candidate.z)) &&
               this.spectators.every(
                 (q) => Math.hypot(q.x - candidate.x, q.z - candidate.z) > 1.1,
@@ -348,7 +349,7 @@ export class Atmosphere {
                   ),
                 );
               if (
-                points.every((q) => q.distanceTo(candidate) > 8.7) &&
+                points.every((q) => q.distanceTo(candidate) > 8.7 + extraVerge) &&
                 !this.reserved(candidate.x, candidate.z) &&
                 this.spectators.every(
                   (q) => Math.hypot(q.x - candidate.x, q.z - candidate.z) > 1.3,
@@ -456,7 +457,7 @@ export class Atmosphere {
       )
       .filter(
         (p) =>
-          points.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 7) &&
+          points.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 7 + extraVerge) &&
           !this.reserved(p.x, p.z),
       );
     this.group.add(internationalFlags(flagPositions, supporters?.clock));

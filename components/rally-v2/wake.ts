@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import type { RallyWorld } from "./world";
 import { insidePuddle, type Puddle } from "../rally-core/puddles";
@@ -331,7 +332,7 @@ export class WheelWake {
           const edge = inside
             ? 0
             : w.nearest
-              ? T.MathUtils.smoothstep(w.nearest(tx, tz).distance, 4.75, 6.35)
+              ? T.MathUtils.smoothstep(w.nearest(tx, tz).distance - extraVerge, 4.75, 6.35)
               : Number(shoulder);
           const pool = this.pools
             ? this.pools.some((q) => insidePuddle(q, tx, tz))

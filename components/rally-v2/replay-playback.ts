@@ -1,3 +1,4 @@
+import { roadHalfWidth } from "../rally-core/course-width";
 import * as T from "three";
 import { ReplayDirector } from "./director";
 import { replayPose } from "../rally-core/replay";
@@ -112,7 +113,7 @@ export class ReplayPlayback {
         ramps,
       );
       const shoulder = T.MathUtils.clamp(
-        (8 - this.world.nearest(pose.x, pose.z).distance) / 2.4,
+        (roadHalfWidth + 2.4 - this.world.nearest(pose.x, pose.z).distance) / 2.4,
         0,
         1,
       );

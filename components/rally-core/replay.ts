@@ -1,3 +1,4 @@
+import { gateRadius } from "./course-width";
 import { rejoinPenalty } from "./checkpoints";
 import { mountainStage,courseScale,lapCount, boardKey, validSelection, compatibleCar, stagePoints, checkpointIndices, type StageSelection } from './stages';
 export type GhostSource = 'off' | 'personal' | 'leader' | 'rival';
@@ -34,12 +35,13 @@ export function matchingReplay(r:unknown,selection:StageSelection,car:number,tim
 
 // Approximate entry times into the same seven-unit checkpoint circles, from 4 Hz samples.
 export function checkpointSplits(replay:Replay):(number|undefined)[]{
+ const radius=replay.selection.tour===2?gateRadius:7;
  const points=stagePoints(replay.selection),times:(number|undefined)[]=Array(18*lapCount(replay.selection)).fill(undefined);let cursor=0;
  for(let i=1;i<replay.samples.length&&cursor<times.length;i++){
   const a=replay.samples[i-1],b=replay.samples[i],dx=b[1]-a[1],dz=b[2]-a[2],length=dx*dx+dz*dz;
   if(replay.selection.tour===2 && rejoinGap(a,b))continue;
   while(cursor<times.length){
-   const p=points[checkpointIndices[cursor%18]],x=a[1]-p.x,z=a[2]-p.z,c=x*x+z*z-49;
+   const p=points[checkpointIndices[cursor%18]],x=a[1]-p.x,z=a[2]-p.z,c=x*x+z*z-radius*radius;
    const along=2*(x*dx+z*dz),disc=along*along-4*length*c;
    const u=c<=0?0:length>0&&disc>=0?(-along-Math.sqrt(disc))/(2*length):-1;
    if(u<0||u>1)break;

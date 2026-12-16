@@ -63,7 +63,7 @@ export class Gantry {
     const x = p.x + e[8] * lift - this.gate.position.x,
       z = p.z + e[10] * lift - this.gate.position.z;
     const distance = Math.max(
-      Math.abs(x * this.cos - z * this.sin) - 6.25,
+      Math.abs(x * this.cos - z * this.sin) - 6.25 * this.gate.scale.x,
       Math.abs(x * this.sin + z * this.cos) - 0.26,
     );
     const opacity = 0.08 + 0.92 * T.MathUtils.smoothstep(distance, 2.4, 5);

@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import { stageRoute } from "./stage-route";
 import { Model } from "./park";
@@ -35,11 +36,11 @@ export function planLights(
     const first = bend ? -Math.sign(turn) : towers.length % 2 ? 1 : -1;
     for (const side of [first, -first]) {
       const facing = angle - (side * Math.PI) / 2;
-      const reach = 8.6 + Math.sin(i * 1.32) * 0.65;
+      const reach = throwDistance + Math.sin(i * 1.32) * 0.65;
       const x = p.x - Math.sin(facing) * reach,
         z = p.z - Math.cos(facing) * reach;
       if (
-        index.nearest(x, z).distance < 7.5 ||
+        index.nearest(x, z).distance < extraVerge + 7.5 ||
         obstacles.some(
           (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.radius + 2.3) ** 2,
         ) ||
@@ -68,7 +69,7 @@ export function planLights(
 // The mast foot is buried 18 cm. The lamp optical axis, shaft and
 // baked pool all point at the same spot on the road.
 const drop = 8.4 - 0.18;
-const throwDistance = 8.6;
+const throwDistance = 8.6 + extraVerge;
 const tilt = Math.atan2(drop, throwDistance);
 const size = 384;
 // One shared irradiance map, generated only during night stage preparation.

@@ -293,6 +293,11 @@ export function Speedometer({
             <stop offset=".26" stopColor="#fa82ca" />
             <stop offset=".48" stopColor="var(--accent)" />
           </linearGradient>
+          <linearGradient id="rally-redline" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="65" y2="104">
+            <stop stopColor="#ff9844" />
+            <stop offset=".48" stopColor="#ff493f" />
+            <stop offset="1" stopColor="#ff174c" />
+          </linearGradient>
           <linearGradient id="rally-turn" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="19" y2="59">
             <stop stopColor="var(--accent)" />
             <stop offset=".48" stopColor="#ffbc48" />
@@ -312,21 +317,29 @@ export function Speedometer({
         <path
           d={dial}
           pathLength="100"
-          stroke="var(--accent)"
+          stroke="url(#rally-redline)"
           strokeWidth="4"
-          strokeDasharray="0 85 15 0"
+          opacity=".55"
+          strokeDasharray="0 89 11 0"
         />
         <path
           d={dial}
           pathLength="100"
-          stroke={stats.rpm > 6400 ? "#ffffff" : "url(#rally-revs)"}
+          stroke="url(#rally-revs)"
           strokeWidth="5"
           strokeDasharray="100"
-          strokeDashoffset={100 - (100 * stats.rpm) / 7400}
+          strokeDashoffset={100 - Math.min(89, (100 * stats.rpm) / 7400)}
+        />
+        <path
+          d={dial}
+          pathLength="100"
+          stroke="url(#rally-redline)"
+          strokeWidth={stats.limited ? 8 : 6}
+          strokeDasharray={`0 89 ${stats.limited ? 11 : Math.max(0, (100 * stats.rpm) / 7400 - 89)} 100`}
         />
       </svg>
       {stats.gear !== undefined && (
-        <b className={styles.gear} data-limit={stats.rpm > 6600}>
+        <b className={styles.gear} data-limit={stats.limited || stats.rpm >= 6600}>
           {stats.gear}
         </b>
       )}

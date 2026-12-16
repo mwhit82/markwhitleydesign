@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import { species } from "./wildlife";
 import { stageCalls } from "./navigation";
@@ -166,7 +167,7 @@ export function placeScenery(
     if (
       Math.abs(x + 89 * extent) < 5 + r ||
       world.atmosphere.reserved(x, z) ||
-      index.nearest(x, z).distance < 7.8 + r
+      index.nearest(x, z).distance < extraVerge + 7.8 + r
     )
       return false;
     if (occupied.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + r) ** 2))
@@ -209,8 +210,8 @@ export function placeScenery(
       add("workshop", tx, tz, 1, yaw);
       add("windsock", tx + 2.4 * Math.cos(yaw), tz - 2.4 * Math.sin(yaw), 1, 0);
     }
-    const x = start.x + Math.cos(yaw) * side * 9.8,
-      z = start.z - Math.sin(yaw) * side * 9.8;
+    const x = start.x + Math.cos(yaw) * side * (9.8 + extraVerge),
+      z = start.z - Math.sin(yaw) * side * (9.8 + extraVerge);
     if (!clear(x, z, 1.8)) continue;
     add("fence", x, z, 0.98, yaw + Math.PI / 2);
     add(
@@ -239,7 +240,7 @@ export function placeScenery(
     const x = center.x + side * Math.cos(angle) * bay,
       z = center.z - side * Math.sin(angle) * bay;
     if (
-      index.nearest(x, z).distance > 8 &&
+      index.nearest(x, z).distance > extraVerge + 8 &&
       (!world.selection?.tour ||
         world.atmosphere.layout.approach
           .getPoints(12)
@@ -257,8 +258,8 @@ export function placeScenery(
       yaw = Math.atan2(q.x - p.x, q.z - p.z);
     const side = random() > 0.5 ? 1 : -1;
     const at = (offset: number, along: number) => [
-      p.x + side * Math.cos(yaw) * offset + Math.sin(yaw) * along,
-      p.z - side * Math.sin(yaw) * offset + Math.cos(yaw) * along,
+      p.x + side * Math.cos(yaw) * (offset + extraVerge) + Math.sin(yaw) * along,
+      p.z - side * Math.sin(yaw) * (offset + extraVerge) + Math.cos(yaw) * along,
     ];
     const [hx, hz] = at(16, 0);
     if (i % 3 === 1 && clear(hx, hz, 4.5)) add("workshop", hx, hz, 1, yaw);
@@ -290,7 +291,7 @@ export function placeScenery(
     for (let k = 0; k < 6; k++) {
       const [fx, fz] = at(10.34 + random() * 0.7, k * 0.59 - 1.45);
       if (
-        index.nearest(fx, fz).distance > 7.6 &&
+        index.nearest(fx, fz).distance > extraVerge + 7.6 &&
         !world.atmosphere.reserved(fx, fz)
       )
         add("fan", fx, fz, 0.9 + random() * 0.16, yaw - (side * Math.PI) / 2);
@@ -313,8 +314,8 @@ export function placeScenery(
         b = world.points[i + 4];
       const yaw = Math.atan2(b.x - a.x, b.z - a.z);
       // Outside bank, facing back towards the approach.
-      const x = p.x + side * 9.4 * Math.cos(yaw),
-        z = p.z - side * 9.4 * Math.sin(yaw);
+      const x = p.x + side * (9.4 + extraVerge) * Math.cos(yaw),
+        z = p.z - side * (9.4 + extraVerge) * Math.sin(yaw);
       if (!clear(x, z, 1.21)) continue;
       const angle = yaw + Math.PI - side * 0.45;
       place("bend", { x, y: height(x, z), z, angle, size: 1, tint: side });
@@ -333,7 +334,7 @@ export function placeScenery(
       const first = Math.sin(i * 2.31) > 0 ? 1 : -1;
       for (const side of [first, -first]) {
         let placed = false;
-        const distance = side * (8.35 + radius + 0.36 * Math.sin(i));
+        const distance = side * (extraVerge + 8.35 + radius + 0.36 * Math.sin(i));
         for (let j = 0; j < (wall ? 4 : village ? 2 : 1); j++) {
           const offset = j * (wall ? 3.96 : 7.26);
           const x = p.x + c * distance + s * offset,
@@ -455,13 +456,13 @@ export function placeScenery(
       q = world.points[i + 1],
       yaw = Math.atan2(q.x - p.x, q.z - p.z);
     const side = random() < 0.5 ? -1 : 1;
-    const d = snowy ? 7.1 + random() * 0.8 : 10 + random() * 3.6;
+    const d = extraVerge + (snowy ? 7.1 + random() * 0.8 : 10 + random() * 3.6);
     const x = p.x + side * Math.cos(yaw) * d,
       z = p.z - side * Math.sin(yaw) * d;
     if (snowy) {
       if (
         !world.atmosphere.reserved(x, z) &&
-        index.nearest(x, z).distance > 7 &&
+        index.nearest(x, z).distance > extraVerge + 7 &&
         !occupied.some(
           (o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.8) ** 2,
         )
@@ -475,11 +476,11 @@ export function placeScenery(
       p = world.points[k],
       q = world.points[k + 1];
     const a = Math.atan2(q.x - p.x, q.z - p.z);
-    const d = (random() < 0.5 ? 1 : -1) * (6.42 + random() ** 1.8 * 10);
+    const d = (random() < 0.5 ? 1 : -1) * (extraVerge + 6.42 + random() ** 1.8 * 10);
     const x = p.x + d * Math.cos(a),
       z = p.z - d * Math.sin(a);
     if (
-      index.nearest(x, z).distance < 6.3 ||
+      index.nearest(x, z).distance < extraVerge + 6.3 ||
       world.atmosphere.reserved(x, z) ||
       bank.some((b) => (x - b.x) ** 2 + (z - b.z) ** 2 < 2.8)
     )

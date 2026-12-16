@@ -1,3 +1,4 @@
+import { extraVerge } from "../rally-core/course-width";
 import * as T from "three";
 import { valueNoise, randomSource } from "./noise";
 import {
@@ -151,7 +152,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
       ? 0
       : outer > 96
         ? outer - 70
-        : near!.distance;
+        : Math.max(0, near!.distance - extraVerge);
     const slope = T.MathUtils.smoothstep(clearance, 8, 24);
     const hum =
       0.6 +
@@ -208,7 +209,7 @@ export function* buildTerrain(world: TerrainWorld, base: T.Mesh, stage: Biome) {
     if (mountain && grade > 0 && near) {
       // Carry the road bench into the hillside. The last few metres meet
       // the valley floor at different distances on either side of the road.
-      const taper = 1 - T.MathUtils.smoothstep(near.distance, 6, 25 + crag * 3);
+      const taper = 1 - T.MathUtils.smoothstep(near.distance - extraVerge, 6, 25 + crag * 3);
       height += Math.max(0, grade * 0.88 - 0.45) * taper;
     }
     // Carve a level terrace under buildings so the uphill face cannot

@@ -20,7 +20,7 @@ export class SurfaceEffects {
  private object=new T.Object3D();private previous=new T.Vector3();private hasPrevious=false;
  mud=0;snow=0;
  private selection:StageSelection;
- constructor(selection:StageSelection,points:T.Vector3[],private reduced:boolean,private routePoints:T.Vector3[]=points,private ramps:Ramp[]=legacyRamps,seasonal=false){
+ constructor(selection:StageSelection,points:T.Vector3[],private reduced:boolean,private routePoints:T.Vector3[]=points,private ramps:Ramp[]=legacyRamps,seasonal=false,bridges:readonly T.Vector3[]=[]){
   this.selection=selection;
   this.group.name="surface-effects";
   const material=new T.MeshBasicMaterial({color:selection.stage==='alpine'?'#667f85':'#51402c',transparent:true,depthWrite:false,opacity:.32,polygonOffset:true,polygonOffsetFactor:-1});
@@ -39,19 +39,15 @@ export class SurfaceEffects {
    const geo=new T.CircleGeometry(1,18),mat=new T.MeshStandardMaterial({color:'#7d9b9d',roughness:.12,metalness:.15,transparent:true,opacity:.65,depthWrite:false});
    // Sample flat stretches on both sides of the racing line. Keep classic
    // puddles unchanged and cap V2 water meshes even on long sandbox routes.
-   const sites=seasonal ? Array.from({length:34},(_,i)=>Math.round((i+1)*650/35)) : [83,197,395,427,592];
+   const sites=seasonal ? wetSites(points,this.ramps,bridges) : [83,197,395,427,592];
    for(const index of sites){
-    if(seasonal && (this.puddles.length>=10 || Math.abs(index-Math.round(index*18/650)*650/18)<5))continue;
-    if(rampHeight(index,this.ramps)>.05)continue;
-    // The water is a flat sheet. Keep its full footprint off the incline.
-    if(seasonal && this.ramps.some(r=>points[index].distanceTo(points[r.index])<16))continue;
-    const p=points[index],next=points[index+1],a=Math.atan2(next.x-p.x,next.z-p.z),side=index%2?1:-1;
-    const offset=seasonal?1.1+2.2*Math.abs(Math.sin(index)):1;
+    if(!seasonal && rampHeight(index,this.ramps)>.05)continue;
+    const p=points[index],next=points[index+1],a=Math.atan2(next.x-p.x,next.z-p.z);
+    const side=index%2?1:-1;
+    const offset=seasonal ? .75+2.55*Math.abs(Math.sin(index*.73)) : 1;
     const x=p.x+Math.cos(a)*side*offset,z=p.z-Math.sin(a)*side*offset;
-    if(seasonal && (rampHeight(index-6,this.ramps)>.03 || rampHeight(index+6,this.ramps)>.03 ||
-      this.puddles.some(pool=>(pool.x-x)**2+(pool.z-z)**2<28**2)))continue;
-    const rx=seasonal?1.45+1.8*Math.abs(Math.sin(index*.39)):4;
-    const rz=seasonal?2.45+2.7*Math.abs(Math.cos(index*.74)):5.2;
+    const rx=seasonal?2.05+1.45*Math.abs(Math.sin(index*.39)):4;
+    const rz=seasonal?2.85+2.45*Math.abs(Math.cos(index*.74)):5.2;
     const mesh=new T.Mesh(geo,mat);mesh.rotation.set(-Math.PI/2,0,a);mesh.scale.set(rx,rz,1);mesh.position.set(x,.065,z);mesh.renderOrder=1;this.group.add(mesh);this.puddles.push({x,z,y:.065,radius:rz,angle:a,rx,rz});
    }
   }
@@ -131,4 +127,35 @@ export function createSnow(length=4.1){
 export function createKartCoating(snow:boolean){
  const mesh=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:snow?'#edf1e9':'#6b5840',roughness:1,transparent:true,opacity:0,depthWrite:false}),24);mesh.name=snow?'car-snow':'car-mud';const o=new T.Object3D();
  for(let i=0;i<24;i++){if(i<12)o.position.set((i%4-1.5)*.32,.86,1+(Math.floor(i/4)-1)*.2);else o.position.set(i%2?.85:-.85,.94,((i-12)%6-2.5)*.24);o.scale.set(.14,.025,.12);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);}return mesh;
+}
+
+// Try one flat patch per tenth before filling gaps on mountain stages.
+// Distance checks use world space so the other side of a hairpin counts.
+function wetSites(points:T.Vector3[], ramps:Ramp[], bridges:readonly T.Vector3[]) {
+ const end=points.length-1;
+ const sites:number[]=[];
+ const elevated=points.filter((_,i)=>rampHeight(i,ramps)>.03);
+ const candidates:number[]=[];
+ for(let i=13;i<end-15;i+=3){
+  const p=points[i];
+  if(Math.abs(i-Math.round(i*18/end)*end/18)<5)continue;
+  if(bridges.some(b=>b.distanceToSquared(p)<14**2))continue;
+  if(elevated.some(q=>q.distanceToSquared(p)<6.5**2))continue;
+  candidates.push(i);
+ }
+ for(const spacing of [28,19]){
+  for(let sector=0;sector<10 && sites.length<10;sector++){
+   const middle=(sector+.5)*end/10;
+   let best=-1;
+   for(const i of candidates){
+    const distance=Math.abs(i-middle);
+    if(spacing===28 && distance>end/20)continue;
+    if(best>=0 && distance>=Math.abs(best-middle))continue;
+    if(sites.some(j=>points[j].distanceToSquared(points[i])<spacing**2))continue;
+    best=i;
+   }
+   if(best>=0)sites.push(best);
+  }
+ }
+ return sites.sort((a,b)=>a-b);
 }

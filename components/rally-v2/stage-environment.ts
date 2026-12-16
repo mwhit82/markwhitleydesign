@@ -122,7 +122,7 @@ export class StageEnvironment {
       for (let i = 0; i < this.pools.length; i++) {
         const { face, rx, rz } = this.pools[i],
           pool = this.fx.puddles[i];
-        const spread = 0.73 + 0.27 * this.moisture.value;
+        const spread = 0.86 + 0.14 * this.moisture.value;
         pool.rx = rx * spread;
         pool.radius = pool.rz = rz * spread;
         face.scale.set(pool.rx, pool.rz, 1);

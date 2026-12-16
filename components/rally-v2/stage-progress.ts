@@ -1,3 +1,4 @@
+import { gateRadius } from "../rally-core/course-width";
 import { firstSplit, secondSplit } from "./sector-layout";
 import {
   advanceCheckpoints,
@@ -51,6 +52,9 @@ export class StageProgress {
       from,
       to,
       time,
+      false,
+      false,
+      gateRadius,
     );
     this.checkpoint = passage.cursor;
     if (passage.events.length) {

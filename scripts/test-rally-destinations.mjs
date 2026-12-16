@@ -361,3 +361,25 @@ test("Medals use hundredths, separate tiers, and the correct sector durations", 
   notices.tick(2.1);
   assert.equal(notices.items.length, 0);
 });
+
+test("Caldera Pass distributes rain across both halves and clears bridges", async () => {
+  const { SurfaceEffects } = await load("components/rally-core/surface-effects");
+  const { selectRamps } = await load("components/rally-core/jumps");
+  const { climbs } = await load("components/rally-v2/landmarks");
+  const { bridgeIndices } = await load("components/rally-v2/scenery");
+  const { releaseVisual } = await load("components/rally-core/visual-resources");
+  const course = presets.Japan;
+  const points = stagePoints(course);
+  const ramps = selectRamps(points, course);
+  ramps.push(...climbs(points, course, ramps));
+  const bridges = bridgeIndices(points, () => false).map(i => points[i]);
+  const fx = new SurfaceEffects(course, points, true, points, ramps, true, bridges);
+  assert.equal(fx.puddles.length, 10);
+  for (const half of [points.slice(0, 320), points.slice(320)]) {
+    const pools = fx.puddles.filter(q => half.some(p => Math.hypot(p.x-q.x,p.z-q.z) < 4));
+    assert.ok(pools.length >= 4);
+  }
+  for (const pool of fx.puddles)
+    for (const p of bridges) assert.ok(Math.hypot(p.x-pool.x,p.z-pool.z) > 10);
+  releaseVisual(fx.group);
+});
