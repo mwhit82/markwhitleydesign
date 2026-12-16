@@ -71,8 +71,10 @@ export class StageSession {
     this.loading = true;
     w.callbacks.vehicleLoading?.(true);
     try {
+      const timing = w.performanceSession?.newStage();
+      const work = this.mount();
       const mounted = await runStageWork(
-        this.mount(),
+        timing ? timing.measure(work) : work,
         current,
         (phase) => w.callbacks.preparation?.(phase),
         (elapsed, longest) => w.performanceSession?.built(elapsed, longest),

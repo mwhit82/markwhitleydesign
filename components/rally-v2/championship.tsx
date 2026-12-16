@@ -20,6 +20,7 @@ export type Briefing = {
   status: "loading" | "ready" | "failed";
 };
 type Props = {
+  diagnostics?: import("./session-performance").SessionPerformance;
   times: number[];
   previous?: number[];
   status?: Briefing["status"];
@@ -55,6 +56,7 @@ function gap(seconds: number) {
   return (seconds > 0 ? "+" : "") + seconds.toFixed(2) + "s";
 }
 export function Championship({
+  diagnostics,
   times,
   previous,
   status,
@@ -67,6 +69,8 @@ export function Championship({
   keptTime,
   retryStage,
 }: Props) {
+  const [copy, setCopy] = useState("Copy report");
+  const [manual, setManual] = useState("");
   const [comparison, setComparison] = useState<{
     now: Split;
     change: number;
@@ -169,8 +173,25 @@ export function Championship({
                     " · " +
                     timeNames[timeOfDay(stage)]}
             </b>
+            {complete && !board && diagnostics && (
+              <button className={s.copyReport} onClick={async () => {
+                const text = diagnostics.tourReport() || diagnostics.report();
+                if (!text) return setCopy("No data");
+                try {
+                  await navigator.clipboard.writeText(text);
+                  setCopy("Copied ✓");
+                } catch {
+                  setManual(text);
+                  setCopy("Select below");
+                }
+              }} aria-live="polite">{copy}</button>
+            )}
             <strong>{formatTime(sum)}</strong>
           </div>
+          {manual && !board && (
+            <textarea readOnly aria-label="Championship report" value={manual}
+              onFocus={e => e.currentTarget.select()} />
+          )}
           {!board && (
             <div className={s.pace} aria-live="polite">
               {!complete && (

@@ -100,9 +100,18 @@ export class RacePreparation {
     await Promise.all([model, presentation?.ready]);
     if (cancelled()) return;
     world.callbacks.preparation?.("Preparing ghost and sound…");
-    await Promise.allSettled([ghosts.prepare(), world.ensureAudio()]);
+    const timing = world.performanceSession?.timings;
+    const markGhost = timing?.timer("ghost");
+    const ghost = ghosts.prepare();
+    const markAudio = timing?.timer("audio");
+    const audio = world.ensureAudio();
+    await Promise.allSettled([
+      markGhost ? ghost.finally(markGhost) : ghost,
+      markAudio ? audio.finally(markAudio) : audio,
+    ]);
     if (cancelled()) return;
     world.callbacks.preparation?.("Warming lights and materials…");
+    const texturesDone = timing?.timer("texture upload");
     const textures = new Set<T.Texture>();
     const materials = new Set<T.Material>();
     const collect = (value: unknown) => {
@@ -144,11 +153,16 @@ export class RacePreparation {
     world.checkpointEffects.warm(world.renderer);
     const reduced = world.miniature?.low;
     presentation?.warmEffects(world);
+    texturesDone?.();
+    const compiled = timing?.timer("shaders");
     await world.renderer.compileAsync(world.scene, world.camera);
+    compiled?.();
     if (cancelled()) return;
     presentation?.warmStart(world, world.checkpointEffects);
 
+    const calibrated = timing?.timer("calibration");
     await world.miniature?.calibrate?.(cancelled);
+    calibrated?.();
     if (cancelled()) return;
     // Calibration can enable reflections that were skipped in the garage.
     if (reduced && !world.miniature.low) {

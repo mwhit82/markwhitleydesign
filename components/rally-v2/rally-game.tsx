@@ -247,6 +247,7 @@ function RallyGame() {
                 // Only fetch the next photograph. Never construct a second world in a race.
                 const location=destination(api.current.selection);
                 const stage=locations.findIndex(l=>l.name===location?.name);
+                if (stage >= 0) api.current.performanceSession?.championshipStage(stage + 1);
                 const next=locations[stage+1];
                 if(next && !window.matchMedia("(prefers-reduced-data: reduce)").matches){
                   const photo=new Image();
@@ -258,6 +259,7 @@ function RallyGame() {
               if (api.current) results.start(api.current, championship.current, retryLeg.current);
             },
             finish: (...args) => {
+              api.current?.performanceSession?.finish();
               if (api.current)
                 results.finish(api.current, alias.current, ...args);
             },
@@ -983,6 +985,7 @@ function RallyGame() {
         )}
         {finale && report && (
           <Championship
+            diagnostics={performanceVisible ? api.current?.performanceSession : undefined}
             times={report.times}
             saving={save?.status === "saving"}
             previous={report.previous}
@@ -1098,6 +1101,8 @@ function RallyGame() {
             close={() => setEvents(false)}
             launch={(stage, car, cup) => {
               setEvents(false);
+              if (cup && destination(stage)?.name === locations[0].name)
+                api.current?.performanceSession?.newTour();
               changeStage(stage, { car, cup });
             }}
           />
@@ -1277,7 +1282,8 @@ function RallyGame() {
                   <details className={styles.frameReport}>
                     <summary>Race performance</summary>
                     <p>
-                      Last 12 runs, newest first. P95 is the frame time 95% of
+                      Championship stages appear first, followed by other recent runs.
+                      P95 is the frame time 95% of
                       frames met. Stalls took over 50 ms. Lean shows the share
                       of frames with reduced effects. Stopping diagnostics or
                       leaving the page clears the report.

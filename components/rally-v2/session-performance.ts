@@ -1,5 +1,11 @@
 import type { WebGLRenderer } from "three";
 
+import {
+  BrowserProbes,
+  StageTimings,
+  type SlowFrame,
+} from "./performance-probes";
+
 type Load = Pick<WebGLRenderer, "info" | "domElement">;
 // Snapshot the work submitted before a slow interval. A new program count
 // signals new shader programs, not a measurement of driver compile time.
@@ -16,6 +22,9 @@ class FrameContext {
   audio = "";
   pendingAudio = "";
   gap = 0;
+  weather = 0;
+  wake = 0;
+  shadows = false;
 
   describe() {
     return [
@@ -24,27 +33,49 @@ class FrameContext {
       this.changed && "scenery update",
       this.added && "+" + this.added + " shader programs",
       this.audio,
+      this.weather && this.weather + " weather particles",
+      this.wake && this.wake + " wake instances",
+      this.shadows && "shadows",
       "CPU " + this.cpu.toFixed(1) + "ms",
-    ].filter(Boolean).join(", ");
+    ]
+      .filter(Boolean)
+      .join(", ");
   }
 }
 
 // Opt-in only. Retain fixed-size histograms, never a trace of player inputs.
 class RunFrames {
-  private slow: { at: number; ms: number; detail: string }[] = [];
+  private slow: SlowFrame[] = [];
+  private weather = 0;
+  private wake = 0;
+  private revisions = 0;
+  private shadows = false;
+  private resources = "";
+  private heap = "";
+  private firstHeap = "";
+  private firstResources = "";
+  private sampleHeap() {
+    const bytes = (
+      performance as Performance & { memory?: { usedJSHeapSize: number } }
+    ).memory?.usedJSHeapSize;
+    return bytes ? Math.round(bytes / 1048576) + " MiB" : "";
+  }
+  private lastHeapSample = -1;
   private bins = new Uint32Array(501);
   private draws = 0;
   private triangles = 0;
   private peakCalls = 0;
   private peakTriangles = 0;
+  private lastTextures = 0;
+  private lastGeometries = 0;
   private textures = 0;
   private geometries = 0;
   private gpuPeak = 0;
   private leanFrames = 0;
   private width = 0;
   private height = 0;
-  private severe=0;
-  private missed=0;
+  private severe = 0;
+  private missed = 0;
   private peakAt = 0;
   private initial = "";
   private startupPeak = 0;
@@ -56,7 +87,11 @@ class RunFrames {
   changes = 0;
   profile = "";
   first = "";
-  constructor(readonly stage: string, readonly launch: string) {}
+  constructor(
+    readonly stage: string,
+    readonly launch: string,
+    private browser: BrowserProbes,
+  ) {}
 
   add(
     dt: number,
@@ -71,10 +106,31 @@ class RunFrames {
     // RAF timestamps can hide a delayed callback. Keep these wall-clock
     // gaps separate from the game's presentation cadence and physics.
     const delay = Math.max(ms, context?.gap ?? 0, context?.cpu ?? 0);
-    if (context && delay >= 32 && (this.slow.length < 5 || delay > this.slow[4].ms)) {
-      this.slow.push({at: this.seconds, ms: delay, detail: context.describe()});
-      this.slow.sort((a,b) => b.ms - a.ms);
+    if (
+      context &&
+      delay >= 32 &&
+      (this.slow.length < 5 || delay > this.slow[4].ms)
+    ) {
+      const frame = {
+        at: this.seconds,
+        ms: delay,
+        detail: context.describe(),
+        events: [],
+      };
+      this.browser.track(
+        frame,
+        context.started - (context.gap || ms),
+        context.started,
+      );
+      this.slow.push(frame);
+      this.slow.sort((a, b) => b.ms - a.ms);
       if (this.slow.length > 5) this.slow.pop();
+    }
+    if (context) {
+      this.weather = Math.max(this.weather, context.weather);
+      this.wake = Math.max(this.wake, context.wake);
+      this.shadows ||= context.shadows;
+      if (context.changed) this.revisions++;
     }
     if (ms > this.peak) this.peakAt = this.seconds;
     if (!this.frames && reason)
@@ -82,6 +138,21 @@ class RunFrames {
     if (this.seconds < 5) this.startupPeak = Math.max(this.startupPeak, ms);
     if (load) {
       const { render, memory } = load.info;
+      if (Math.floor(this.seconds) !== this.lastHeapSample) {
+        this.lastHeapSample = Math.floor(this.seconds);
+        this.heap = this.sampleHeap();
+        this.firstHeap ||= this.heap;
+      }
+      if (
+        !this.frames ||
+        this.lastTextures !== memory.textures ||
+        this.lastGeometries !== memory.geometries
+      ) {
+        this.lastTextures = memory.textures;
+        this.lastGeometries = memory.geometries;
+        this.resources = memory.textures + "/" + memory.geometries;
+        this.firstResources ||= this.resources;
+      }
       this.draws += render.calls;
       this.triangles += render.triangles;
       this.peakCalls = Math.max(this.peakCalls, render.calls);
@@ -107,8 +178,8 @@ class RunFrames {
     this.frames++;
     this.seconds += dt;
     this.bins[Math.min(500, Math.round(ms))]++;
-    if(ms>33.4)this.missed++;
-    if(ms>100)this.severe++;
+    if (ms > 33.4) this.missed++;
+    if (ms > 100) this.severe++;
     if (ms > 50) this.stalls++;
     this.peak = Math.max(ms, this.peak);
     if (this.profile && this.profile !== profile) this.changes++;
@@ -116,9 +187,24 @@ class RunFrames {
     this.profile = profile;
   }
 
-  summary() {
+  get memory() {
+    return this.resources + (this.heap ? " (" + this.heap + ")" : "");
+  }
+
+  get worst() {
+    const slow = this.slow[0];
+    return slow
+      ? { ms: slow.ms, at: slow.at, detail: slow.detail }
+      : { ms: this.peak, at: this.peakAt, detail: "" };
+  }
+
+  get p95() {
     let left = Math.ceil(this.frames * 0.95);
-    const p95 = this.bins.findIndex((count) => (left -= count) <= 0);
+    return this.bins.findIndex((count) => (left -= count) <= 0);
+  }
+
+  summary() {
+    const p95 = this.p95;
     const quality = this.changes
       ? this.first +
         " → " +
@@ -158,10 +244,24 @@ class RunFrames {
               this.textures +
               ", geometries " +
               this.geometries,
+            "textures/geometries " +
+              this.firstResources +
+              " → " +
+              this.resources,
+            "JS heap " +
+              (this.heap ? this.firstHeap + " → " + this.heap : "unavailable"),
+            "peak weather particles " +
+              this.weather +
+              ", wake instances " +
+              this.wake +
+              ", scenery updates " +
+              this.revisions +
+              ", shadow map " +
+              (this.shadows ? "on" : "off"),
             "sampled GPU peak " +
               (this.gpuPeak ? this.gpuPeak.toFixed(1) + " ms" : "unavailable"),
             "lean " + Math.round((100 * this.leanFrames) / this.frames) + "%",
-            "over 33/100 ms "+this.missed+"/"+this.severe,
+            "over 33/100 ms " + this.missed + "/" + this.severe,
             "peak at " + this.peakAt.toFixed(1) + "s",
             ...(this.initial ? [this.initial] : []),
             ...this.transitions,
@@ -170,15 +270,59 @@ class RunFrames {
             .join("")
         : "") +
       this.launch +
-      this.slow.map(({at, ms, detail}) =>
-        " · slow " + at.toFixed(2) + "s " + Math.round(ms) + "ms (" + detail + ")"
-      ).join("")
+      this.slow
+        .map(
+          ({ at, ms, detail, events }) =>
+            " · slow " +
+            at.toFixed(2) +
+            "s " +
+            Math.round(ms) +
+            "ms (" +
+            [detail, ...events].join(", ") +
+            ")",
+        )
+        .join("")
     );
   }
 }
 
 export class SessionPerformance {
   private runs: RunFrames[] = [];
+  private browser = new BrowserProbes();
+  private tour = new Map<number, RunFrames>();
+  private leg = 0;
+  private attempts = new Map<number, number>();
+  timings = new StageTimings();
+
+  newStage() {
+    this.setup = "";
+    this.timings = new StageTimings();
+    return this.timings;
+  }
+
+  newTour() {
+    this.tour.clear();
+    this.attempts.clear();
+  }
+
+  championshipStage(leg: number) {
+    this.leg = leg;
+    this.attempts.set(leg, (this.attempts.get(leg) ?? 0) + 1);
+  }
+
+  finish() {
+    if (this.leg && this.current) this.tour.set(this.leg, this.current);
+  }
+
+  environment(weather: number, wake: number, shadows: boolean) {
+    this.frame.weather = weather;
+    this.frame.wake = wake;
+    this.frame.shadows = shadows;
+  }
+
+  dispose() {
+    this.browser.dispose();
+  }
   private current?: RunFrames;
   private skip = true;
   private setup = "";
@@ -221,8 +365,12 @@ export class SessionPerformance {
       this.countdownGaps.push(Math.round(f.gap));
     } else if (phase === "go") {
       const gaps = [...this.countdownGaps, Math.round(f.gap)];
-      this.launch = " · countdown → GO gaps " + gaps.join("/") +
-        " ms · GO (" + f.describe() + ")";
+      this.launch =
+        " · countdown → GO gaps " +
+        gaps.join("/") +
+        " ms · GO (" +
+        f.describe() +
+        ")";
     }
   }
 
@@ -242,6 +390,7 @@ export class SessionPerformance {
     this.skip = true;
   }
   start() {
+    this.leg = 0;
     this.current = undefined;
     this.interrupt();
   }
@@ -262,14 +411,104 @@ export class SessionPerformance {
     }
     if (!Number.isFinite(dt) || dt <= 0) return;
     if (!this.current) {
-      this.current = new RunFrames(stage + this.setup, this.launch);
+      this.current = new RunFrames(
+        stage + this.setup + this.timings.describe(),
+        this.launch,
+        this.browser,
+      );
       this.runs.unshift(this.current);
       if (this.runs.length > 12) this.runs.pop();
     }
     this.current.add(dt, profile, load, gpu, lean, reason, this.frame);
   }
 
+  private support() {
+    return (
+      "Browser events " + (this.browser.support.join(", ") || "unavailable")
+    );
+  }
+
+  tourReport() {
+    this.browser.flush();
+    const legs = [...this.tour].sort(([a], [b]) => a - b);
+    if (!legs.length) return "";
+    const lines = [
+      "World tour · " +
+        legs.length +
+        "/7 stages captured · latest finish per stage",
+      this.support() + " · events overlapping slow frames only",
+      "End textures/geometries (sampled JS heap where available) " +
+        legs.map(([n, r]) => n + "=" + r.memory).join(" → "),
+    ];
+    const first = legs[0][1],
+      last = legs[legs.length - 1][1];
+    if (legs.length > 1) {
+      lines.push(
+        "First → last · p95 " +
+          first.p95 +
+          " → " +
+          last.p95 +
+          " ms · fps " +
+          Math.round(first.frames / first.seconds) +
+          " → " +
+          Math.round(last.frames / last.seconds) +
+          " · quality " +
+          first.profile +
+          " → " +
+          last.profile,
+      );
+    }
+    lines.push(
+      "Stalls " +
+        legs.reduce((n, [, r]) => n + r.stalls, 0) +
+        " · p95 by stage (ms) " +
+        legs.map(([, r]) => r.p95).join(" → "),
+    );
+    lines.push(
+      "Worst intervals",
+      ...[...legs]
+        .sort((a, b) => b[1].worst.ms - a[1].worst.ms)
+        .slice(0, 3)
+        .map(([n, r]) => {
+          const { at, ms, detail } = r.worst;
+          return (
+            "#" +
+            n +
+            " " +
+            r.stage.split(" · ")[0] +
+            " " +
+            Math.round(ms) +
+            "ms at " +
+            at.toFixed(2) +
+            "s" +
+            (detail ? " · " + detail : "")
+          );
+        }),
+    );
+    return lines
+      .concat(
+        legs.map(
+          ([n, r]) =>
+            "#" +
+            n +
+            " (" +
+            this.attempts.get(n) +
+            " start" +
+            (this.attempts.get(n) === 1 ? "" : "s") +
+            ") " +
+            r.summary(),
+        ),
+      )
+      .join("\n");
+  }
+
   report() {
-    return this.runs.map((run) => run.summary()).join("\n");
+    const tour = this.tourReport();
+    const completed = new Set(this.tour.values());
+    const other = this.runs.filter((r) => !completed.has(r));
+    if (tour) return [tour, ...other.map((r) => r.summary())].join("\n");
+    return other
+      .map((run) => run.summary() + " · " + this.support())
+      .join("\n");
   }
 }

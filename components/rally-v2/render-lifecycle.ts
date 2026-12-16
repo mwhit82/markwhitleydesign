@@ -42,6 +42,7 @@ export class RenderLifecycle {
     const generation = this.generation;
     const isCurrent = () =>
       generation === this.generation && !w.disposed && w.mode === "garage";
+    const finished = w.performanceSession?.timings.timer("scenery + foliage");
     this.ready = this.library(isCurrent)
       .then((lib) => {
         if (!lib) return;
@@ -73,6 +74,7 @@ export class RenderLifecycle {
       .catch(() => {
         if (isCurrent()) w.host.dataset.scenery = "fallback";
       });
+    if (finished) void this.ready.then(finished);
   }
 
   clear() {

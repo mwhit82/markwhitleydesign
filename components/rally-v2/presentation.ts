@@ -152,6 +152,10 @@ export class SeasonalPresentation {
     this.guide = yield* seasonalRoad(ctx, points, s, s.stage);
     return true;
   }
+  get wakeInstances() {
+    const mesh = this.environment.wake?.mesh;
+    return mesh?.visible ? mesh.count : 0;
+  }
   get hasWake() {
     return !!this.environment.wake;
   }
@@ -266,6 +270,7 @@ export class SeasonalPresentation {
     );
     yield "Preparing paint and reflections";
     const { lamps, span, towers } = rig;
+    if (w.performanceSession) w.performanceSession.timings.towers = towers.length;
     const finish = this.car.prepareFinish(
       w.selection,
       stage,

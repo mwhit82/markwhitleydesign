@@ -85,6 +85,7 @@ export class RenderPipeline {
   showPerformance(enabled: boolean, silent = false) {
     this.counter?.remove();
     this.counter = undefined;
+    this.performanceSession?.dispose();
     this.performanceSession = enabled ? new SessionPerformance() : undefined;
     this.performanceStage = "";
     if (!enabled || silent) return;

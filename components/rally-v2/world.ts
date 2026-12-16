@@ -531,6 +531,12 @@ export class RallyWorld {
       this.captureFrame?.();
       this.vehicles.afterRender();
       if (diagnostics && (this.mode === "race" || this.mode === "countdown")) {
+        const weather = this.precipitation?.object;
+        diagnostics.environment(
+          weather?.visible ? weather.geometry.drawRange.count / (weather instanceof T.LineSegments ? 2 : 1) : 0,
+          this.presentation.wakeInstances,
+          this.renderer.shadowMap.enabled,
+        );
         diagnostics.endFrame(
           performance.now(),
           !!this.ghostCar?.visible,

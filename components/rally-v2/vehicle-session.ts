@@ -82,6 +82,7 @@ export class VehicleSession {
     this.waitingForCarFrame = false;
     fallback.visible = false;
     w.callbacks.vehicleLoading?.(true);
+    const loaded = w.performanceSession?.timings.timer("vehicle");
     let model: T.Group | undefined;
     try {
       model = await this.load(index, current);
@@ -109,6 +110,7 @@ export class VehicleSession {
     } finally {
       if (model && model !== w.vehicle) w.release(model);
       if (!w.disposed && generation === this.generation) {
+        loaded?.();
         this.loading = false;
         w.vehicle.visible = true;
         this.waitingForCarFrame = true;

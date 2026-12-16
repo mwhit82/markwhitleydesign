@@ -88,6 +88,12 @@ try {
       ),
     });
   });
+  // Exercise the actual copy action without touching the system clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text) => { window.tourCopy = text; } },
+    });
+  });
   await page.goto(`http://127.0.0.1:${port}/playground/rally-v2?diagnostics=1`);
   const click = (name) => page.getByRole("button", { name }).first().click();
   const launch = page.locator("[data-start-cue]:enabled");
@@ -118,7 +124,7 @@ try {
                 clean: w.cleanRun,
                 gates: w.checkpoint,
                 total: w.checkpoints.length,
-                metrics: w.performanceSession.report().split("\n")[0],
+                metrics: w.performanceSession.tourReport().split("\n").at(-1),
               });
               return;
             }
@@ -167,6 +173,16 @@ try {
     }
   }
   await page.getByLabel("Championship complete", { exact: true }).waitFor();
+  await click(/^Copy report$/);
+  const report = await page.evaluate(() => window.tourCopy);
+  assert.match(report, /7\/7 stages captured/);
+  assert.match(report, /First → last/);
+  assert.match(report, /Worst intervals/);
+  for (const field of ["load ms", "scenery + foliage", "vehicle ", "audio ",
+    "shaders ", "peak weather particles", "countdown → GO"]) {
+    assert.equal(report.split(field).length - 1, 7, field);
+  }
+  assert.doesNotMatch(report, /https?:\/\//);
   await click(/Standings/);
   await click(/Back to tour/);
   await click(/Japan stage details/);

@@ -393,3 +393,91 @@ test("freehand fitting preserves corners, endpoints and sandbox spacing", async 
     assert.ok(Math.hypot(road[i][0] - road[i - 1][0], road[i][1] - road[i - 1][1]) >= 12);
   }
 });
+
+test("Championship report retains seven finishes across retries, singles and the history limit", async () => {
+  const { SessionPerformance } = await load("session-performance");
+  const session = new SessionPerformance();
+  const run = (leg, name, complete = true) => {
+    session.start();
+    if (leg) session.championshipStage(leg);
+    session.sample(1, name, "High");
+    session.environment(310, 24, true);
+    session.sample(leg === 4 ? 0.08 : 0.017, name, "High", {
+      info: {
+        render: { calls: 10, triangles: 100 },
+        memory: { textures: 40 + leg, geometries: 100 + leg },
+      },
+      domElement: { width: 804, height: 1380 },
+    });
+    if (complete) session.finish();
+  };
+  for (let i = 1; i <= 7; i++) run(i, "Stage " + i);
+  run(7, "Final retry");
+  run(7, "Abandoned", false);
+  for (let i = 0; i < 15; i++) run(0, "Single");
+  const report = session.tourReport();
+  assert.match(report, /7\/7 stages captured/);
+  assert.match(report, /Worst intervals\n#4 Stage 4 80ms/);
+  assert.match(report, /Stalls 1 · p95 by stage/);
+  assert.match(report, /1=41\/101 .*7=47\/107/);
+  assert.match(report, /#7 \(3 starts\) Final retry/);
+  assert.match(report, /peak weather particles 310, wake instances 24/);
+  assert.doesNotMatch(report, /Abandoned|Single|Stage 7/);
+  session.newTour();
+  assert.equal(session.tourReport(), "");
+  assert.equal(session.report().split("\n").length, 12);
+  session.dispose();
+});
+
+test("Stage breakdown excludes browser yields and separates phase timers", async (t) => {
+  const { StageTimings } = await load("performance-probes");
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const timings = new StageTimings();
+  function* work() {
+    now += 5;
+    yield "Shaping terrain";
+    now += 7;
+    yield "Shading terrain";
+    now += 13;
+  }
+  for (const phase of timings.measure(work())) {
+    assert.ok(phase);
+    now += 100;
+  }
+  const audio = timings.timer("audio");
+  now += 8;
+  audio();
+  assert.match(timings.describe(), /route 5, terrain 20, audio 8/);
+});
+
+test("Browser probes correlate late and early entries, exclude URLs and disconnect", async (t) => {
+  const { BrowserProbes } = await load("performance-probes");
+  const old = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const observer = Object.getOwnPropertyDescriptor(globalThis, "PerformanceObserver");
+  let disconnected = false;
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, "window", old);
+    else delete globalThis.window;
+    if (observer) Object.defineProperty(globalThis, "PerformanceObserver", observer);
+    else delete globalThis.PerformanceObserver;
+  });
+  globalThis.window = {};
+  globalThis.PerformanceObserver = class {
+    static supportedEntryTypes = ["resource", "longtask"];
+    observe({type}) { if (type === "longtask") throw Error("unsupported"); }
+    disconnect() { disconnected = true; }
+  };
+  const probe = new BrowserProbes();
+  assert.deepEqual(probe.support, ["resource"]);
+  const frame = { events: [] };
+  probe.record([{ name: "private-url", entryType: "resource", initiatorType: "img", startTime: 4, duration: 60 }]);
+  probe.track(frame, 60, 125);
+  probe.record([
+    { entryType: "longtask", startTime: 63, duration: 57 },
+    { entryType: "resource", startTime: 126, duration: 5 },
+  ]);
+  assert.deepEqual(frame.events, ["resource img 60ms", "longtask 57ms"]);
+  probe.dispose();
+  assert.ok(disconnected);
+});
