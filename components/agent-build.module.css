@@ -1,0 +1,58 @@
+.layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 41;
+  color: var(--accent-hover);
+}
+.cursor, .frame, .selection, .guide {
+  position: absolute;
+  opacity: 0;
+  transform-origin: top left;
+}
+.cursor {
+  top: -2px;
+  left: -2px;
+  z-index: 1;
+  width: max-content;
+  display: flex;
+  align-items: flex-start;
+}
+.cursor span {
+  margin: 20px 0 0 -4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 3px 6px 6px;
+  color: white;
+  background: var(--accent);
+}
+.cursor[data-left] span { position: absolute; right: 20px; border-radius: 6px 3px 6px 6px; }
+.cursor[data-name="Claude"] { color: var(--foreground); }
+.cursor[data-name="Claude"] span { color: var(--background); background: var(--foreground); }
+.cursor[data-name="Codex"] span { color: var(--foreground); background: var(--surface-strong); border: 1px solid var(--border-strong); }
+.frame { border: 1.5px solid currentColor; }
+.frame i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--background);
+  border: 1.5px solid currentColor;
+  translate: -50% -50%;
+  top: 0;
+  left: 0;
+}
+.frame i:nth-child(even) { left: 100%; }
+.frame i:nth-child(n+3) { top: 100%; }
+.selection {
+  background: color-mix(in srgb, var(--accent-hover) 26%, transparent);
+  border-right: 2px solid currentColor;
+}
+.guide { border-top: 1px dashed currentColor; }
+@media (max-width: 639px) {
+  .cursor span { font-size: 10px; margin-top: 17px; padding: 3px 6px; }
+}
+.cursor[data-above] span { position: absolute; left: 13px; bottom: 31px; border-radius: 6px 6px 6px 3px; }
