@@ -5,6 +5,7 @@ node_modules
 dist
 coverage
 *.log
+*.tsbuildinfo
 .DS_Store
 
 .env*
@@ -17,3 +18,9 @@ coverage
 # Optional local depth processing environment/model cache
 /.photo-depth-env/
 /.photo-depth-cache/
+
+# Local Pocket Rally V2 scenes, Blender backups and offline renders
+/art/rally-v2/*.blend*
+/art/rally-v2/*.png
+/art/rally-v2/comparison.jpg
+/art/rally-v2/__pycache__/
