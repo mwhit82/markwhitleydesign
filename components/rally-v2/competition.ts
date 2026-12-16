@@ -167,11 +167,14 @@ export function recordFinish(
   if (w.startBest && time < w.startBest) p.improvements++;
   if (sectors.length === 3 && (!w.startBest || time <= w.startBest))
     p.sectors[id] = sectors;
-  const index = retry ? p.times.length - 1 : p.times.length % locations.length;
+  // Match the leaderboard. A fresh opening leg replaces partial progress
+  // only when recorded, so backing out on the grid preserves the old tour.
+  const stage = cup ? tourStage(s) : 0;
+  const index = retry ? p.times.length - 1 : stage === 1 ? 0 : p.times.length % locations.length;
   const advanced =
     cup &&
     index >= 0 &&
-    tourStage(s) === index + 1 &&
+    stage === index + 1 &&
     ((!retry && !index) || w.selected === p.car);
   const priorLeg = advanced && retry ? p.times[index] : undefined;
   const oldBest = p.bestTotal;

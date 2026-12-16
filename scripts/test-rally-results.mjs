@@ -258,3 +258,25 @@ test("Championship retries keep one fastest split per stage, including the final
   assert.deepEqual(fresh.previous, times);
   assert.deepEqual(fresh.times, [30]);
 });
+
+test("A new Finland finish replaces only partial tour splits and locks the garage car", async t => {
+  storage(t);
+  const { profile, recordFinish } = await load("rally-v2/competition");
+  const stages = Object.values(presets);
+  const finish = (stage, selected, cup = true, retry = false) =>
+    recordFinish({ ...world, selection: stages[stage], selected }, 25, trace, cup, retry);
+  for (let i = 0; i < 7; i++) finish(i, 0);
+  finish(0, 0);
+  finish(1, 0);
+  const before = profile();
+  assert.deepEqual(finish(0, 1, false).times, [25, 25]);
+  assert.equal(finish(0, 1, true, true).advanced, false);
+  const start = finish(0, 1);
+  assert.ok(start.advanced);
+  assert.deepEqual(start.times, [25]);
+  assert.deepEqual(start.previous, before.previous);
+  assert.equal(profile().bestTotal, before.bestTotal);
+  assert.equal(profile().car, 1);
+  assert.equal(finish(1, 0).advanced, false);
+  assert.deepEqual(finish(1, 1).times, [25, 25]);
+});

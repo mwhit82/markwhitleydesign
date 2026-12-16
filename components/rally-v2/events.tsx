@@ -134,9 +134,10 @@ export function Events({
         times={p.times}
         best={p.bestTotal}
         car={chosen}
+        garageCar={car}
         back={() => setTab(null)}
         close={close}
-        launch={() => launch(presets[locations[index].name], chosen, true)}
+        launch={(leg, vehicle) => launch(presets[locations[leg].name], vehicle, true)}
       />
     );
   return (

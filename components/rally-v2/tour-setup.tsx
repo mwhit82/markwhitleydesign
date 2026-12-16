@@ -17,24 +17,28 @@ type Setup = {
   times: number[];
   best: number;
   car: number;
-  launch: () => void;
+  garageCar: number;
+  launch: (index: number, car: number) => void;
   back: () => void;
   close: () => void;
 };
 
-export function TourSetup({ times, best, car, launch, back, close }: Setup) {
+export function TourSetup({ times, best, car, garageCar, launch, back, close }: Setup) {
   const [board, setBoard] = useState(false);
   const [weekly, setWeekly] = useState(true);
   const card = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const complete = times.length === locations.length;
-  const index = complete ? 0 : times.length;
+  const [fresh, setFresh] = useState(false);
+  const index = complete || fresh ? 0 : times.length;
+  const selected = fresh ? garageCar : car;
+  const progress = fresh ? [] : times;
   const place = locations[index];
   const stage = presets[place.name];
   const label = index
     ? "Resume stage " + (index + 1)
     : complete
-      ? "New tour"
+      ? "New championship"
       : "Start tour";
   function flip() {
     toggle.current?.focus({ preventScroll: true });
@@ -56,8 +60,8 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
           <nav className={s.nav} aria-label="Championship navigation">
             <button
               data-menu-back
-              onClick={board ? flip : back}
-              aria-label={board ? "Back to championship" : "Back to race modes"}
+              onClick={board ? flip : fresh ? () => setFresh(false) : back}
+              aria-label={board || fresh ? "Back to championship" : "Back to race modes"}
             >
               <HudIcon name="left" />
             </button>
@@ -84,9 +88,9 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
           <div className={s.faces} data-board={board}>
             <div className={s.front} inert={board} aria-hidden={board}>
               <div className={s.title}>
-                <b>{cars[car].name}</b>
-                {times.length > 0 && (
-                  <strong>{formatTime(total(times))}</strong>
+                <b>{cars[selected].name}</b>
+                {progress.length > 0 && (
+                  <strong>{formatTime(total(progress))}</strong>
                 )}
               </div>
               <div className={s.pace}>
@@ -99,7 +103,7 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
                     : "One car · Lowest total wins"}
                 </span>
               </div>
-              <TourLegs times={times} />
+              <TourLegs times={progress} />
             </div>
             <div className={s.reverse} inert={!board} aria-hidden={!board}>
               <div className={s.title}>
@@ -130,12 +134,26 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
               </small>
             </div>
           </div>
+          {fresh && (
+            <div className={s.pace} role="status">
+              Finishing Finland replaces your current tour. Your best times stay saved.
+            </div>
+          )}
           <div className={s.actions}>
-            <button ref={toggle} aria-pressed={board} onClick={flip}>
-              <HudIcon name={board ? "left" : "list"} />
-              {board ? "Your stages" : "Standings"}
+            {index > 0 && !board && (
+              <button onClick={() => {
+                setFresh(true);
+                toggle.current?.focus({ preventScroll: true });
+              }}>
+                <HudIcon name="recover" /> New championship
+              </button>
+            )}
+            <button ref={toggle} aria-pressed={fresh ? undefined : board}
+              onClick={fresh ? () => setFresh(false) : flip}>
+              <HudIcon name={board || fresh ? "left" : "list"} />
+              {fresh ? "Cancel" : board ? "Your stages" : "Standings"}
             </button>
-            <button data-menu-default data-launch autoFocus onClick={launch}>
+            <button data-menu-default data-launch autoFocus onClick={() => launch(index, selected)}>
               {label}
               <HudIcon name="right" />
             </button>
