@@ -126,7 +126,7 @@ export function TourSetup({ times, best, car, launch, back, close }: Setup) {
               <small>
                 {weekly
                   ? "Start all seven stages in one week. Resets Monday at midnight UK time."
-                  : "Seven clean stages in one car. Resume on this device within 30 days of each stage to rank."}
+                  : "Seven stages in one car. Each rejoin adds 1.5s. Resume on this device within 30 days of each stage to rank."}
               </small>
             </div>
           </div>

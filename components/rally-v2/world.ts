@@ -275,7 +275,6 @@ export class RallyWorld {
     this.recovery = new CheckpointRecovery(
       this,
       this.stage,
-      this.progress,
       this.rig,
       this.simulation,
       presentation,
@@ -368,9 +367,10 @@ export class RallyWorld {
   private readonly rig = new CameraRig();
   resetPosition() {
     this.clock.reset();
+    const rejoin = this.mode === "race" && !this.selection.yard;
+    if (rejoin) this.flow.recording.beforeRejoin(this);
     this.recovery.resetPosition();
-    if (this.mode === "race" && !this.selection.yard)
-      this.flow.recording.recover(this);
+    if (rejoin) this.flow.recording.recover(this, this.checkpoint);
     this.previousPosition.copy(this.vehicle.position);
     this.previousRotation.copy(this.vehicle.quaternion);
   }

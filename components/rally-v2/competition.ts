@@ -156,11 +156,13 @@ export function recordFinish(
     );
   p.stages++;
   p.air += w.flightTime;
-  for (let i = 1; i < trace.length; i++)
+  for (let i = 1; i < trace.length; i++) {
+    if (trace[i].length === 4) continue;
     p.distance += Math.hypot(
       trace[i][1] - trace[i - 1][1],
       trace[i][2] - trace[i - 1][2],
     );
+  }
   if (level === 0) p.wins++;
   if (w.startBest && time < w.startBest) p.improvements++;
   if (sectors.length === 3 && (!w.startBest || time <= w.startBest))

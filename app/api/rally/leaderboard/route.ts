@@ -157,7 +157,7 @@ export async function POST(request:Request) {
       return Response.json({saved:true,counted:raw.endsWith('1')});
     if(raw.startsWith('tour:'))return Response.json({error:'Already submitted'},{status:409});
     const stored=JSON.parse(raw) as {player:string;selection:StageSelection;car:number;started:number;championship?:boolean;retry?:boolean};
-    if(stored.player!==id || !validateRun(stored.selection,time,trace,(Date.now()-stored.started)/1000)) return Response.json({error:'This run could not be verified. Complete a new stage without resetting the car.'},{status:400});
+    if(stored.player!==id || !validateRun(stored.selection,time,trace,(Date.now()-stored.started)/1000,space==="rally2")) return Response.json({error:'This run could not be verified. Try again and pass every checkpoint.'},{status:400});
     if(replay!==undefined && !replayAgrees(replay,stored.selection,stored.car,time,trace))return Response.json({error:'Replay does not match this run.'},{status:400});
     const board=`${space}:${boardKey(stored.selection)}`;
     const window=boardWindow('weekly',new Date(stored.started));

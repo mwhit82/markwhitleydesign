@@ -1,7 +1,7 @@
 import type { RallyWorld } from "./world";
 import { rampHeight } from "../rally-core/jumps";
 import type { StageSession } from "./stage-session";
-import type { StageProgress } from "./stage-progress";
+import { rejoinPenalty } from "../rally-core/checkpoints";
 import type { CameraRig } from "./camera-rig";
 import type { RaceSimulation } from "./race-simulation";
 import type { SeasonalPresentation } from "./presentation";
@@ -11,7 +11,6 @@ export class CheckpointRecovery {
   constructor(
     private world: RallyWorld,
     private stage: StageSession,
-    private progress: StageProgress,
     private rig: CameraRig,
     private simulation: RaceSimulation,
     private presentation: SeasonalPresentation,
@@ -25,11 +24,10 @@ export class CheckpointRecovery {
     this.presentation?.recover();
     this.stage.effects.surface.drag.reset();
     if (this.world.mode === "race" && !this.world.selection.yard) {
-      this.progress.markPractice("car-recovered");
-      this.world.time += 1.5;
-      this.world.recoveryPenalty += 1.5;
+      this.world.time += rejoinPenalty;
+      this.world.recoveryPenalty += rejoinPenalty;
       this.world.callbacks.pad(
-        `RECOVER +1.50s · Total penalty +${this.world.recoveryPenalty.toFixed(2)}s · Practice run`,
+        `RECOVER +1.50s · Total penalty +${this.world.recoveryPenalty.toFixed(2)}s`,
       );
     }
     const idx =

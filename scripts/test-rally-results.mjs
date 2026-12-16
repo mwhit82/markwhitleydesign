@@ -150,7 +150,7 @@ test("Offline, practice and free play never post a score", async (t) => {
     25,
     [],
     undefined,
-    { eligible: false, reasons: ["car-recovered"] },
+    { eligible: false, reasons: ["missed-checkpoint"] },
   );
   assert.equal(current.result.penalty, 1.5);
   assert.equal(current.report, undefined);

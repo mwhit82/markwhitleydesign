@@ -1,3 +1,4 @@
+import { rejoinPenalty } from "./checkpoints";
 import { mountainStage,courseScale,lapCount, boardKey, validSelection, compatibleCar, stagePoints, checkpointIndices, type StageSelection } from './stages';
 export type GhostSource = 'off' | 'personal' | 'leader' | 'rival';
 export type Replay = { version:1|2; car:number; selection:StageSelection; time:number; samples:number[][] };
@@ -12,11 +13,17 @@ export function validReplay(value:unknown): value is Replay {
  return r.samples[0][0]<=.1 && Math.abs(previous-r.time)<.01;
 }
 export function headingBetween(a:number,b:number,t:number){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
+// Ranked V2 ghosts hold at the departure point until the penalty expires.
+function rejoinGap(a:number[],b:number[]){
+ return Math.abs(b[0]-a[0]-rejoinPenalty)<0.00001;
+}
 export function replayPose(r:Replay,time:number) {
  if(time<0||time>r.time)return null;
  let lo=0,hi=r.samples.length-1;
  while(lo+1<hi){const mid=(lo+hi)>>1;if(r.samples[mid][0]<=time)lo=mid;else hi=mid;}
  const a=r.samples[lo],b=r.samples[hi],t=Math.max(0,Math.min(1,(time-a[0])/Math.max(.000001,b[0]-a[0])));
+ if(r.selection?.tour===2 && rejoinGap(a,b) && time<b[0])
+  return {x:a[1],z:a[2],angle:a[3],y:a[4],pitch:a[5],roll:a[6],vx:0,vz:0,speed:0};
  const extra=r.version===2?{y:a[4]+(b[4]-a[4])*t,pitch:a[5]+(b[5]-a[5])*t,roll:a[6]+(b[6]-a[6])*t}:{};
  const duration=Math.max(.001,b[0]-a[0]);
  return {...extra,vx:(b[1]-a[1])/duration,vz:(b[2]-a[2])/duration,x:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t,angle:headingBetween(a[3],b[3],t),speed:Math.hypot(b[1]-a[1],b[2]-a[2])/Math.max(.001,b[0]-a[0])};
@@ -30,6 +37,7 @@ export function checkpointSplits(replay:Replay):(number|undefined)[]{
  const points=stagePoints(replay.selection),times:(number|undefined)[]=Array(18*lapCount(replay.selection)).fill(undefined);let cursor=0;
  for(let i=1;i<replay.samples.length&&cursor<times.length;i++){
   const a=replay.samples[i-1],b=replay.samples[i],dx=b[1]-a[1],dz=b[2]-a[2],length=dx*dx+dz*dz;
+  if(replay.selection.tour===2 && rejoinGap(a,b))continue;
   while(cursor<times.length){
    const p=points[checkpointIndices[cursor%18]],x=a[1]-p.x,z=a[2]-p.z,c=x*x+z*z-49;
    const along=2*(x*dx+z*dz),disc=along*along-4*length*c;

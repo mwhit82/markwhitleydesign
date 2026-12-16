@@ -102,3 +102,25 @@ test('Only the original driver and time can acknowledge an already counted tour 
  fixture={GET:'tour:someone:22000:1'};
  assert.equal((await post(22)).status,409);
 });
+
+test('A V2 championship rejoin submits the penalised stage time to both boards',async()=>{
+ const {presets}=await import(await moduleUrl(resolve('components/rally-core/destinations.ts')));
+ const {stagePoints}=await import(await moduleUrl(resolve('components/rally-core/stages.ts')));
+ const selection=presets.Finland;
+ const trace=stagePoints(selection).map(({x,z},i)=>[i/10+1.5,x,z]);
+ const time=trace.at(-1)[0];
+ trace[0].push(0);
+ trace.unshift([0,trace[0][1],trace[0][2]]);
+ commands.length=0;
+ fixture={GET:JSON.stringify({player:'driver',selection,car:0,championship:true,started:Date.now()-(time-1.5)*1000}),EVAL:2};
+ const response=await leaderboard.POST(new Request('https://local.test/',{method:'POST',body:JSON.stringify({
+  run:'a'.repeat(36),name:'Test Driver',time,trace,edition:'v2'
+ })}));
+ const result=await response.json();
+ assert.equal(response.status,200,result.error);
+ assert.ok(result.saved && result.counted);
+ const save=commands.find(c=>c[0]==='EVAL');
+ const args=save.slice(3+save[2]);
+ assert.equal(args[1],Math.round(time*1000));
+ assert.equal(args[4],1);
+});

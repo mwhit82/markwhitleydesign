@@ -56,6 +56,7 @@ try {
             data.time,
             data.trace,
             (Date.now() - start.at) / 1000,
+            true,
           ) &&
           replayAgrees(
             data.replay,

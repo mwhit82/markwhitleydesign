@@ -25,7 +25,18 @@ export class RunRecording {
   // The submission trace and saved ghost stay at the original cadence.
   private localPoses: number[][] = [];
   private cuts: number[] = [];
-  recover(car: CarFrame) {
+  beforeRejoin(car: CarFrame) {
+    // Pin the departure so even a reset between trace ticks pays exactly
+    // the same penalty. A second tap may share the preceding arrival sample.
+    if (car.time <= 600 && (this.trace.at(-1)?.[0] ?? -1) < car.time - 0.0005)
+      this.tracePose(car, car.time);
+  }
+  recover(car: CarFrame, checkpoint: number) {
+    if (car.time <= 600) {
+      this.tracePose(car, car.time);
+      // The fourth value identifies a reset, including gate zero (start).
+      this.trace[this.trace.length - 1].push(checkpoint);
+    }
     // Hold the last pose through the penalty and cut on the reset frame.
     const last = this.localPoses.at(-1);
     if (last && car.time > last[0] + 0.001 && car.time <= 600) {

@@ -49,7 +49,6 @@ function fixture() {
   const recovery = new CheckpointRecovery(
     world,
     stage,
-    progress,
     undefined,
     undefined,
     undefined,
@@ -109,7 +108,8 @@ test("recovery rewinds corner calls and charges each recovery once", () => {
     assert.equal(calls.at(-1), "");
   }
   assert.equal(calls[0], calls[2]);
-  assert.deepEqual(progress.reasons, ["car-recovered"]);
+  assert.deepEqual(progress.reasons, []);
+  assert.ok(world.cleanRun);
   assert.equal(world.time, 3);
   assert.equal(world.recoveryPenalty, 3);
   assert.equal(world.checkpoint, 1);
@@ -135,6 +135,6 @@ test("Nearby switchbacks cannot advance gold pace beyond the next checkpoint", (
   assert.equal(flow.paceIndex(),20);
   world.vehicle.position.x=0;
   assert.equal(flow.paceIndex(),5);
-  progress.markPractice("car-recovered");
+  progress.markPractice("missed-checkpoint");
   assert.equal(flow.goldDelta(),undefined);
 });

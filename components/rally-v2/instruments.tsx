@@ -147,8 +147,8 @@ function TurnPanel({
         className={styles.turnPanel}
         data-rejoin
         onClick={recover}
-        title="Rejoin at last checkpoint · +1.5s · Practice run"
-        aria-label={`Rejoin stage, +1.5 seconds, practice run. Road ${metres} metres away`}
+        title="Rejoin at last checkpoint · +1.5s"
+        aria-label={`Rejoin stage, +1.5 seconds. Road ${metres} metres away`}
       >
         <svg viewBox="0 0 100 100">
           <path
@@ -162,8 +162,8 @@ function TurnPanel({
           />
           <text
             x="50"
-            y="63"
-            fontSize="18"
+            y="67"
+            fontSize="20"
             fontWeight="900"
             textAnchor="middle"
             fill="white"
@@ -172,23 +172,13 @@ function TurnPanel({
           </text>
           <text
             x="50"
-            y="79"
-            fontSize="16"
+            y="89"
+            fontSize="19"
             fontWeight="800"
             textAnchor="middle"
             fill="var(--accent)"
           >
             +1.5s
-          </text>
-          <text
-            x="50"
-            y="94"
-            fontSize="13"
-            fontWeight="700"
-            textAnchor="middle"
-            fill="white"
-          >
-            Practice
           </text>
         </svg>
       </button>

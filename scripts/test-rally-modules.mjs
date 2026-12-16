@@ -166,9 +166,9 @@ test("Sector timing, paused notifications and practice flags belong to one attem
   assert.ok(notices.at(-1).length);
   run.tick(5, false);
   assert.deepEqual(notices.at(-1), []);
-  run.markPractice("car-recovered");
-  run.markPractice("car-recovered");
-  assert.deepEqual(reasons, [["car-recovered"]]);
+  run.markPractice("missed-checkpoint");
+  run.markPractice("missed-checkpoint");
+  assert.deepEqual(reasons, [["missed-checkpoint"]]);
   assert.equal(run.cleanRun, false);
   const next = new StageProgress({});
   assert.equal(next.cleanRun, true);
@@ -1172,7 +1172,7 @@ test("Recovery holds the old position until the cut and clears effects once",asy
   rec.sample(car,0,false,1,0);
   car.vehicle.position.x=0;
   car.time=1.5;
-  rec.recover(car);
+  rec.recover(car,0);
   car.time=2;
   const {resultReplay}=rec.finish(car,false);
   assert.equal(replayPose(resultReplay,.75).x,30);
@@ -1196,4 +1196,41 @@ test("A stalled frame charges elapsed time and preserves a valid stationary trac
   const {replay}=log.finish(car,true);
   assert.ok(validateRun(car.selection,car.time,log.trace,car.time));
   assert.ok(replayAgrees(replay,car.selection,0,car.time,log.trace));
+});
+
+test("Ranked V2 rejoins pay once per reset and cannot jump ahead", async () => {
+  const { validateRun, replayAgrees } = await import(await moduleUrl(resolve("lib/rally/validation.ts")));
+  const { stagePoints, checkpointIndices } = await load("rally-core/stages");
+  const { replayPose } = await load("rally-core/replay");
+  const car = driver(), log = new RunRecording(), points = stagePoints(car.selection);
+  const gate = checkpointIndices[1];
+  let reset;
+  for (let i = 0; i < points.length; i++) {
+    car.vehicle.position.copy(points[i]);
+    log.sample(car, 0, false, 1, 0);
+    if (i === gate + 12 && !reset) {
+      for (let n = 0; n < 2; n++) {
+        log.beforeRejoin(car);
+        reset ??= log.trace.length;
+        car.time += 1.5;
+        car.vehicle.position.copy(points[gate]);
+        log.recover(car, 2);
+      }
+      i = gate;
+    }
+    if (i < points.length - 1) car.time += 1 / 15;
+  }
+  const { replay } = log.finish(car, true);
+  const valid = trace => validateRun(car.selection, car.time, trace, car.time - 3, true);
+  assert.ok(valid(log.trace));
+  assert.ok(replayAgrees(replay, car.selection, 0, car.time, log.trace));
+  assert.equal(replayPose(replay, log.trace[reset][0] - 0.2).speed, 0);
+  assert.equal(validateRun(car.selection, car.time, log.trace, car.time), false);
+  const [t,x,z] = log.trace[reset];
+  const next = points[checkpointIndices[2]];
+  for (const row of [[t,x,z], [t-0.2,x,z,2], [t,x+1,z,2], [t,next.x,next.z,3]]) {
+    const trace = log.trace.slice();
+    trace[reset] = row;
+    assert.equal(valid(trace), false);
+  }
 });

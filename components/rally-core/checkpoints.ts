@@ -1,3 +1,4 @@
+export const rejoinPenalty = 1.5;
 export type Point = {x:number;z:number};
 export type RunReason = 'missed-checkpoint' | 'car-recovered' | 'time-limit';
 export type Eligibility = {eligible:boolean; reasons:RunReason[]};
