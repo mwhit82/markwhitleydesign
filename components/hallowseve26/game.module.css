@@ -2481,6 +2481,10 @@
 }
 .game .quick {
   position: absolute;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  inset-inline-start: auto;
   z-index: 9;
   display: flex;
   align-items: center;
@@ -2489,8 +2493,46 @@
   border-radius: 18px;
   gap: 4px;
   transform: translate(-50%, -100%);
-  margin-top: -18px;
+  margin-top: 0;
 }
+.game .quick[data-below='true'] {
+  transform: translateX(-50%);
+}
+.game .quick > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.game .quick strong {
+  padding: 4px 10px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: #fff2cb;
+}
+.game .quick strong span {
+  color: #48fff6;
+  margin-inline: 5px;
+}
+.game .commandBar:has(.unitCount) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.game .commandBar:has(.unitCount) .commandLabel:has(.unitCount) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.game .commandBar .unitCount svg {
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+}
+.game .commandBar:has(.unitCount) .commandLabel span {
+  font-size: 12px;
+}
+
 .game .quick button {
   display: flex;
   flex-direction: column;
@@ -2625,7 +2667,7 @@
 @keyframes appearQuick {
   from {
     opacity: 0.2;
-    transform: translate(-50%, -90%) scale(0.94);
+    scale: 0.96;
   }
 }
 .game .reward {
@@ -2874,6 +2916,48 @@
   }
   .game .magic small {
     margin-top: 2px;
+    font-size: 11px;
+  }
+}
+
+.game .quick small {
+  max-width: 230px;
+  padding: 4px 8px;
+  color: #ffe399;
+  line-height: 1.25;
+  text-align: center;
+}
+.game .commandBar:has(.unitCount) button[aria-label='Deselect'] {
+  min-width: 44px;
+  font-size: 22px;
+}
+.game .commandBar:has(.unitCount) select {
+  padding-inline: 38px;
+  background-position: right 16px center;
+}
+@media (max-width: 720px) {
+  .game .commandBar:has([aria-expanded='true']) .commandLabel:has(.unitCount) {
+    display: none;
+  }
+}
+
+.game .storyTip[data-intro='true'] {
+  max-width: min(420px, calc(100vw - 2 * var(--gutter)));
+}
+.game .tipActions .skipTutorial {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: #c9e3f8;
+  white-space: nowrap;
+}
+.game .tipActions .skipTutorial:hover {
+  color: #fff2cb;
+  background: #ffffff12;
+}
+@media (max-height: 500px) {
+  .game .storyTip[data-intro='true'] .tipActions button {
+    padding-inline: 8px;
     font-size: 11px;
   }
 }

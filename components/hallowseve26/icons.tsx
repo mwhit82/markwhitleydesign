@@ -1,5 +1,21 @@
 import type { CSSProperties } from 'react';
 const paths: Record<string, React.ReactNode> = {
+  move: (
+    <path
+      d="M5 26 24 7M9 7h15v15"
+      fill="none"
+      stroke="#84fff2"
+      strokeWidth="5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
+  attack: (
+    <g stroke="#fff1ca" strokeWidth="3" strokeLinecap="round">
+      <path d="M5 5l22 22M27 5 5 27" />
+      <path stroke="#edb34d" d="m17 26 9-9M6 17l9 9" />
+    </g>
+  ),
   coin: (
     <>
       <circle cx="16" cy="16" r="13" fill="#f6a32d" stroke="#fff09b" strokeWidth="2" />

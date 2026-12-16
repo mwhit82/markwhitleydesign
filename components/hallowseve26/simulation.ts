@@ -84,6 +84,7 @@ export type Elf = Actor & {
   delivery?: number;
   assignment?: Assignment;
   recall?: boolean;
+  destination?: Point;
 };
 export type Enemy = Actor & {
   id: number;
@@ -146,6 +147,7 @@ export type Game = {
     blessing: number;
     shield: number;
     shrineId?: number;
+    arrival?: 'cheer' | 'blessing';
   };
   pending: Clan[];
   spawnTimer: number;
@@ -472,7 +474,7 @@ export function newGame(seed = 261225, difficulty: Difficulty = 'Adventurer'): G
   for (let x = -7; x < 7; x++) g.buildings.push(makeBuilding(g, 'road', x, 3, true));
   for (let z = -6; z < 8; z++)
     if (z !== 3 && !buildingAt(g, 0, z)) g.buildings.push(makeBuilding(g, 'road', 0, z, true));
-  for (let i = 0; i < 8; i++) addElf(g, { x: -3 + (i % 4), z: 4 + Math.floor(i / 4) });
+  for (let i = 0; i < 8; i++) addElf(g, { x: i === 2 ? -4 : -3 + (i % 4), z: 4 + Math.floor(i / 4) });
   for (const c of g.camps)
     for (let i = 0; i < 4; i++)
       makeEnemy(g, c.clan, { x: c.x - 2 + (i % 2) * 3, z: c.z - 2 + Math.floor(i / 2) * 3 }, c.id);
@@ -547,7 +549,9 @@ export function place(g: Game, kind: Kind, x: number, z: number, rotation = 0) {
   }
   const replacement = g.village.rebuild.indexOf(kind);
   if (replacement >= 0) g.village.rebuild.splice(replacement, 1);
-  if (kind === 'cocoa' && g.tip === 'crews') dismissTip(g);
+  if (kind === 'cocoa') learn(g, 'crews');
+  if (kind === 'road') learn(g, 'road');
+  if (kind === 'nutcracker') learn(g, 'witches');
   if (isVenue(kind)) g.village.coins -= venues[kind][2];
   spend(g, CATALOG[kind].cost);
   const b = makeBuilding(g, kind, x, z, kind === 'road');
@@ -708,11 +712,19 @@ function walk(
   }
   if (tileKey(a) !== beforeTile) emit(g, 'step', a);
 }
-export function moveSanta(g: Game, p: Point) {
+export function moveSanta(g: Game, p: Point, arrival?: 'cheer' | 'blessing') {
+  if (arrival && (arrival === 'cheer' ? g.santa.burst : g.santa.blessing) > 0) return;
+  const path = route(g, g.santa, p);
+  if (!path.length && tileKey(g.santa) !== tileKey(p)) {
+    say(g, 'Santa needs a clear path.');
+    return;
+  }
   if (g.santa.recovering > 0 || blocked(g, p.x, p.z)) return;
   say(g, 'Santa is on his way.');
   g.santa.shrineId = undefined;
-  g.santa.path = route(g, g.santa, p);
+  g.santa.path = path;
+  g.santa.arrival = arrival;
+  if (arrival) learn(g, 'powers');
 }
 export function restoreShrine(g: Game, id: number) {
   const s = g.shrines.find((s) => s.id === id);
@@ -721,6 +733,8 @@ export function restoreShrine(g: Game, id: number) {
     say(g, 'Build another cottage to welcome two rescued elves.');
     return;
   }
+  g.santa.arrival = undefined;
+  g.santa.path = [];
   g.santa.shrineId = id;
   g.santa.goal = undefined;
   say(g, `Santa is travelling to ${s.name}.`);
@@ -738,14 +752,18 @@ export function recruit(g: Game, id: number, kind: TroopKind) {
   }
   spend(g, TROOPS[kind].cost);
   b.queue.push(kind);
+  if (kind === 'ranger') learn(g, 'witches');
   return true;
 }
 export function command(g: Game, ids: number[], type: Order['type'], target: Point) {
   if (!inKingdom(g, target.x, target.z) || water(target.x, target.z)) return;
   const troops = g.troops.filter((t) => ids.includes(t.id));
+  if (!troops.length) return;
+  learn(g, 'welcome', 'orders');
+  if (type === 'attack' && g.camps.some((c) => !c.cleared && distance(c, target) < 3)) learn(g, 'liberate');
   troops.forEach((t, i) => {
     const p =
-      type === 'attack'
+      type === 'attack' || troops.length === 1
         ? target
         : {
             x: target.x + (g.village.line ? i - (troops.length - 1) / 2 : (i % 3) - 1) * 0.8,
@@ -763,11 +781,13 @@ export function command(g: Game, ids: number[], type: Order['type'], target: Poi
   });
   say(
     g,
-    `${troops.length} troops: ${type === 'guard' ? 'hold position' : type === 'attack' ? 'advance and engage' : 'move out'}.`,
+    `${troops.length} ${troops.length === 1 ? 'guard' : 'guards'} · ${type === 'guard' ? 'hold position' : type === 'attack' ? 'advance and engage' : 'move out'}.`,
   );
 }
 export function cheerBurst(g: Game) {
   if (g.santa.burst > 0 || g.santa.recovering > 0) return false;
+  learn(g, 'powers');
+  if (g.troops.some((t) => t.hp < t.maxHp && distance(t, g.santa) < POWERS.cheer.radius)) learn(g, 'wounded');
   g.santa.burst = POWERS.cheer.cooldown;
   g.santa.activity = 'cast';
   g.santa.actionTime = 0.8;
@@ -785,6 +805,7 @@ export function cheerBurst(g: Game) {
 }
 export function blessing(g: Game) {
   if (g.santa.blessing > 0 || g.santa.recovering > 0) return false;
+  learn(g, 'powers');
   g.santa.blessing = POWERS.blessing.cooldown;
   g.santa.shield = POWERS.blessing.duration;
   g.santa.activity = 'cast';
@@ -840,6 +861,7 @@ export function forecast(g: Game): Clan[] {
 }
 export function startNight(g: Game) {
   if (g.phase !== 'day' || (g.finalSiegeWon && !g.village.endless)) return;
+  for (const e of g.elves) e.destination = undefined;
   g.village.families = [];
   g.pending = forecast(g);
   g.phase = 'night';
@@ -944,6 +966,16 @@ function elfStep(g: Game, dt: number) {
     if (g.phase === 'night') {
       e.job = 'Sheltering';
       walk(g, e, { x: -3, z: 3 }, 3, dt, 2);
+      continue;
+    }
+    if (e.destination) {
+      const target = e.destination;
+      walk(g, e, target, 2.6, dt);
+      e.job = 'On the way';
+      if (distance(e, target) < 0.2 || !e.path.length) {
+        if (distance(e, target) >= 0.2) say(g, 'The path is blocked.');
+        e.destination = undefined;
+      }
       continue;
     }
     if (!job || !site) {
@@ -1355,6 +1387,7 @@ function combat(g: Game, dt: number) {
     invalidate(g);
   }
   if (g.santa.hp <= 0 && g.santa.recovering <= 0) {
+    g.santa.arrival = undefined;
     g.santa.recovering = 18;
     g.santa.path = [];
     g.santa.shrineId = undefined;
@@ -1399,8 +1432,11 @@ export function tick(g: Game, dt: number) {
     }
   } else if (g.santa.path.length) {
     const p = g.santa.path[0];
-    if (blocked(g, p.x, p.z)) g.santa.path = [];
-    else {
+    if (blocked(g, p.x, p.z)) {
+      g.santa.path = [];
+      g.santa.arrival = undefined;
+      say(g, 'Santa’s path is blocked.');
+    } else {
       g.santa.heading = Math.atan2(p.x - g.santa.x, p.z - g.santa.z);
       g.santa.activity = 'walk';
       const d = distance(g.santa, p),
@@ -1413,6 +1449,11 @@ export function tick(g: Game, dt: number) {
         g.santa.z += ((p.z - g.santa.z) / d) * n;
       }
     }
+  }
+  if (g.santa.arrival && !g.santa.path.length && g.santa.recovering <= 0) {
+    if (g.santa.arrival === 'cheer') cheerBurst(g);
+    else blessing(g);
+    g.santa.arrival = undefined;
   }
   if (g.phase === 'day' && !g.enemies.some((e) => distance(e, g.santa) < 7))
     g.santa.hp = Math.min(240, g.santa.hp + dt * 3);
@@ -1535,7 +1576,14 @@ export function loadGame(raw: string): Game | null {
     if (
       !Array.isArray(g.elves) ||
       g.elves.length > 200 ||
-      !g.elves.every((e) => actor(e) && nums(e, ['id', 'work']) && stock(e.cargo) && typeof e.job === 'string')
+      !g.elves.every(
+        (e) =>
+          actor(e) &&
+          (e.destination === undefined || point(e.destination)) &&
+          nums(e, ['id', 'work']) &&
+          stock(e.cargo) &&
+          typeof e.job === 'string',
+      )
     )
       return null;
     if (
@@ -1563,7 +1611,11 @@ export function loadGame(raw: string): Game | null {
       )
     )
       return null;
-    if (!actor(g.santa) || !nums(g.santa, ['hp', 'recovering', 'cooldown', 'burst', 'blessing', 'shield']))
+    if (
+      (g.santa.arrival !== undefined && !['cheer', 'blessing'].includes(g.santa.arrival)) ||
+      !actor(g.santa) ||
+      !nums(g.santa, ['hp', 'recovering', 'cooldown', 'burst', 'blessing', 'shield'])
+    )
       return null;
     if (
       !Array.isArray(g.shrines) ||
@@ -1763,7 +1815,16 @@ export const TIP_KEYS = {
   liberate: 1,
 };
 export function offerTip(g: Game, id: TipId) {
-  if (g.village.endless) return;
+  if (g.village.endless || g.intro < 3) return;
+  if (
+    id === 'planks' &&
+    g.elves.some(
+      (e) =>
+        e.assignment?.type === 'operate' &&
+        g.buildings.some((b) => b.kind === 'sawmill' && b.id === e.assignment?.buildingId),
+    )
+  )
+    return;
   if (
     !g.tip &&
     g.tipQuiet === 0 &&
@@ -1772,23 +1833,42 @@ export function offerTip(g: Game, id: TipId) {
   )
     g.tip = id;
 }
+const opening: TipId[] = ['welcome', 'orders', 'powers'];
+
+// A later lesson may be completed first. Only advance past consecutive known steps.
+export function learn(g: Game, ...ids: TipId[]) {
+  for (const id of ids) if (!g.lessons.includes(id)) g.lessons.push(id);
+  if (g.intro < opening.length) {
+    while (g.intro < opening.length && g.lessons.includes(opening[g.intro])) g.intro++;
+    g.tip = opening[g.intro] ?? null;
+    if (!g.tip) g.tipQuiet = 35;
+  } else if (g.tip && ids.includes(g.tip)) {
+    g.tip = null;
+    g.tipQuiet = 35;
+  }
+}
+export function skipTutorial(g: Game) {
+  learn(g, ...(Object.keys(TIP_KEYS) as TipId[]));
+}
 export function dismissTip(g: Game) {
-  if (g.tip && !g.lessons.includes(g.tip)) g.lessons.push(g.tip);
-  g.tip = null;
-  g.tipQuiet = 35;
+  if (g.tip) learn(g, g.tip);
 }
 export function advanceIntro(g: Game) {
-  dismissTip(g);
-  g.intro = Math.min(3, g.intro + 1);
-  if (g.intro < 3) g.tip = g.intro === 1 ? 'orders' : 'powers';
+  if (g.intro < opening.length) learn(g, opening[g.intro]);
 }
 export const dayDuration = (g: Game) => CHAPTERS[g.day - 1][2] || 240;
 export const dayRemaining = (g: Game) => Math.max(0, dayDuration(g) - g.time);
 export const idleElves = (g: Game) =>
-  g.elves.filter((e) => !e.assignment && !e.recall && cargoTotal(e.cargo) === 0);
+  g.elves.filter((e) => !e.destination && !e.assignment && !e.recall && cargoTotal(e.cargo) === 0);
 export const crewFor = (g: Game, id: number) =>
   g.elves.filter((e) => e.assignment?.buildingId === id && !e.recall);
-export function assignCrew(g: Game, assignment: Assignment, count: number) {
+function learnWork(g: Game, b: Building, job: Assignment) {
+  learn(g, 'idle');
+  if (job.type === 'build' && b.progress < 1) learn(g, 'builders');
+  if (job.type === 'operate' && b.kind === 'sawmill') learn(g, 'planks');
+  if (job.type === 'harvest' && g.tip === 'exhausted') learn(g, 'exhausted');
+}
+export function assignCrew(g: Game, assignment: Assignment, count: number, automatic = false) {
   const b = g.buildings.find((b) => b.id === assignment.buildingId);
   if (!b || !Number.isInteger(count) || count < 0 || count > 3) return false;
   const harvesting = assignment.type === 'harvest',
@@ -1814,6 +1894,7 @@ export function assignCrew(g: Game, assignment: Assignment, count: number) {
     say(g, 'Recall another crew or welcome more elves first.');
     return false;
   }
+  if (!automatic && count > 0) learnWork(g, b, assignment);
   for (const e of current.slice(count)) {
     e.recall = true;
     e.delivery = undefined;
@@ -1940,6 +2021,7 @@ export function useSpirit(g: Game) {
     (g.phase === 'day' && v.festivalTime > 0)
   )
     return;
+  learn(g, 'powers');
   v.spirit -= 10;
   if (g.phase === 'night') {
     v.ward = 20;
@@ -1993,14 +2075,15 @@ export function staff(g: Game) {
     if (!idleElves(g).length) break;
     if (g.village.manual.includes(b.id) || crewFor(g, b.id).length || b.kind === 'road') continue;
     const buildingId = b.id;
-    if (b.progress < 1) assignCrew(g, { buildingId, type: 'build' }, Math.min(2, idleElves(g).length));
-    else if (b.kind === 'sawmill' || b.kind === 'workshop') assignCrew(g, { buildingId, type: 'operate' }, 1);
+    if (b.progress < 1) assignCrew(g, { buildingId, type: 'build' }, Math.min(2, idleElves(g).length), true);
+    else if (b.kind === 'sawmill' || b.kind === 'workshop')
+      assignCrew(g, { buildingId, type: 'operate' }, 1, true);
     else if (b.kind === 'lumber' || b.kind === 'quarry') {
       const d = g.deposits.find(
         (d) =>
           d.amount > 0 && d.resource === (b.kind === 'lumber' ? 'wood' : 'stone') && distance(d, centre(b)) < 13,
       );
-      if (d) assignCrew(g, { buildingId, type: 'harvest', depositId: d.id }, 1);
+      if (d) assignCrew(g, { buildingId, type: 'harvest', depositId: d.id }, 1, true);
     }
   }
 }
@@ -2372,4 +2455,100 @@ export function finishChallenge(result: Game, raw: string) {
   dawn(home);
   say(home, result.message + ' · Village restored');
   return home;
+}
+
+// A direct order targets one worker. Crew sliders still manage the whole workplace.
+export function mapJob(g: Game, site?: Building, deposit?: Deposit): Assignment | undefined {
+  if (g.phase !== 'day') return;
+  if (deposit && !site) {
+    site = g.buildings
+      .filter(
+        (b) =>
+          b.progress === 1 &&
+          b.kind === (deposit.resource === 'wood' ? 'lumber' : 'quarry') &&
+          distance(centre(b), deposit) < 13,
+      )
+      .sort(
+        (a, b) =>
+          crewFor(g, a.id).length - crewFor(g, b.id).length ||
+          distance(centre(a), deposit) - distance(centre(b), deposit),
+      )[0];
+  }
+  if (!site || site.kind === 'road') return;
+  const buildingId = site.id;
+  if (!deposit && (site.progress < 1 || site.hp < site.maxHp)) return { type: 'build', buildingId };
+  if (site.kind === 'sawmill' || site.kind === 'workshop') return { type: 'operate', buildingId };
+  if (site.kind !== 'lumber' && site.kind !== 'quarry') return;
+  const c = centre(site);
+  const d =
+    deposit ??
+    g.deposits
+      .filter((d) => d.resource === (site.kind === 'lumber' ? 'wood' : 'stone') && d.amount > 0)
+      .sort((a, b) => distance(c, a) - distance(c, b))[0];
+  if (d && d.amount > 0 && distance(c, d) < 13 && d.resource === (site.kind === 'lumber' ? 'wood' : 'stone'))
+    return { type: 'harvest', buildingId, depositId: d.id };
+}
+export function dispatchElf(g: Game, id: number | undefined, p: Point, job?: Assignment) {
+  const fail = (reason: string) => {
+    say(g, reason);
+    return false;
+  };
+  if (g.phase !== 'day') return fail('Elves shelter at night.');
+  const site = job && g.buildings.find((b) => b.id === job.buildingId);
+  const deposit = job?.type === 'harvest' ? g.deposits.find((d) => d.id === job.depositId) : undefined;
+  if (job) {
+    if (!site || mapJob(g, site, deposit)?.type !== job.type || (job.type === 'harvest' && !deposit))
+      return fail('That job is no longer available.');
+    if (
+      crewFor(g, site.id).filter((e) => e.id !== id).length >= (job.type === 'operate' ? 1 : 3) &&
+      !(id !== undefined && job.type === 'operate')
+    )
+      return fail('Crew full. Open Details to change staffing.');
+  } else if (blocked(g, p.x, p.z)) return fail('Choose clear ground.');
+  const target = deposit ?? (site ? centre(site) : p),
+    reach = deposit ? 1.8 : site ? sizeOf(site) * 0.5 + 0.7 : 0;
+  const available =
+    id === undefined
+      ? idleElves(g).sort((a, b) => distance(a, target) - distance(b, target))
+      : g.elves.filter((e) => e.id === id);
+  if (!available.length) return fail('No free elves. Select a worker to reassign.');
+  const elf = available.find(
+    (e) =>
+      distance(e, target) <= reach + 0.1 || tileKey(e) === tileKey(target) || route(g, e, target, reach).length,
+  );
+  if (!elf) return fail('No clear route.');
+  if (job?.type === 'operate' && site && elf.assignment?.buildingId !== site.id) recallCrew(g, site.id);
+  // Carry existing goods home before switching tasks.
+  elf.delivery = cargoTotal(elf.cargo) ? g.buildings.find((b) => b.kind === 'hearth')?.id : undefined;
+  if (site && job) learnWork(g, site, job);
+  elf.assignment = job;
+  elf.source = site?.id;
+  elf.destination = job ? undefined : { x: p.x, z: p.z };
+  elf.path = [];
+  elf.goal = undefined;
+  elf.work = 0;
+  elf.recall = false;
+  if (site && job?.type !== 'build' && !g.village.manual.includes(site.id)) g.village.manual.push(site.id);
+  say(
+    g,
+    elf.delivery
+      ? 'Delivering supplies first.'
+      : site
+        ? 'Assigned to ' + CATALOG[site.kind].name + '.'
+        : 'Elf on the way.',
+  );
+  return true;
+}
+
+export function approach(g: Game, b: Building) {
+  const c = centre(b);
+  return cells(b)
+    .flatMap(({ x, z }) => [
+      { x, z: z + 1 },
+      { x: x + 1, z },
+      { x: x - 1, z },
+      { x, z: z - 1 },
+    ])
+    .filter((p) => !blocked(g, p.x, p.z))
+    .sort((a, b) => distance(a, c) - distance(b, c))[0];
 }

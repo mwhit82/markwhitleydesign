@@ -4,9 +4,11 @@ Play at `/playground/hallowseve26`. One local campaign carries the village from 
 
 ## First visit
 
+Select guards, issue orders or use Santa’s magic in any order. The tutorial remembers completed actions, even across saves. Choose **Skip tutorial** on an opening card or in settings to turn off the remaining tips for this kingdom. The Storybook remains available.
+
 Choose Storybook, Adventurer or Commander when starting a story. After the first defence, open Build and select Market. The first cocoa stall needs timber, planks and stone. Confirm the suggested site or tap to move it. Protect the southern road before the next attack. Tap the date for the scouting report and an early nightfall option.
 
-The coin counter opens the visitor overview. Choose a family or elf to follow. Visitors choose up to three destinations, queue for available spaces, generate coins and Spirit, then return to the west road or inn. Spend 10 Spirit through Santa for a 45-second daytime celebration or a 20-second protective ward at night. Use coins for new attractions, emergency supplies or guild repairs.
+The coin counter opens the visitor overview. Tap a family to follow it, or select a daytime elf and choose Follow. Visitors choose up to three destinations, queue for available spaces, generate coins and Spirit, then return to the west road or inn. Spend 10 Spirit through Santa for a 45-second daytime celebration or a 20-second protective ward at night. Use coins for new attractions, emergency supplies or guild repairs.
 
 New stories automate staffing by default. Manual decisions override individual workplaces. Switch automatic crews off and back on in the visitor overview to reset those overrides. Automatic operators reserve raw materials when output stocks are high. Build more housing to replace capacity lost overnight.
 
@@ -14,7 +16,9 @@ Shift-drag to select a group, or use Army to select by role. Save three groups a
 
 ## Quick actions
 
-Tap clear snow to move Santa or send all guards there. In daylight choose Build to preview a building at that spot. Tap a guard for individual orders. With a squad selected, tap the destination and choose Move, Guard or Attack. Escape dismisses the action strip.
+Tap a guard, Santa or a daytime elf, then tap a destination. Choose an action beside the spot. The turquoise ring marks the selected character. Tap the character again to deselect.
+
+You can also start with the destination. Tap a quarry or stone deposit and choose Mine to call a free elf. Tap clear snow and choose Santa to move him or cast Cheer or Shield when he arrives. Guard offers the nearest soldier or the whole army. Build opens a preview at the tapped site. Details opens staffing and upgrades. Escape backs out of the action menu.
 
 At normal speed during daylight the village continues behind the Village and Visitors panels. Use the panel pause button to stop time. The panels pause automatically for the final 30 seconds before sunset, at night and at other speeds.
 

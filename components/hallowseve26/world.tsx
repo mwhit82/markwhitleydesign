@@ -405,7 +405,7 @@ export type WorldProps = {
   hover: Point | null;
   rotation: number;
   onHover: (p: Point) => void;
-  onTile: (p: Point, screen: { left: number; top: number }, troopId?: number) => void;
+  onTile: (p: Point, screen: { left: number; top: number }, actorId?: number, siteId?: number) => void;
   focus: number;
   cameraTarget: Point;
   onCameraTarget: (p: Point & { zoom?: number }) => void;
@@ -533,10 +533,10 @@ function Scene({
     if (fingers.current.size > 1) multi.current = true;
     down.current = { x: e.clientX, y: e.clientY };
   };
-  const pointerUp = (e: ThreeEvent<PointerEvent>, p?: Point, troopId?: number) => {
+  const pointerUp = (e: ThreeEvent<PointerEvent>, p?: Point, actorId?: number, siteId?: number) => {
     e.stopPropagation();
     if (!multi.current && down.current && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) < 7)
-      onTile(p ?? point(e), { left: e.clientX, top: e.clientY }, troopId);
+      onTile(p ?? point(e), { left: e.clientX, top: e.clientY }, actorId, siteId);
     fingers.current.delete(e.pointerId);
     if (!fingers.current.size) multi.current = false;
     down.current = null;
@@ -685,7 +685,7 @@ function Scene({
             key={`hit-${i}`}
             position={[a.x, heightAt(a.x, a.z) + 0.8, a.z]}
             onPointerDown={pointerDown}
-            onPointerUp={(e) => pointerUp(e, { x: a.x, z: a.z }, 'order' in a ? a.id : undefined)}
+            onPointerUp={(e) => pointerUp(e, { x: a.x, z: a.z }, 'id' in a ? a.id : 0)}
           >
             <cylinderGeometry args={[0.48, 0.48, 1.6, 6]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -699,7 +699,7 @@ function Scene({
               key={b.id}
               position={[centre(b).x, heightAt(b.x, b.z) + 1, centre(b).z]}
               onPointerDown={pointerDown}
-              onPointerUp={(e) => pointerUp(e, { x: b.x, z: b.z })}
+              onPointerUp={(e) => pointerUp(e, { x: b.x, z: b.z }, undefined, b.id)}
             >
               <boxGeometry args={[sizeOf(b), 2.8, sizeOf(b)]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -731,7 +731,7 @@ function Scene({
             )}
           </group>
         ))}
-      {g.troops
+      {[...g.troops, ...g.elves, { ...g.santa, id: 0 }]
         .filter((t) => selected.includes(t.id))
         .map((t) => (
           <group key={'chosen' + t.id} position={[t.x, heightAt(t.x, t.z) + 0.1, t.z]}>

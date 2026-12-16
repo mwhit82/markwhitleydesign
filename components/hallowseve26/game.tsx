@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Storybook, Portrait } from './storybook';
+import { MapActions, type MapTarget } from './map-actions';
 import { MagicPanel } from './magic-panel';
 import { decor, trainAt, trials, regions } from './wonders';
 import { HolidayPanel } from './holiday-panel';
@@ -71,7 +72,9 @@ export default function GameView() {
   const returnFocus = useRef<Element | null>(null);
   const parentPanel = useRef<Panel>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const [quick, setQuick] = useState<{ point: Point; left: number; top: number; unit: boolean } | null>(null);
+  const [moreOrders, setMoreOrders] = useState(false);
+  const builder = useRef<number | undefined>(undefined);
+  const [quick, setQuick] = useState<MapTarget | null>(null);
   const buildSite = useRef<Point | null>(null);
   const [category, setCategory] = useState('Market');
   const [paused, setPaused] = useState(false);
@@ -157,10 +160,12 @@ export default function GameView() {
   }, [muted, musicVolume, sfxVolume, ambienceVolume, prefsReady]);
   useEffect(() => {
     setSelected((ids) => {
-      const live = ids.filter((id) => g.troops.some((t) => t.id === id));
+      const live = ids.filter(
+        (id) => id === 0 || g.elves.some((e) => e.id === id) || g.troops.some((t) => t.id === id),
+      );
       return live.length === ids.length ? ids : live;
     });
-  }, [g.troops]);
+  }, [g.troops, g.elves]);
   const blocking = panel !== null || portrait || hidden;
   const drawer =
     panel === 'kingdom' ||
@@ -180,8 +185,8 @@ export default function GameView() {
     sim.dayRemaining(g) > 30;
   const stopped =
     g.phase === 'won' || g.phase === 'lost' || (blocking && !liveView) || paused || g.intro < 3 || power !== null;
-  const mutate = (fn: () => void) => {
-    fn();
+  const mutate = (fn: (game: Game) => void) => {
+    fn(state.current);
     refresh();
     persist();
   };
@@ -207,6 +212,8 @@ export default function GameView() {
         audio.current?.consume(events, listener.current);
         acc -= 0.05;
         if (day !== state.current.day || phase !== state.current.phase) {
+          setQuick(null);
+          setSelected((ids) => ids.filter((id) => !state.current.elves.some((e) => e.id === id)));
           setCinema(false);
           setReward(null);
           if (state.current.phase === 'day') {
@@ -361,7 +368,15 @@ export default function GameView() {
     brush,
     mapOpen,
   ]);
+  const selectUnits = (ids: number[]) => {
+    setSelected(ids);
+    if (state.current.intro === 0 && state.current.troops.some((t) => ids.includes(t.id)))
+      mutate(() => sim.learn(state.current, 'welcome'));
+  };
   const open = (p: Panel) => {
+    if (playing && p === 'night' && state.current.phase === 'day')
+      mutate(() => sim.learn(state.current, 'sunset'));
+    builder.current = undefined;
     setBrush(null);
     setQuick(null);
     buildSite.current = null;
@@ -372,6 +387,7 @@ export default function GameView() {
     setSelectedBuilding(null);
     setSelected([]);
     setPanel(p);
+    setMoreOrders(false);
     setBuild(null);
     setHover(null);
     setOrder(null);
@@ -414,10 +430,11 @@ export default function GameView() {
     persist();
     void audio.current?.start();
   };
-  const tile = (p: Point, screen: { left: number; top: number }, troopId?: number) => {
+  const tile = (p: Point, screen: { left: number; top: number }, actorId?: number, siteId?: number) => {
     setQuick(null);
     follow(null);
-    if (!playing || cinema || blocking || power || !sim.inKingdom(g, p.x, p.z)) return;
+    if (!playing || cinema || blocking || power || ended || !sim.inKingdom(g, p.x, p.z)) return;
+    setMapOpen(false);
     if (brush !== null) {
       mutate(() => {
         const error = sim.paint(state.current, { x: Math.round(p.x), z: Math.round(p.z) }, brush);
@@ -445,58 +462,43 @@ export default function GameView() {
       return;
     }
     if (order) {
-      sim.command(state.current, selected, order, p);
+      mutate(() => sim.command(state.current, selected, order, p));
       setOrder(null);
       refresh();
       return;
     }
-    const troop = state.current.troops.find((t) => t.id === troopId);
-    if (troop) {
-      setSelected([troop.id]);
-      setSelectedBuilding(null);
-      setQuick({ ...screen, point: p, unit: true });
-      return;
-    }
-    const guest = state.current.village.families.find((f) => sim.distance(f, p) < 0.55);
-    if (guest) {
-      follow(guest.id);
-      return;
-    }
-    const elf = state.current.elves.find((e) => sim.distance(e, p) < 0.6);
-    if (elf) {
-      follow(elf.id);
-      return;
-    }
-    const resource = state.current.deposits.find((d) => sim.distance(d, p) < 1.8);
-    if (resource) {
-      setDeposit(resource.id);
-      open('resource');
-      return;
-    }
-    if (sim.distance(state.current.santa, p) < 0.8) {
-      open('powers');
-      return;
-    }
-    const b = sim.buildingAt(state.current, p.x, p.z);
-    if (b && b.kind !== 'road') {
-      setSelectedBuilding(b.id);
-      setSelected([]);
-      return;
-    }
-    const shrine = state.current.shrines.find((s) => sim.distance(s, p) < 1.8);
-    if (shrine) {
-      sim.restoreShrine(state.current, shrine.id);
-      refresh();
-      return;
-    }
-    const camp = state.current.camps.find((c) => !c.cleared && sim.distance(c, p) < 3);
-    if (camp && selected.length) {
-      sim.command(state.current, selected, 'attack', camp);
-      refresh();
-      return;
-    }
     setSelectedBuilding(null);
-    if (!sim.water(p.x, p.z)) setQuick({ ...screen, point: p, unit: false });
+    setMoreOrders(false);
+    if (actorId !== undefined) {
+      const guest = g.village.families.find((f) => f.id === actorId);
+      if (guest) {
+        setSelected([]);
+        follow(guest.id);
+        return;
+      }
+      if (night && g.elves.some((e) => e.id === actorId)) {
+        setSelected([]);
+        follow(actorId);
+        return;
+      }
+      selectUnits(selected.length === 1 && selected[0] === actorId ? [] : [actorId]);
+      void audio.current?.cue('select');
+      return;
+    }
+    const hit = g.buildings.find((b) => b.id === siteId) ?? sim.buildingAt(g, p.x, p.z);
+    const site = hit?.kind === 'road' ? undefined : hit;
+    const deposit = !site ? g.deposits.find((d) => d.amount > 0 && sim.distance(d, p) < 1.65) : undefined;
+    const shrine = !site && !deposit ? g.shrines.find((s) => sim.distance(s, p) < 1.6) : undefined;
+    const camp =
+      !site && !deposit && !shrine ? g.camps.find((c) => !c.cleared && sim.distance(c, p) < 2.5) : undefined;
+    const point = site ? sim.approach(g, site) : { x: Math.round(p.x), z: Math.round(p.z) };
+    if (!point && site) {
+      setSelected([]);
+      setSelectedBuilding(site.id);
+      return;
+    }
+    if (!point || sim.water(point.x, point.z)) return;
+    setQuick({ ...screen, point, site: site?.id, deposit: deposit?.id, shrine: shrine?.id, camp: camp?.id });
   };
   const previewSite = (k: Kind) => {
     setRotation(0);
@@ -514,6 +516,11 @@ export default function GameView() {
     if (build && hover && sim.place(state.current, build, hover.x, hover.z, rotation)) {
       if (build !== 'road') {
         setSelectedBuilding(state.current.buildings.at(-1)!.id);
+        if (builder.current !== undefined) {
+          const site = state.current.buildings.at(-1)!;
+          sim.dispatchElf(state.current, builder.current, hover, { type: 'build', buildingId: site.id });
+          builder.current = undefined;
+        }
         if (state.current.village.auto) sim.staff(state.current);
         else sim.offerTip(state.current, 'builders');
       }
@@ -554,6 +561,8 @@ export default function GameView() {
         </span>
       </button>
     ));
+  const elf = g.elves.find((e) => e.id === selected[0]),
+    santaSelected = selected[0] === 0;
   const selectedTroops = g.troops.filter((t) => selected.includes(t.id));
   const issue = build && hover ? sim.placementError(g, build, hover.x, hover.z) : '';
   const v = g.village,
@@ -573,7 +582,7 @@ export default function GameView() {
   };
   const showTip = (id: TipId) => {
     if (id === 'welcome' || id === 'orders') {
-      setSelected(g.troops.map((t) => t.id));
+      selectUnits(g.troops.map((t) => t.id));
       centreCamera({ x: 0, z: 0 });
       return;
     }
@@ -647,7 +656,7 @@ export default function GameView() {
                 if (brush !== null) return;
                 setQuick(null);
                 setSelectedBuilding(null);
-                setSelected(ids);
+                selectUnits(ids);
                 setOrder(null);
                 setRally(null);
               }}
@@ -808,7 +817,7 @@ export default function GameView() {
               !build &&
               !order &&
               !rally &&
-              !selectedTroops.length &&
+              !selected.length &&
               !selectedB &&
               !power &&
               !panel && (
@@ -881,17 +890,26 @@ export default function GameView() {
                 <span>SANTA’S VILLAGE</span>
               </div>
             )}
-            {brush === null && reward && !panel && !build && !selectedB && !night && !power && !ended && (
-              <div role="status" className={styles.reward}>
-                <span className={styles.adviserPortrait} data-page="1" />
-                <strong>
-                  {familyName(reward.family)} family<small>{sim.CATALOG[reward.venue].name}</small>
-                </strong>
-                <Tally icon="coin" label="Coins" value={'+' + reward.coins} />
-                <Tally icon="cheer" label="Spirit" value={'+' + reward.spirit} />
-              </div>
-            )}
-            {!reward &&
+            {!quick &&
+              brush === null &&
+              reward &&
+              !panel &&
+              !build &&
+              !selectedB &&
+              !night &&
+              !power &&
+              !ended && (
+                <div role="status" className={styles.reward}>
+                  <span className={styles.adviserPortrait} data-page="1" />
+                  <strong>
+                    {familyName(reward.family)} family<small>{sim.CATALOG[reward.venue].name}</small>
+                  </strong>
+                  <Tally icon="coin" label="Coins" value={'+' + reward.coins} />
+                  <Tally icon="cheer" label="Spirit" value={'+' + reward.spirit} />
+                </div>
+              )}
+            {!quick &&
+              !reward &&
               g.messageTime > 3 &&
               !panel &&
               !ended &&
@@ -1047,87 +1065,41 @@ export default function GameView() {
                 </div>
               </aside>
             )}
-            {quick &&
-              (!quick.unit || selectedTroops.length > 0) &&
-              !panel &&
-              !build &&
-              !ended &&
-              !order &&
-              !power && (
-                <>
-                  {' '}
-                  <span className={styles.spot} style={{ left: quick.left, top: quick.top }} aria-hidden="true" />
-                  <div
-                    data-quick
-                    role="group"
-                    aria-label="Map actions"
-                    className={styles.quick}
-                    style={{
-                      left: Math.min(window.innerWidth - 145, Math.max(145, quick.left)),
-                      top: Math.min(window.innerHeight - 64, Math.max(150, quick.top)),
-                    }}
-                  >
-                    {selectedTroops.length ? (
-                      <>
-                        {(['move', 'guard', 'attack'] as const).map((o) => (
-                          <button
-                            key={o}
-                            onClick={() => {
-                              if (quick.unit) setOrder(o);
-                              else mutate(() => sim.command(g, selected, o, quick.point));
-                              setQuick(null);
-                            }}
-                          >
-                            <span aria-hidden="true">{o === 'move' ? '➜' : o === 'guard' ? '⚑' : '⚔'}</span>
-                            {o}
-                          </button>
-                        ))}
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          onClick={() => {
-                            mutate(() => sim.moveSanta(g, quick.point));
-                            setQuick(null);
-                          }}
-                        >
-                          <GameIcon name="santa" />
-                          Move
-                        </button>
-                        {!night && (
-                          <button
-                            aria-label="Build here"
-                            onClick={() => {
-                              open('build');
-                              buildSite.current = quick.point;
-                            }}
-                          >
-                            <GameIcon name="build" />
-                            Build
-                          </button>
-                        )}
-                        <button
-                          disabled={!g.troops.length}
-                          onClick={() => {
-                            const ids = g.troops.map((t) => t.id);
-                            setSelected(ids);
-                            mutate(() => sim.command(g, ids, 'guard', quick.point));
-                            setQuick(null);
-                          }}
-                        >
-                          <GameIcon name="army" />
-                          Guard all
-                        </button>
-                      </>
-                    )}
-                    <button aria-label="Close actions" onClick={() => setQuick(null)}>
-                      ×
-                    </button>
-                  </div>
-                </>
-              )}
+            {quick && !panel && !build && !ended && !order && !power && (
+              <MapActions
+                key={quick.left + ',' + quick.top}
+                target={quick}
+                g={g}
+                selected={selected}
+                close={() => setQuick(null)}
+                run={(fn) => {
+                  if (fn(state.current) === false) {
+                    void audio.current?.cue('invalid');
+                    return;
+                  }
+                  refresh();
+                  persist();
+                  setQuick(null);
+                  if (!selectedTroops.length) setSelected([]);
+                }}
+                inspect={() => {
+                  setQuick(null);
+                  setSelected([]);
+                  if (quick.site) setSelectedBuilding(quick.site);
+                  else if (quick.deposit) {
+                    setDeposit(quick.deposit);
+                    open('resource');
+                  }
+                }}
+                build={() => {
+                  open('build');
+                  buildSite.current = quick.point;
+                  builder.current = elf?.id;
+                }}
+              />
+            )}
             <footer
-              className={`${styles.commandBar} ${brush === null && !build && !order && !rally && !selectedTroops.length ? styles.compactCommands : ''}`}
+              className={`${styles.commandBar} ${brush === null && !build && !order && !rally && !selected.length ? styles.compactCommands : ''}`}
             >
               {brush !== null ? (
                 <>
@@ -1207,45 +1179,84 @@ export default function GameView() {
                     × Cancel
                   </button>
                 </>
+              ) : elf || santaSelected ? (
+                <>
+                  <div className={styles.commandLabel}>
+                    <strong className={styles.unitCount}>
+                      <GameIcon name={elf ? 'followers' : 'santa'} />
+                      {elf ? elfName(elf.id) : 'Santa'}
+                    </strong>
+                    <span>{elf && night ? 'Sheltering' : 'Tap a destination'}</span>
+                  </div>
+                  {elf ? (
+                    <button
+                      onClick={() => {
+                        follow(elf.id);
+                        setSelected([]);
+                      }}
+                    >
+                      <SymbolIcon name="view" /> Follow
+                    </button>
+                  ) : (
+                    <button onClick={() => open('powers')}>
+                      <GameIcon name="cheer" /> Powers
+                    </button>
+                  )}
+                  <button onClick={() => setSelected([])} aria-label="Deselect">
+                    ×
+                  </button>
+                </>
               ) : selectedTroops.length ? (
                 <>
                   <div className={styles.commandLabel}>
                     <strong className={styles.unitCount}>
                       <GameIcon name="army" /> {selectedTroops.length} selected
                     </strong>
+                    {!moreOrders && <span>Tap a destination</span>}
                   </div>
-                  {(['move', 'attack', 'guard'] as const).map((o) => (
-                    <button key={o} onClick={() => setOrder(o)}>
-                      {o === 'move' ? '↗' : o === 'attack' ? '⚔' : '⚑'} {o}
-                    </button>
-                  ))}
+                  <button aria-expanded={moreOrders} onClick={() => setMoreOrders(!moreOrders)}>
+                    <SymbolIcon name="menu" />
+                    Orders
+                  </button>
+                  {moreOrders && (
+                    <>
+                      <button
+                        onClick={() => {
+                          mutate(() => sim.command(state.current, selected, 'guard', { x: -3, z: 3 }));
+                          setSelected([]);
+                        }}
+                      >
+                        Retreat
+                      </button>
+                      <select
+                        value=""
+                        aria-label="Save squad"
+                        onChange={(e) =>
+                          mutate(() => {
+                            v.groups[Number(e.target.value)] = [...selected];
+                          })
+                        }
+                      >
+                        <option value="" disabled>
+                          Save squad
+                        </option>
+                        {v.groups.map((_, i) => (
+                          <option key={i} value={i}>
+                            Group {i + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
                   <button
+                    aria-label="Deselect"
                     onClick={() => {
-                      sim.command(state.current, selected, 'guard', { x: -3, z: 3 });
                       setSelected([]);
+                      setMoreOrders(false);
                     }}
                   >
-                    Retreat
+                    ×
                   </button>
-                  <select
-                    value=""
-                    aria-label="Save squad"
-                    onChange={(e) =>
-                      mutate(() => {
-                        v.groups[Number(e.target.value)] = [...selected];
-                      })
-                    }
-                  >
-                    <option value="" disabled>
-                      Save squad
-                    </option>
-                    {v.groups.map((_, i) => (
-                      <option key={i} value={i}>
-                        Group {i + 1}
-                      </option>
-                    ))}
-                  </select>
-                  <button onClick={() => setSelected([])}>Deselect</button>
                 </>
               ) : (
                 <>
@@ -1307,14 +1318,29 @@ export default function GameView() {
           !panel &&
           !power &&
           !ended &&
+          !quick &&
           g.tip &&
           (g.intro < 3 || (!build && !selectedB && !selected.length)) && (
-            <aside className={styles.storyTip} aria-live="polite">
+            <aside className={styles.storyTip} data-intro={g.intro < 3} aria-live="polite">
               <Portrait tip={g.tip} />
               <div>
-                <p>{sim.TIPS[g.tip].text}</p>
+                <p>
+                  {g.tip === 'orders' && selectedTroops.length
+                    ? 'Tap a spot, then choose Guard.'
+                    : sim.TIPS[g.tip].text}
+                </p>
                 <div className={styles.tipActions}>
-                  <button onClick={() => showTip(g.tip!)}>{sim.TIPS[g.tip].action}</button>
+                  {!(g.tip === 'orders' && selectedTroops.length > 0) && (
+                    <button onClick={() => showTip(g.tip!)}>{sim.TIPS[g.tip].action}</button>
+                  )}
+                  {g.intro < 3 && (
+                    <button
+                      className={styles.skipTutorial}
+                      onClick={() => mutate(() => sim.skipTutorial(state.current))}
+                    >
+                      Skip tutorial
+                    </button>
+                  )}
                   <button
                     onClick={() =>
                       mutate(() => {
@@ -1572,7 +1598,7 @@ export default function GameView() {
                             className={styles.secondary}
                             disabled={!ids.some((id) => g.troops.some((t) => t.id === id))}
                             onClick={() => {
-                              setSelected(ids);
+                              selectUnits(ids);
                               setPanel(null);
                             }}
                           >
@@ -1631,7 +1657,7 @@ export default function GameView() {
                           key={k}
                           disabled={!g.troops.some((t) => t.kind === k)}
                           onClick={() => {
-                            setSelected(g.troops.filter((t) => t.kind === k).map((t) => t.id));
+                            selectUnits(g.troops.filter((t) => t.kind === k).map((t) => t.id));
                             setSelectedBuilding(null);
                             setPanel(null);
                           }}
@@ -1655,7 +1681,7 @@ export default function GameView() {
                     className={styles.primary}
                     disabled={!g.troops.length}
                     onClick={() => {
-                      setSelected(g.troops.map((t) => t.id));
+                      selectUnits(g.troops.map((t) => t.id));
                       setSelectedBuilding(null);
                       setPanel(null);
                     }}
@@ -1724,6 +1750,16 @@ export default function GameView() {
                       <SymbolIcon name="help" /> Storybook
                     </button>
                   </div>
+                  {!v.endless && Object.keys(sim.TIP_KEYS).length > g.lessons.length && (
+                    <button
+                      onClick={() => {
+                        mutate(() => sim.skipTutorial(state.current));
+                        close();
+                      }}
+                    >
+                      Skip tutorial
+                    </button>
+                  )}
                   <details>
                     <summary>Game status</summary>
                     <p>{note}</p>
@@ -1865,7 +1901,7 @@ export default function GameView() {
                     <button
                       className={styles.secondary}
                       onClick={() => {
-                        setSelected(g.troops.map((t) => t.id));
+                        selectUnits(g.troops.map((t) => t.id));
                         setOrder('guard');
                         setPanel(null);
                         centreCamera(keep);

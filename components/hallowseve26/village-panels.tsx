@@ -23,7 +23,7 @@ export function CrewControls({
 }: {
   g: sim.Game;
   b: sim.Building;
-  mutate: (fn: () => void) => void;
+  mutate: (fn: (game: sim.Game) => void) => void;
   depositId?: number;
 }) {
   const candidates = g.deposits.filter(
@@ -77,9 +77,9 @@ export function CrewControls({
             aria-pressed={crew.length === n}
             disabled={n > crew.length + sim.idleElves(g).length || (harvesting && !candidates.length)}
             onClick={() =>
-              mutate(() => {
+              mutate((game) => {
                 if (!g.village.manual.includes(b.id)) g.village.manual.push(b.id);
-                sim.assignCrew(g, assignment, n);
+                sim.assignCrew(game, assignment, n);
               })
             }
           >
@@ -91,9 +91,9 @@ export function CrewControls({
         className={styles.textButton}
         disabled={!crew.length}
         onClick={() =>
-          mutate(() => {
+          mutate((game) => {
             if (!g.village.manual.includes(b.id)) g.village.manual.push(b.id);
-            sim.recallCrew(g, b.id);
+            sim.recallCrew(game, b.id);
           })
         }
       >

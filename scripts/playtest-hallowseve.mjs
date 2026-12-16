@@ -5,7 +5,7 @@ const mode = process.argv[2] || 'opening',
   dir = '/tmp/hallows-' + mode;
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
-const touch = mode === 'touch';
+const touch = mode === 'touch' || mode === 'skip';
 const page = await browser.newPage({
   viewport: touch ? { width: 844, height: 390 } : { width: 1280, height: 800 },
   hasTouch: touch,
@@ -66,6 +66,7 @@ try {
     await wait(200);
     await shot('orders');
     await actions.getByRole('button', { name: /guard/i }).click();
+    await page.getByRole('button', { name: 'Defend', exact: true }).waitFor();
     await click('Deselect');
     await click('Village');
     await wait(650);
@@ -84,19 +85,25 @@ try {
     await page.mouse.up();
     await page.keyboard.up('Shift');
     await shot('squad');
-    if ((await body()).includes('Deselect')) {
+    if (await page.getByRole('button', { name: 'Deselect' }).isVisible()) {
+      await click('Orders');
       await page.getByLabel('Save squad').selectOption('0');
       await click(/Deselect/);
     }
   }
-  await click('Next');
-  await click('Next');
-  await click('Defend');
+  if (mode === 'skip') await click('Skip tutorial');
+  else {
+    for (let i = 0; i < 2; i++)
+      if (await page.getByRole('button', { name: 'Next', exact: true }).isVisible()) await click('Next');
+    await click('Defend');
+  }
   await speed(8);
   await page.getByText('Nov 1', { exact: true }).waitFor({ timeout: 25000 });
   note(await body());
   await speed(1);
   await shot('morning');
+  if (mode === 'skip' && (await page.getByRole('button', { name: 'Open the market' }).isVisible()))
+    throw new Error('Tutorial returned after skip');
   if (mode === 'controls') {
     await page.mouse.click(327, 222);
     await click('Build here');

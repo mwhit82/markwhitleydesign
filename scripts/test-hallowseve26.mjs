@@ -966,3 +966,114 @@ test('Optional wins bring every building and troop home and account for ward cos
   assert.equal(back.village.season, 2);
   assert.ok(s.loadGame(s.saveGame(back)));
 });
+
+test('Map jobs send the selected elf or summon an idle worker without redirecting the crew', () => {
+  const g = fixture(),
+    d = g.deposits[3],
+    worker = g.elves.at(-1);
+  const job = s.mapJob(g, undefined, d);
+  assert.equal(job.depositId, d.id);
+  assert.ok(s.dispatchElf(g, worker.id, d, job));
+  assert.deepEqual(worker.assignment, job);
+  assert.ok(s.dispatchElf(g, undefined, d, job));
+  assert.equal(s.crewFor(g, job.buildingId).length, 2);
+  assert.ok(s.dispatchElf(g, undefined, d, job));
+  assert.equal(s.dispatchElf(g, undefined, d, job), false);
+  advance(g, 9);
+  assert.ok(d.amount < 900);
+});
+test('Specific elf orders return cargo, survive reload and yield to shelter at night', () => {
+  const g = fixture(),
+    e = g.elves[2],
+    target = { x: 6, z: 0 };
+  e.cargo.wood = 3;
+  const before = g.stock.wood;
+  assert.ok(s.dispatchElf(g, e.id, target));
+  assert.ok(!s.idleElves(g).includes(e));
+  const copy = s.loadGame(s.saveGame(g));
+  advance(copy, 15);
+  assert.equal(copy.stock.wood, before + 3);
+  assert.ok(s.distance(copy.elves[2], target) < 0.2);
+  s.startNight(g);
+  assert.equal(e.destination, undefined);
+  assert.equal(s.dispatchElf(g, e.id, target), false);
+});
+test('An individual guard goes to the marked tile and Santa casts only on arrival', () => {
+  const g = fixture(),
+    t = s.newGame().troops[0],
+    p = { x: 6, z: 1 };
+  g.troops = [t];
+  s.command(g, [t.id], 'guard', p);
+  assert.deepEqual(t.order.target, p);
+  s.moveSanta(g, p, 'blessing');
+  assert.equal(g.santa.shield, 0);
+  const copy = s.loadGame(s.saveGame(g));
+  advance(copy, 4);
+  assert.ok(copy.santa.shield > 0);
+  assert.equal(copy.santa.arrival, undefined);
+  s.moveSanta(g, { x: 3, z: 4 });
+  assert.equal(g.santa.arrival, undefined);
+});
+test('Choosing a particular operator relieves the previous one without losing supplies', () => {
+  const g = fixture(),
+    mill = g.buildings.find((b) => b.kind === 'sawmill'),
+    job = s.mapJob(g, mill);
+  assert.ok(s.dispatchElf(g, g.elves[0].id, mill, job));
+  g.elves[0].cargo.planks = 2;
+  assert.ok(!s.dispatchElf(g, undefined, mill, job));
+  assert.ok(s.dispatchElf(g, g.elves[1].id, mill, job));
+  assert.deepEqual(
+    s.crewFor(g, mill.id).map((e) => e.id),
+    [g.elves[1].id],
+  );
+  advance(g, 10);
+  assert.equal(g.elves[0].cargo.planks, 0);
+});
+
+test('Skipping starts the real first night and keeps later tips off for this save only', () => {
+  const g = s.newGame();
+  s.skipTutorial(g);
+  assert.equal(g.intro, 3);
+  assert.equal(g.tip, null);
+  advance(g, 1);
+  assert.ok(g.elapsed > 0);
+  assert.equal(g.phase, 'night');
+  const copy = s.loadGame(s.saveGame(g));
+  copy.tipQuiet = 0;
+  copy.phase = 'day';
+  for (const id of Object.keys(s.TIP_KEYS)) s.offerTip(copy, id);
+  assert.equal(copy.tip, null);
+  assert.equal(s.newGame().tip, 'welcome');
+});
+
+test('Early magic survives a reload and valid map orders skip both guard lessons', () => {
+  const g = s.newGame();
+  s.command(g, [], 'guard', g.santa);
+  s.command(g, [g.troops[0].id], 'guard', { x: 999, z: 999 });
+  assert.deepEqual(g.lessons, []);
+  assert.equal(s.cheerBurst(g), true);
+  assert.equal(g.tip, 'welcome');
+  const copy = s.loadGame(s.saveGame(g));
+  s.command(copy, [copy.troops[0].id], 'guard', copy.santa);
+  assert.equal(copy.intro, 3);
+  assert.equal(copy.tip, null);
+  assert.deepEqual(
+    copy.lessons.filter((id) => ['welcome', 'orders', 'powers'].includes(id)),
+    ['powers', 'welcome', 'orders'],
+  );
+});
+
+test('Only manual work teaches staffing and clears an active crew hint', () => {
+  const g = fixture();
+  s.staff(g);
+  assert.ok(!g.lessons.includes('idle'));
+  assert.ok(!g.lessons.includes('planks'));
+  s.offerTip(g, 'idle');
+  const mill = g.buildings.find((b) => b.kind === 'sawmill');
+  const job = { type: 'operate', buildingId: mill.id };
+  assert.equal(s.assignCrew(g, job, 9), false);
+  assert.equal(g.tip, 'idle');
+  assert.equal(s.assignCrew(g, job, 1), true);
+  assert.equal(g.tip, null);
+  assert.ok(g.lessons.includes('planks'));
+});

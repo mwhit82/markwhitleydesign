@@ -8,7 +8,7 @@ const pages = [
     name: 'Guard',
     icon: 'army',
     title: 'The first light',
-    text: 'Keep the lantern burning until dawn. Choose Guard and tap a spot by the gate.',
+    text: 'Keep the lantern burning until dawn. Tap a guard, tap the gate, then choose Guard.',
     action: 'Select guards',
     tip: 'orders',
   },

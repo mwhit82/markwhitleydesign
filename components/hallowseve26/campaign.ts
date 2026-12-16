@@ -150,7 +150,7 @@ export const TIPS: Record<TipId, { who: string; text: string; action: string }> 
   },
   orders: {
     who: 'Captain Holly',
-    text: 'Select the guards, then tap Guard and choose a spot.',
+    text: 'Select a guard, tap a spot, then choose Guard.',
     action: 'Select the guards',
   },
   powers: {
