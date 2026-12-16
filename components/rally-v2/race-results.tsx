@@ -175,12 +175,11 @@ export function RaceResults({
           </div>
         </div>
       </div>
-      <div className={styles.resultActions} data-replay-actions={"true"}>
-        {retryStage && (
-          <button data-tour-retry disabled={preparing} onClick={retryStage}>
-            <HudIcon name="recover" /> Retry stage
-          </button>
-        )}
+      <div
+        className={styles.resultActions}
+        data-replay-actions="true"
+        data-tour-actions={nextStage || retryStage ? "true" : undefined}
+      >
         <button onClick={mainMenu}>
           <HudIcon name="left" />
           Main menu
@@ -197,6 +196,11 @@ export function RaceResults({
           <HudIcon name="list" />
           {"Leaderboard"}
         </button>
+        {retryStage && (
+          <button data-tour-retry disabled={preparing} onClick={retryStage}>
+            <HudIcon name="recover" /> Retry stage
+          </button>
+        )}
         <button
           className={styles.start}
           data-menu-default

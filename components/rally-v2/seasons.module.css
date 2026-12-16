@@ -712,6 +712,10 @@
   border-top: var(--rally-edge);
   padding-top: 12px;
 }
+.preview [data-replay-actions][data-tour-actions] {
+  border-top: 0;
+  padding-top: 0;
+}
 .preview [data-driver-name] {
   display: flex;
   align-items: center;
@@ -1512,7 +1516,7 @@
   gap: 4px;
   background: var(--rally-tile);
   border: var(--rally-edge);
-  border-radius: var(--rally-control);
+  border-radius: 6px;
   padding: 5px 0;
 }
 .sectors span {font-size:10px;letter-spacing:0}
@@ -1520,7 +1524,7 @@
 .sectors small {
   font-size:10px;
   padding:2px 4px;
-  border-radius:10px;
+  border-radius: 4px;
   background:color-mix(in srgb,currentColor 12%,transparent);
 }
 .runInfo {
@@ -1531,6 +1535,23 @@
   font-size: 12px;
 }
 .runInfo strong {color:white}
+.runInfo > :is(strong, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.runInfo svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--accent);
+}
 .preview [data-crew], .preview [data-run-meta] > div {
   display:flex;
   align-items:center;
@@ -1874,9 +1895,24 @@
   to { opacity: 1; translate: 0 0; }
 }
 
-.preview [data-replay-actions] button[data-tour-retry] {
+.preview [data-tour-actions] button[data-menu-default],
+.preview [data-tour-actions]:not(:has([data-tour-retry])) button:nth-last-child(2) {
   grid-column: 1 / -1;
 }
 .preview [data-tour-retry] svg {
   color: var(--accent);
+}
+
+@media (orientation: landscape) and (min-width: 690px) and (max-height: 550px) {
+  .preview [data-mode][data-quality] [aria-label="Race results"]:has([data-tour-actions]) {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+  .preview [data-podium] + [data-tour-actions] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .preview [data-tour-actions] button:not([data-menu-default]) {
+    font-size: 12px;
+    padding-inline: 4px;
+    gap: 5px;
+  }
 }

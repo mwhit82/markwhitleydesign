@@ -146,7 +146,14 @@ export function Podium({
         </ol>
       )}
       <div className={s.runInfo}>
-        <strong>{track}</strong>
+        <strong>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="5" cy="18" r="3" />
+            <circle cx="19" cy="6" r="3" />
+            <path d="M8 18h10a3 3 0 0 0 0-6H6a3 3 0 0 1 0-6h10" />
+          </svg>
+          {track}
+        </strong>
         {best &&
           best !== report.keptTime &&
           formatTime(best) !== formatTime(time) && (
@@ -154,12 +161,32 @@ export function Podium({
           )}
 
         {advanced && (
-          <span>
+          <strong>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 22V3h16v12H4" />
+              <path
+                fill="currentColor"
+                stroke="none"
+                d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"
+              />
+            </svg>
             {times.length === 7
               ? "Tour complete"
-              : "Stage " + times.length + "/7"}{" "}
-            {times.length > 1 && "· " + formatTime(total(times))}
-          </span>
+              : "Stage " + times.length + "/7"}
+          </strong>
+        )}
+        {advanced && times.length > 1 && (
+          <strong>
+            <svg
+              role="img"
+              aria-label="Championship time"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M12 6v6l4 2" />
+            </svg>
+            {formatTime(total(times))}
+          </strong>
         )}
         {report.keptTime !== undefined && (
           <span>Tour kept {formatTime(report.keptTime)}</span>
