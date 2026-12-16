@@ -1,3 +1,4 @@
+import { VictoryShow } from "./victory-show";
 import Image from "next/image";
 import { useState, useMemo, useEffect } from "react";
 import { locations, presets } from "../rally-core/destinations";
@@ -20,6 +21,7 @@ export type Briefing = {
   status: "loading" | "ready" | "failed";
 };
 type Props = {
+  victory?: () => boolean;
   diagnostics?: import("./session-performance").SessionPerformance;
   times: number[];
   previous?: number[];
@@ -56,6 +58,7 @@ function gap(seconds: number) {
   return (seconds > 0 ? "+" : "") + seconds.toFixed(2) + "s";
 }
 export function Championship({
+  victory,
   diagnostics,
   times,
   previous,
@@ -108,6 +111,11 @@ export function Championship({
     (_, i) =>
       Math.round(sum * 100) <= Math.round(total(goals.map((g) => g[i])) * 100),
   );
+  const first = complete && sync === "saved" && comparison?.now.rank === 1;
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (complete && !board && (award === 0 || first) && victory?.()) setCelebrate(true);
+  }, [complete, board, award, first, victory]);
   const strongest = times.reduce(
     (best, t, i) => (t / goals[i][0] < times[best] / goals[best][0] ? i : best),
     0,
@@ -117,11 +125,13 @@ export function Championship({
     ? 0
     : goals[times.length][0] - deficit / (locations.length - times.length);
   const delta = previous ? sum - total(previous.slice(0, times.length)) : null;
-  const heading =
-    ["World tour gold!", "Silver secured!", "Bronze earned!"][award] ??
-    "You went the distance!";
+  const heading = first
+    ? "World tour winner!"
+    : (["World tour gold!", "Silver secured!", "Bronze earned!"][award] ??
+      "You went the distance!");
   return (
     <div className={s.scrim}>
+      {celebrate && !board && <VictoryShow />}
       <section
         role="dialog"
         aria-modal="true"
@@ -153,11 +163,13 @@ export function Championship({
             <h2>{complete ? heading : place.name}</h2>
             <span>
               {complete
-                ? personalBest
-                  ? "New tour personal best!"
-                  : award < 0
-                    ? "Seven stages down. Chase bronze next time."
-                    : "Best stage · " + locations[strongest].name
+                ? first
+                  ? (medals[award] ?? "World tour") + " · First place"
+                  : personalBest
+                    ? "New tour personal best!"
+                    : award < 0
+                      ? "Seven stages down. Chase bronze next time."
+                      : "Best stage · " + locations[strongest].name
                 : place.area + " · " + trackName(stage)}
             </span>
           </div>
@@ -222,7 +234,7 @@ export function Championship({
               {comparison && (!sync || sync === "saved") && (
                 <span className={s.estimate}>
                   <b className={s.rank} data-climb={comparison.change > 0}>
-                    Est. #{comparison.now.rank}
+                    {complete ? "" : "Est. "}#{comparison.now.rank}
                     {comparison.change !== 0 &&
                       (comparison.change > 0 ? " ↑" : " ↓") +
                         Math.abs(comparison.change)}{" "}
@@ -282,7 +294,7 @@ export function Championship({
               <button
                 data-menu-default
                 data-menu-back={board || undefined}
-                onClick={() => setBoard(!board)}
+                onClick={() => { setCelebrate(false); setBoard(!board); }}
               >
                 <HudIcon name={board ? "left" : "list"} />
                 {board ? "Back to tour" : "Standings"}

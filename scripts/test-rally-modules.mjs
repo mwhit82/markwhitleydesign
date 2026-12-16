@@ -415,6 +415,13 @@ test("World loop owns one frame and one listener set across restart, pacing and 
       [150, 0.017],
       [317, 0.017],
     ]);
+    world.mode = "finished";
+    tick(333);
+    tick(350);
+    assert.equal(updates.length, 5);
+    world.watchingReplay = true;
+    tick(367);
+    assert.equal(updates.length, 6);
     const dispatch = () => {
       for (const name of ["keydown", "keyup", "blur"])
         window.dispatchEvent(new Event(name));
@@ -478,6 +485,7 @@ test("Changing ghost source rejects late responses and keeps the active car inta
   world.time = 12;
   const { replay } = recording.finish(world, true);
   const shell = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ side: T.DoubleSide }));
+  shell.material.map = new T.Texture();
   shell.name = "shell";
   world.vehicle.add(shell);
   const session = new GhostSession(world);
@@ -495,6 +503,10 @@ test("Changing ghost source rejects late responses and keeps the active car inta
   assert.notEqual(car, world.vehicle);
   assert.equal(car.getObjectByName("shell").material.forceSinglePass, true);
   assert.equal(shell.material.forceSinglePass, false);
+  const ghostMaterial = car.getObjectByName("shell").material;
+  assert.ok(ghostMaterial.isMeshBasicMaterial);
+  assert.equal(ghostMaterial.map, shell.material.map);
+  assert.equal(ghostMaterial.depthWrite, false);
   requests[0].respond(replay);
   await first;
   assert.equal(messages.at(-1), "Rival · Driver");
@@ -1348,11 +1360,12 @@ test("GO reports the last countdown gaps and the actual launch frame without cou
   log.audioEvent("pace note");
   log.sample(0.017, "Forest", "Ultra");
   log.endFrame(289, true, 2, 3, 0, "go");
-  log.beginFrame(325);
+  log.beginFrame(325, 318);
   log.sample(0.042, "Forest", "Ultra");
   const report = log.report();
   assert.match(report, /countdown → GO gaps 16\/17\/16\/17\/17 ms/);
   assert.match(report, /GO \(gate 0, ghost visible, scenery update, \+1 shader programs, pace note, CPU 6.0ms\)/);
+  assert.match(report, /callback lag 7.0ms, between callbacks after CPU 36.0ms/);
   assert.match(report, /slow 0.00s 42ms \(gate 0, ghost visible/);
   log.start();
   log.sample(1, "Sandbox", "High");
@@ -1381,4 +1394,71 @@ test("preflight skips warm maps until mutation, disposal or context restoration"
   preparation.resetTextures();
   await warm();
   assert.equal(calls, 4);
+});
+
+test("Tour preloading hands off only the next stage's decoded trees and respects reduced data", async () => {
+  const { warmTourImages, takeTourImage } = await load("rally-v2/tour-images");
+  const old = globalThis.window, oldImage = globalThis.Image;
+  let reduced = false;
+  const requests = [];
+  globalThis.window = { matchMedia: () => ({ matches: reduced }) };
+  globalThis.Image = class {
+    async decode() { requests.push(this.src); }
+  };
+  try {
+    const leave = warmTourImages("Japan");
+    await Promise.resolve();
+    leave();
+    assert.equal(requests.length, 3);
+    assert.equal(takeTourImage("/rally-v2/sakura.webp").src, "/rally-v2/sakura.webp");
+    assert.equal(takeTourImage("/rally-v2/sakura.webp"), undefined);
+    reduced = true;
+    warmTourImages("Sweden");
+    assert.equal(requests.length, 3);
+    assert.equal(takeTourImage("/rally-v2/spruce.webp"), undefined);
+  } finally {
+    if (old) globalThis.window = old;
+    else delete globalThis.window;
+    if (oldImage) globalThis.Image = oldImage;
+    else delete globalThis.Image;
+  }
+});
+
+test("Victory respects mute and music settings and clears the mix on exit", async () => {
+  const { RallyAudio } = await load("rally-v2/audio");
+  const cheers = [], scheduled = [];
+  const audio = Object.create(RallyAudio.prototype);
+  const param = {
+    setValueAtTime() {}, linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {}, setTargetAtTime() {},
+  };
+  Object.assign(audio, {
+    mode: "finished", playing: false, master: {},
+    sound: { musicEnabled: true, volume: 0.8 },
+    clearCheers: () => { cheers.length = 0; },
+    cheer: name => cheers.push(name),
+    context: {
+      currentTime: 2, createPeriodicWave: () => ({}),
+      createGain: () => ({ gain: { ...param }, connect() {} }),
+      createOscillator: () => ({
+        frequency: {}, setPeriodicWave() {}, connect: node => node,
+        start(at) { scheduled.push(at); }, stop() {},
+      }),
+    },
+  });
+  audio.victory();
+  assert.deepEqual(cheers, []);
+  audio.playing = true;
+  audio.sound.musicEnabled = false;
+  audio.victory();
+  assert.deepEqual(cheers, ["crowd-cheer", "crowd-applause"]);
+  assert.equal(scheduled.length, 0);
+  audio.stopVictory();
+  audio.sound.musicEnabled = true;
+  audio.victory();
+  assert.ok(scheduled.length > 0 && Math.min(...scheduled) >= 2);
+  assert.ok(audio.sound.fanfareUntil > Math.max(...scheduled));
+  audio.stopVictory();
+  assert.equal(audio.sound.fanfareUntil, 0);
+  assert.equal(audio.finishUntil, 0);
 });

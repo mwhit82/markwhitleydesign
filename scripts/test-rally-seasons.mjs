@@ -2343,3 +2343,38 @@ test("championship signs share only artwork and release it once at world teardow
   for (const map of maps.values()) map.dispose();
   assert.equal(disposed, 3);
 });
+
+test("Auto accepts a single hitch, with extra tolerance only for recent sustained Ultra", async () => {
+  const { MiniatureRenderer } = await load("rally-v2/miniature");
+  const old = globalThis.localStorage;
+  const memory = new Map();
+  try {
+    globalThis.localStorage = {
+      getItem: key => memory.get(key) ?? null,
+      setItem: (key, value) => memory.set(key, value),
+      removeItem: key => memory.delete(key),
+    };
+    async function trial(last, seventh = 18) {
+      const mini = new MiniatureRenderer(
+        { render() {}, setDrawingBufferSize() {} }, new T.Scene(), new T.Camera(), true,
+      );
+      mini.resize(402, 690);
+      mini.measureFrames = async (_, n) => n === 9 ? Array(9).fill(17) : [...Array(6).fill(17), seventh, last];
+      await mini.calibrate(() => false);
+      return mini;
+    }
+    assert.equal((await trial(62)).profile, "High");
+    const stable = await trial(43);
+    assert.equal(stable.profile, "Ultra");
+    stable.setGarage(false);
+    for(let i=0;i<740;i++) stable.render(new T.Camera(), 1/60, true);
+    assert.equal((await trial(62)).profile, "High");
+    stable.render(new T.Camera(), 1/60, false, 0, "finished");
+    assert.equal((await trial(62)).profile, "Ultra");
+    assert.equal((await trial(62, 28)).profile, "High");
+    assert.equal((await trial(102)).profile, "High");
+  } finally {
+    if (old) globalThis.localStorage = old;
+    else delete globalThis.localStorage;
+  }
+});

@@ -139,3 +139,19 @@ test("only the previously padded side delays a moving camera refresh", () => {
   visibility.update(car, false, camera, speed.negate());
   assert.equal(visibility.revision, start + 1);
 });
+
+test("wide rock batches retain visible edges while skipping offscreen flat mesas", () => {
+  const geometry = new T.BoxGeometry(24, 2, 2);
+  geometry.computeBoundingSphere();
+  const mesh = new T.InstancedMesh(geometry, new T.MeshBasicMaterial(), 2);
+  mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(19, 0, 0));
+  mesh.setMatrixAt(1, new T.Matrix4().makeTranslation(0, 17, 0));
+  for (let i = 0; i < 2; i++) mesh.setColorAt(i, new T.Color());
+  const scatter = new Scatter(mesh, true, false, true);
+  const camera = new T.OrthographicCamera(-10, 10, 10, -10);
+  scatter.select(camera.projectionMatrix, 1);
+  assert.equal(mesh.count, 1);
+  assert.equal(mesh.instanceMatrix.array[12], 19);
+  scatter.select(camera.projectionMatrix, 1, 0, 0.3);
+  assert.equal(mesh.count, 2);
+});

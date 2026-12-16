@@ -3,7 +3,7 @@ import type { RallyWorld } from "./world";
 
 import type { InputSession } from "./input-session";
 
-type LoopHost = Pick<RallyWorld, "host" | "mode" | "resize">;
+type LoopHost = Pick<RallyWorld, "host" | "mode" | "resize"> & { watchingReplay?: boolean };
 type Listeners = Pick<
   InputSession,
   "keydown" | "keyup" | "blur" | "visibility"
@@ -46,7 +46,7 @@ export class WorldLoop {
     const interval =
       this.world.mode === "paused"
         ? 1000 / 15
-        : this.world.mode === "garage"
+        : this.world.mode === "garage" || (this.world.mode === "finished" && !this.world.watchingReplay)
           ? 1000 / 30
           : 1000 / 60;
     const nextFrame = pacedFrame(now, this.renderedAt, interval, true);

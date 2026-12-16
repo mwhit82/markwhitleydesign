@@ -49,6 +49,13 @@ export class MiniatureRenderer {
   }
   private pendingTier?: number;
   private measured = false;
+  private stableSeconds = 0;
+  private stableFrames = 0;
+  private provenKey?: string;
+  private get ultraKey() {
+    const pixels = this.width * this.height * this.bufferRatio ** 2;
+    return "auto-ultra-v1-" + Math.ceil(pixels / 500000);
+  }
   private garage = true;
   get profile() {
     return ["Ultra", "High", "Balanced", "Performance", "Safe"][this.tier];
@@ -91,7 +98,11 @@ export class MiniatureRenderer {
         return;
       }
       this.profileReason = "Ultra trial " + trial[6].toFixed(1) + " ms";
-      if (trial[6] <= 19 && trial[7] <= 34) return;
+      // A single browser interruption shouldn't outweigh seven good frames.
+      // Allow more slack only after sustained Ultra at a similar buffer size.
+      const age = Date.now() - Number(readPreference(this.ultraKey));
+      const proven = age >= 0 && age < 7 * 86400000;
+      if (trial[6] <= 19 && trial[7] <= (proven ? 80 : 50)) return;
     }
     this.tier = samples[6] > 33.8 ? 3 : samples[6] > 21 ? 2 : 1;
     this.apply();
@@ -118,7 +129,10 @@ export class MiniatureRenderer {
     }
   }
   setGarage(value: boolean) {
-    if (value) this.setReplay(false);
+    if (value) {
+      this.setReplay(false);
+      this.stableSeconds = this.stableFrames = 0;
+    }
     if (this.garage === value) return;
     this.garage = value;
     if (value && this.pendingTier !== undefined && this.graphics === "auto") {
@@ -132,6 +146,7 @@ export class MiniatureRenderer {
   }
   private resetTier() {
     this.replay = undefined;
+    this.stableSeconds = this.stableFrames = 0;
     this.profileReason = this.graphics === "auto" ? "initial auto" : "manual";
     this.pendingTier = undefined;
     this.measured = false;
@@ -182,6 +197,7 @@ export class MiniatureRenderer {
     this.width = w;
     this.height = h;
     this.bufferRatio = 0;
+    this.stableSeconds = this.stableFrames = 0;
     this.resizeMobile();
   }
 
@@ -192,8 +208,22 @@ export class MiniatureRenderer {
     gpuMs = 0,
     phase = "race",
   ) {
+    // Keep synchronous preference writes outside active driving.
+    if (this.provenKey && phase !== "race") {
+      savePreference(this.provenKey, String(Date.now()));
+      this.provenKey = undefined;
+    }
     if (active && this.graphics === "auto") {
       const tier = this.budget.sample(dt, this.tier, gpuMs);
+      if (phase === "race" && !this.replay && !this.garage && this.stableSeconds < 12) {
+        if (tier !== 0 || this.lean || dt > 0.05) this.stableSeconds = this.stableFrames = 0;
+        else {
+          this.stableSeconds += dt;
+          this.stableFrames++;
+          if (this.stableSeconds >= 12 && this.stableFrames / this.stableSeconds >= 57)
+            this.provenKey = this.ultraKey;
+        }
+      }
       // A larger drawing buffer and denser foliage can hitch together.
       // On mobile, use headroom for smooth driving until the next garage.
       if (

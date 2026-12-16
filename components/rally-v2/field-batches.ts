@@ -1,3 +1,4 @@
+import { takeTourImage } from "./tour-images";
 import { animal, graze } from "./wildlife";
 import { roadside, chevrons } from "./roadside";
 import { fieldMaterials } from "./field-materials";
@@ -135,8 +136,10 @@ export function renderBatches({
         }),
       );
       const sakura = blossom && key === "maple";
-      const map = new T.TextureLoader().load(
-        "/rally-v2/" + (sakura ? "sakura" : key === "fir" ? "spruce" : key) + ".webp",
+      const url = "/rally-v2/" + (sakura ? "sakura" : key === "fir" ? "spruce" : key) + ".webp";
+      const image = takeTourImage(url);
+      const map = image ? new T.Texture(image) : new T.TextureLoader().load(
+        url,
         () => {
           visibility.invalidate();
           ready();
@@ -144,6 +147,10 @@ export function renderBatches({
         undefined,
         ready,
       );
+      if (image) {
+        map.needsUpdate = true;
+        ready();
+      }
       map.colorSpace = T.SRGBColorSpace;
       map.anisotropy = 2;
       const color = sakura && night ? 0x9c859f : canopyColor;
@@ -370,7 +377,7 @@ export function renderBatches({
       (mobile || key === "roadside" || key === "wildlife" || key === "bend") &&
       !canopy
     ) {
-      scatter = new Scatter(mesh, true);
+      scatter = new Scatter(mesh, true, false, mobile && /^(mesa|sandstone|granite|saguaro)/.test(key));
     }
     cells.push({
       mesh,

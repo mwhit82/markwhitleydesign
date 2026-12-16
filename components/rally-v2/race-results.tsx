@@ -178,9 +178,9 @@ export function RaceResults({
       <div
         className={styles.resultActions}
         data-replay-actions="true"
-        data-tour-actions={nextStage || retryStage ? "true" : undefined}
+        data-tour-actions={complete || nextStage || retryStage ? "true" : undefined}
       >
-        <button onClick={mainMenu}>
+        <button data-menu-back={complete || undefined} onClick={mainMenu}>
           <HudIcon name="left" />
           Main menu
         </button>
@@ -203,13 +203,12 @@ export function RaceResults({
         )}
         <button
           className={styles.start}
-          data-menu-back={complete || undefined}
           data-menu-default
           disabled={preparing}
           onClick={race}
         >
-          {complete ? "Back to tour" : nextStage ? "Next stage" : "Race again"}{" "}
-          <HudIcon name={complete ? "left" : "right"} />
+          {complete ? "Championship results" : nextStage ? "Next stage" : "Race again"}{" "}
+          <HudIcon name="right" />
         </button>
       </div>
     </div>

@@ -14,7 +14,8 @@ class FrameContext {
   last = 0;
   cpu = 0;
   sceneStart = 0;
-  renderStart = 0;
+  renderStart = -1;
+  callbackDelay = 0;
   draws = 0;
   triangles = 0;
   ghost = false;
@@ -41,7 +42,7 @@ class FrameContext {
       this.wake && this.wake + " wake instances",
       this.shadows && "shadows",
       "CPU " + this.cpu.toFixed(1) + "ms",
-      this.renderStart &&
+      this.renderStart >= 0 &&
         "update/scene/render " +
           this.sceneStart.toFixed(1) +
           "/" +
@@ -127,7 +128,9 @@ class RunFrames {
       const frame = {
         at: this.seconds,
         ms: delay,
-        detail: context.describe(),
+        detail: context.describe() +
+          ", callback lag " + context.callbackDelay.toFixed(1) +
+          "ms, between callbacks after CPU " + Math.max(0, context.gap - context.cpu).toFixed(1) + "ms",
         events: [],
       };
       this.browser.track(
@@ -343,8 +346,9 @@ export class SessionPerformance {
   private countdownGaps: number[] = [];
   private launch = "";
 
-  beginFrame(now: number) {
+  beginFrame(now: number, timestamp = now) {
     const f = this.frame;
+    f.callbackDelay = Math.max(0, now - timestamp);
     f.gap = f.last ? now - f.last : 0;
     f.started = f.last = now;
   }

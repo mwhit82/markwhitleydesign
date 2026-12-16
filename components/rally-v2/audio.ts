@@ -1,3 +1,4 @@
+import { fanfare } from "./fanfare";
 import type { Mode } from "../rally-core/data";
 export type DriveSound = {
   speed: number;
@@ -68,7 +69,7 @@ const assets = [
 export function crowdLevel(distance: number) {
   return 0.004 + 0.048 * Math.max(0, Math.min(1, (35 - distance) / 25));
 }
-/** Four small decoded loops run on the audio thread. No media-rate changes, per-frame work, or live synthesis. */
+/** Four small decoded loops run on the audio thread. The tour fanfare is scheduled separately on victory. */
 export class RallyAudio {
   private ambience = new Audio("/rally-v2/audio/forest-birds.wav");
   private context: AudioContext | null = null;
@@ -487,8 +488,32 @@ export class RallyAudio {
       performance.mark("rally-first-codriver-call");
     }
   }
+  private victoryActive = false;
+  private endCall?: () => void;
+  victory() {
+    if (!this.playing || !this.context || !this.master || this.mode !== "finished") return;
+    this.clearCheers();
+    this.victoryActive = true;
+    this.finishGain = 0.78;
+    this.finishUntil = this.context.currentTime + 7;
+    this.cheer("crowd-cheer", this.finishGain);
+    this.cheer("crowd-applause", this.finishGain);
+    if (this.sound?.musicEnabled && this.sound.volume > 0) {
+      this.sound.fanfareUntil = this.context.currentTime + 4.8;
+      this.endCall = fanfare(this.context, this.master, this.sound.volume);
+    }
+  }
+  stopVictory() {
+    if (!this.victoryActive) return;
+    this.victoryActive = false;
+    this.endCall?.();
+    this.endCall = undefined;
+    if (this.sound) this.sound.fanfareUntil = 0;
+    this.finishUntil = 0;
+  }
   setMode(mode: Mode) {
     if (mode === this.mode) return;
+    this.stopVictory();
     this.mode = mode;
     if (mode !== "race") this.stopVoice();
     if (mode === "garage" || mode === "countdown") {
@@ -594,6 +619,7 @@ export class RallyAudio {
         );
   }
   pause(withCue = false) {
+    this.stopVictory();
     const fade =
       withCue &&
       this.playing &&

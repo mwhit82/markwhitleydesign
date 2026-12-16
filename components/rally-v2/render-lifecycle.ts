@@ -43,6 +43,7 @@ export class RenderLifecycle {
     const isCurrent = () =>
       generation === this.generation && !w.disposed && w.mode === "garage";
     const finished = w.performanceSession?.timings.timer("scenery + foliage");
+    const loaded = w.performanceSession?.timings.timer("field library");
     this.ready = this.library(isCurrent)
       .then((lib) => {
         if (!lib) return;
@@ -51,7 +52,10 @@ export class RenderLifecycle {
           return;
         }
 
+        loaded?.();
+        const built = w.performanceSession?.timings.timer("field batches");
         const field = build(lib);
+        built?.();
         this.field = field;
         fallback.removeFromParent();
         w.release(fallback);
@@ -60,10 +64,13 @@ export class RenderLifecycle {
         // Include the active biome in pre-race preparation. A stalled image
         // must never keep the fallback mesh from starting the race.
         if (!field.foliage.length) return;
+        const decoded = w.performanceSession?.timings.timer("foliage wait");
         return new Promise<void>((resolve) => {
           const done = () => {
+            if (this.stopWaiting !== done) return;
+            decoded?.();
             clearTimeout(timer);
-            if (this.stopWaiting === done) this.stopWaiting = undefined;
+            this.stopWaiting = undefined;
             resolve();
           };
           const timer = setTimeout(done, 1800);

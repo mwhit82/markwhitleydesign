@@ -165,6 +165,9 @@ export class RallyWorld {
   get directing() {
     return this.cinematic && this.playback.watching && !this.atmosphere.reduced;
   }
+  get watchingReplay() {
+    return this.playback.watching;
+  }
   get replayEnabled() {
     return this.playback.enabled;
   }
@@ -439,7 +442,7 @@ export class RallyWorld {
     if (!this.stage.mounted || this.contextLost) return;
     const countdown = this.mode === "countdown";
     const diagnostics = countdown || this.mode === "race" ? this.performanceSession : undefined;
-    diagnostics?.beginFrame(performance.now());
+    diagnostics?.beginFrame(performance.now(), now);
     this.stage.beginFrame();
     this.pipeline.metrics.cpuStart();
     const dt =

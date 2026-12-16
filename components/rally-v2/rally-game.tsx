@@ -6,6 +6,7 @@ import {
   useModalIsolation,
 } from "../rally-core/modal-viewport";
 import { PauseMenu } from "./pause-menu";
+import { warmTourImages } from "./tour-images";
 import { FinishBanner } from "./podium";
 import { ResultSession, type ResultsState } from "./result-session";
 import { locations, destination, presets } from "../rally-core/destinations";
@@ -15,7 +16,7 @@ import { useMenuState, useMenuNavigation } from "./menu-navigation";
 import { RaceSetup } from "./race-setup";
 import { PreparationBar } from "../rally-core/preparation-bar";
 import { HudStore, HudRead } from "./hud-store";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   currentHaptics,
   testHaptics,
@@ -137,7 +138,8 @@ function RallyGame() {
   const retryLeg = useRef(false);
   const [launchingEvent, setLaunchingEvent] = useState(false);
   const [briefing, setBriefing] = useState<Briefing | null>(null);
-  const [finalDetails, setFinalDetails] = useState(false);
+  const celebrated = useRef<number[] | null>(null);
+  const [tourResults, setTourResults] = useState(false);
   const {
     controls,
     setControls,
@@ -244,17 +246,9 @@ function RallyGame() {
               setLeaderboard(false);
               if (championship.current && api.current) {
                 void import("./championship").catch(() => {});
-                // Only fetch the next photograph. Never construct a second world in a race.
                 const location=destination(api.current.selection);
                 const stage=locations.findIndex(l=>l.name===location?.name);
                 if (stage >= 0) api.current.performanceSession?.championshipStage(stage + 1);
-                const next=locations[stage+1];
-                if(next && !window.matchMedia("(prefers-reduced-data: reduce)").matches){
-                  const photo=new Image();
-                  photo.fetchPriority="low";
-                  photo.decoding="async";
-                  photo.src="/rally-v2/loading/"+next.name.toLowerCase()+".webp";
-                }
               }
               if (api.current) results.start(api.current, championship.current, retryLeg.current);
             },
@@ -271,7 +265,7 @@ function RallyGame() {
             mode: (next) => {
               if (next === "countdown") {
                 setBriefing(null);
-                setFinalDetails(false);
+                setTourResults(false);
               }
               if (next !== "finished") setWatchingReplay(false);
               if (next === "garage" || next === "countdown") setNotice("");
@@ -422,8 +416,23 @@ function RallyGame() {
     retryLeg.current = true;
     void api.current?.requestStart();
   } : undefined;
+  const victory = useCallback(() => {
+    if (!report || celebrated.current === report.times) return false;
+    celebrated.current = report.times;
+    api.current?.audio?.victory();
+    return true;
+  }, [report]);
+  useEffect(() => {
+    if (mode === "finished" && nextStage) return warmTourImages(nextStage.name);
+  }, [mode, nextStage]);
   const finale =
-    complete && mode === "finished" && !finalDetails && !watchingReplay;
+    complete && mode === "finished" && tourResults && !watchingReplay;
+  useEffect(() => {
+    if (finale) {
+      const audio = api.current?.audio;
+      return () => audio?.stopVictory();
+    }
+  }, [finale]);
   const touring = !!briefing || finale;
   const place = !yard ? destination(selection) : undefined;
   const placeLabel = yard ? "Sandbox" : (place?.name ?? stage.name);
@@ -528,7 +537,7 @@ function RallyGame() {
   };
   const mainMenu = () => {
     setBriefing(null);
-    setFinalDetails(false);
+    setTourResults(false);
     if (api.current) {
       api.current.challenge = undefined;
       setGhostSource(api.current.ghostSource);
@@ -995,7 +1004,8 @@ function RallyGame() {
             sync={save?.status}
             retry={()=>{if(result)void results.publish(result)}}
             exit={mainMenu}
-            launch={() => setFinalDetails(true)}
+            launch={() => setTourResults(false)}
+            victory={victory}
           />
         )}
         {mode === "finished" && !watchingReplay && !touring && (
@@ -1015,7 +1025,7 @@ function RallyGame() {
             complete={complete}
             race={() => {
               if (complete) {
-                setFinalDetails(false);
+                setTourResults(true);
                 return;
               }
               if (nextStage && report) {

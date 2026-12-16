@@ -155,6 +155,7 @@ export class RacePreparation {
           collect(uniform.value);
     }
     let slice = performance.now(),
+      longestWait = 0,
       active = 0,
       reused = 0;
     for (const texture of textures) {
@@ -172,7 +173,8 @@ export class RacePreparation {
         texture.addEventListener("dispose", this.forget);
       }
       if (performance.now() - slice >= 7) {
-        active += performance.now() - slice;
+        const yielded = performance.now();
+        active += yielded - slice;
         const scheduler = (
           globalThis as { scheduler?: { yield?: () => Promise<void> } }
         ).scheduler;
@@ -180,11 +182,12 @@ export class RacePreparation {
           new Promise<void>((resolve) => setTimeout(resolve, 0)));
         if (cancelled()) return;
         slice = performance.now();
+        longestWait = Math.max(longestWait, slice - yielded);
       }
     }
     active += performance.now() - slice;
     if (timing)
-      timing.textureWork = ` · texture prep ${Math.round(active)}ms active, ${reused}/${textures.size} reused`;
+      timing.textureWork = ` · texture prep ${Math.round(active)}ms active, longest yield ${Math.round(longestWait)}ms, ${reused}/${textures.size} reused`;
     world.checkpointEffects.warm(world.renderer);
     const reduced = world.miniature?.low;
     presentation?.warmEffects(world);

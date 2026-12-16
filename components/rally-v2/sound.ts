@@ -92,6 +92,7 @@ export class SeasonalSound {
   private lastWet = false;
   private nextImpact = 0;
   private lastThrottle = 0;
+  fanfareUntil = 0;
   musicEnabled = true;
   volume = 0.8;
   onTrack?: (title: string) => void;
@@ -360,12 +361,12 @@ export class SeasonalSound {
     if (this.musicLevel)
       target(
         this.musicLevel.gain,
-        this.musicEnabled && this.started && mode !== "countdown"
+        t >= this.fanfareUntil && this.musicEnabled && this.started && mode !== "countdown"
           ? this.volume *
               (this.index >= 0 ? playlist[this.index].level * 1.45 : 0.55) *
               (speaking ? 0.24 : 1 - 0.18 * action)
           : 0,
-        speaking || !this.musicEnabled ? 0.038 : action > 0.4 ? 0.09 : 0.28,
+        t < this.fanfareUntil || speaking || !this.musicEnabled ? 0.038 : action > 0.4 ? 0.09 : 0.28,
       );
     if(this.roadPan)target(this.roadPan.pan,this.edgePan*1.2,.034);
     if(this.windPan)target(this.windPan.pan,this.passing,.055);

@@ -175,15 +175,28 @@ export class GhostSession {
         return;
       }
       this.replay = replay;
-      this.car = cloneGhost(this.world.vehicle, "#b6f7ed", 0.3);
-      // The ghost is a single translucent silhouette. Rendering rear faces
-      // separately doubles the work on the double-sided rally paint and rims.
-      this.car.traverse((part) => {
-        if (!(part instanceof T.Mesh)) return;
-        const materials = Array.isArray(part.material)
-          ? part.material
-          : [part.material];
-        for (const material of materials) material.forceSinglePass = true;
+      // Use the livery and vertex colours, without shading a second physical
+      // paint stack. Shared textures are retained by cloneGhost before use.
+      const tint = new T.Color("#b6f7ed");
+      const cache = new Map<T.Material, T.MeshBasicMaterial>();
+      this.car = cloneGhost(this.world.vehicle, "#b6f7ed", 0.3, (source) => {
+        const existing = cache.get(source);
+        if (existing) return existing;
+        const original = source as T.MeshStandardMaterial;
+        const material = new T.MeshBasicMaterial({
+          map: original.map ?? null,
+          alphaMap: original.alphaMap ?? null,
+          alphaTest: source.alphaTest,
+          vertexColors: source.vertexColors,
+          color: new T.Color(original.color ?? 0xffffff).lerp(tint, 0.55),
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+          side: source.side,
+        });
+        material.forceSinglePass = true;
+        cache.set(source, material);
+        return material;
       });
       this.car.visible = false;
       this.world.root.add(this.car);

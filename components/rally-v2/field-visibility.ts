@@ -17,10 +17,12 @@ export class Scatter {
   private colors: Float32Array;
   private bounds: Float32Array;
   private order: Int32Array;
+  private half?: Float32Array;
   constructor(
     private mesh: T.InstancedMesh,
     useBounds = false,
     private readonly thinEdges = false,
+    tightBounds = false,
   ) {
     this.transforms = new Float32Array(mesh.instanceMatrix.array);
     this.colors = new Float32Array(mesh.instanceColor!.array);
@@ -29,6 +31,7 @@ export class Scatter {
     this.bounds = new Float32Array(mesh.count * 4);
     this.order = new Int32Array(mesh.count).fill(-1);
     const sphere = new T.Sphere(),
+      box = tightBounds ? new T.Box3() : null,
       matrix = new T.Matrix4();
     for (let i = 0; i < mesh.count; i++) {
       if (useBounds) {
@@ -36,6 +39,18 @@ export class Scatter {
         sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(matrix);
         sphere.center.toArray(this.bounds, i * 4);
         this.bounds[i * 4 + 3] = sphere.radius + 3;
+        // Broad, flat mesas waste most of their sphere above the horizon.
+        // Store the transformed box once for a tighter projected extent.
+        if (box) {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          box.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix);
+          box.getCenter(sphere.center).toArray(this.bounds, i * 4);
+          this.half ??= new Float32Array(mesh.count * 4);
+          box
+            .getSize(sphere.center)
+            .multiplyScalar(0.5)
+            .toArray(this.half, i * 4);
+        }
       } else {
         const offset = i * 16 + 12;
         for (let axis = 0; axis < 3; axis++)
@@ -72,7 +87,26 @@ export class Scatter {
         margin = bounds[k + 3];
       const px = Math.abs(x * m[0] + y * m[4] + z * m[8] + m[12] - leadX);
       const py = Math.abs(x * m[1] + y * m[5] + z * m[9] + m[13] - leadY);
-      if (px > limitX + margin * scaleX || py > limitY + margin * scaleY)
+      if (this.half) {
+        const x = this.half[k],
+          y = this.half[k + 1],
+          z = this.half[k + 2];
+        if (
+          px >
+            limitX +
+              3 * scaleX +
+              Math.abs(x * m[0]) +
+              Math.abs(y * m[4]) +
+              Math.abs(z * m[8]) ||
+          py >
+            limitY +
+              3 * scaleY +
+              Math.abs(x * m[1]) +
+              Math.abs(y * m[5]) +
+              Math.abs(z * m[9])
+        )
+          continue;
+      } else if (px > limitX + margin * scaleX || py > limitY + margin * scaleY)
         continue;
       // Thin only the outer band on mobile. A stable per-tuft threshold
       // keeps the transition gradual and the central driving area intact.

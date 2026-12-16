@@ -40,6 +40,7 @@ try {
     const req = route.request(),
       url = new URL(req.url());
     let body = { entries: [], total: 0 };
+    if (url.searchParams.get("leg") === "7") body = { rank: 1, leader: Number(url.searchParams.get("ms")) / 1000 };
     if (req.method() === "POST") {
       const data = req.postDataJSON();
       if (url.pathname.endsWith("/start")) {
@@ -172,6 +173,11 @@ try {
       await launch.click();
     }
   }
+  await page.getByLabel("Race results", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-tour-card]").count(), 0);
+  await click(/Championship results/);
+  await page.getByText("World tour winner!", { exact: true }).waitFor();
+  if (width !== 820) await page.locator("[data-victory]").waitFor();
   await page.getByLabel("Championship complete", { exact: true }).waitFor();
   await click(/^Copy report$/);
   const report = await page.evaluate(() => window.tourCopy);
@@ -188,7 +194,8 @@ try {
   await click(/Japan stage details/);
   await click(/Watch replay/);
   await click(/Back to results/);
-  await click(/Back to tour/);
+  await click(/Championship results/);
+  assert.equal(await page.locator("[data-victory]").count(), 0);
   await click(/Main menu/);
   await launch.waitFor();
   console.table(scores);
