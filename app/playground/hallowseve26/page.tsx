@@ -3,7 +3,7 @@ import Game from '@/components/hallowseve26/client';
 export const metadata: Metadata = {
   title: 'Santa’s Village | Mark Whitley',
   description: 'Build a Christmas market by day. Defend it with a toy army by night.',
-  openGraph: { title: 'Santa’s Village', images: ['/hallowseve26/cover.webp'] },
+  openGraph: { title: 'Santa’s Village', images: ['/hallowseve26/village-market.webp'] },
 };
 export const viewport: Viewport = {
   width: 'device-width',
