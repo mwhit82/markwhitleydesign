@@ -4,6 +4,7 @@ export type Game = {
   metaStoreUrl?: string; comingSoon?: boolean;
 };
 export const games: Game[] = [
+  {slug:'apezone',title:'ApeZone',category:'Meta Quest VR',description:'Swing through a jungle, plunge into an underground waterpark and hunt your friends in the dark. Free in Early Access on Quest.',tone:'rally',artTitle:'APEZONE',image:'/apezone/cover.webp',alt:'An ape reaches across a waterfall with a glowing pair of eyes in the trees.'},
   {slug:'rally-v2',title:'Pocket Rally V2',category:'Playable game',description:'Eight classic rally cars. Twelve routes across four seasons. Chase the weekly leaders or race your own ghost.',tone:'rally',artTitle:'POCKET RALLY V2',image:'/rally-v2/cover.webp',alt:'A blue Subaru Impreza on gold wheels slides through a forest bend, throwing gravel into the sunlight.'},
   {slug:'untitled-mine-game',title:'Untitled Mine Game',category:'Playable experiment',description:'Dodge Wardens and unlock slime skins across ten endless first-person mines. Play with touch, keyboard or controller.',tone:'mine',artTitle:'UNTITLED MINE GAME',image:'/mine/cover.webp',alt:'A yellow slime with a pickaxe in a glowing crystal mine'},
   {slug:'rally',title:'Pocket Rally Classic',category:'Playable experiment',description:'The original clay rally game, with karting, hover racing, motocross and multiplayer.',tone:'rally',artTitle:'POCKET\nRALLY.',image:'/rally/previews/v42/forest-1-weather-clear.webp',alt:'Handmade miniature forest rally course'},
