@@ -4,7 +4,7 @@ import {ArrowUpRight01Icon, ArrowLeft01Icon} from '@hugeicons/core-free-icons';
 import {Icon} from '@/components/icon';
 import {StudioLink} from '@/components/studio/link';
 import Gallery from './gallery';
-import s from './page.module.css';
+import s from '@/components/quest-game.module.css';
 
 export const metadata = {
   title:'ApeZone · Pixel Durham | Mark Whitley',
